@@ -246,7 +246,7 @@ const { hookData, swapTx } = await client.prepareSwapIntent({
 ### 1. Installation
 
 ```bash
-git clone https://github.com/heph-protocol/heph.git
+git clone https://github.com/heph-fleet/heph.git
 cd heph
 git submodule update --init --recursive
 bun install

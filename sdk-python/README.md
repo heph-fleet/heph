@@ -12,8 +12,13 @@ Main features:
 
 ```bash
 pip install --upgrade pip      # pip 22.x (Ubuntu 22.04 / ROS Humble) installs an empty 'UNKNOWN 0.0.0' package
-pip install ./sdk-python       # check: pip show heph-forge
+pip install heph-forge         # check: pip show heph-forge
+# from a checkout: pip install ./sdk-python
 ```
+
+> **Status: beta (`0.1.0b0`), testnet only.** The contracts have not had an external audit and
+> `DevKeyStore` (raw private key) is rejected in production. Use `CallbackKeyStore` with an
+> external signer / hardware module for anything beyond testing.
 
 ## Usage Example
 

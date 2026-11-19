@@ -13,7 +13,7 @@ Inside a ROS2 workspace (e.g. `~/ros2_ws/src`):
 
 ```bash
 cd ~/ros2_ws/src
-git clone https://github.com/heph-protocol/heph.git
+git clone https://github.com/heph-fleet/heph.git
 cd ~/ros2_ws
 colcon build --packages-select heph_forge_ros2
 source install/setup.bash

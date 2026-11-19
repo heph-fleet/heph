@@ -1,8 +1,10 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
+import { readFileSync } from "node:fs";
 import { type Address, type Hash, type Hex, isAddress, isHex } from "viem";
 import { generatePrivateKey } from "viem/accounts";
 import { Forge, computeMachineId, DevKeyStore } from "../src/index.js";
 import { findContractAddress } from "@heph/shared/contracts";
+import { isPublicChainId, robinhood, robinhoodTestnet } from "@heph/shared/chains";
 
 const USAGE = `
 HEPH Forge CLI — Hardware & Autonomous Machine Financial Operations
@@ -70,26 +72,58 @@ async function main() {
     process.exit(0);
   }
 
+  if (argv.includes("-v") || argv.includes("--version")) {
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf-8"));
+    console.log(pkg.version);
+    process.exit(0);
+  }
+
   const { command, subCommand, flags } = parseArgs(argv);
 
   const chain = (flags.chain as string) || "robinhoodTestnet";
-  const chainId = chain === "robinhoodTestnet" ? 46630 : 1;
-  const registryAddress =
-    (flags.registry as Address) ||
-    findContractAddress(chainId, "MachineRegistry") ||
-    "0x0000000000000000000000000000000000000001";
-  const routerAddress =
-    (flags.router as Address) ||
-    findContractAddress(chainId, "HephRouter") ||
-    "0x0000000000000000000000000000000000000002";
-  const hookAddress =
-    (flags.hook as Address) ||
-    findContractAddress(chainId, "HephHook") ||
-    "0x00000000000000000000000000000000000000c0";
-  const usdgAddress =
-    (flags.usdg as Address) ||
-    findContractAddress(chainId, "USDG") ||
-    "0x0000000000000000000000000000000000000004";
+  const chainIds = { robinhoodTestnet: robinhoodTestnet.id, robinhood: robinhood.id } as const;
+  if (!(chain in chainIds)) {
+    console.error(
+      `Error: Unsupported chain "${chain}". Use --chain robinhoodTestnet or --chain robinhood.`,
+    );
+    process.exit(1);
+  }
+  const chainId: number = chainIds[chain as keyof typeof chainIds];
+  const publicChain = isPublicChainId(chainId);
+
+  // Fail closed on public chains: a missing address must never fall back to a placeholder.
+  // Placeholders are only used on non-public chains, for offline calldata/quote simulation.
+  const resolveAddress = (flag: unknown, name: string, placeholder: Address): Address => {
+    const resolved = (flag as Address | undefined) || findContractAddress(chainId, name);
+    if (resolved) return resolved as Address;
+    if (publicChain) {
+      console.error(
+        `Error: no ${name} address for chain ${chain} (${chainId}). Pass it via a flag; refusing to use a placeholder.`,
+      );
+      process.exit(1);
+    }
+    return placeholder;
+  };
+  const registryAddress = resolveAddress(
+    flags.registry,
+    "MachineRegistry",
+    "0x0000000000000000000000000000000000000001",
+  );
+  const routerAddress = resolveAddress(
+    flags.router,
+    "HephRouter",
+    "0x0000000000000000000000000000000000000002",
+  );
+  const hookAddress = resolveAddress(
+    flags.hook,
+    "HephHook",
+    "0x00000000000000000000000000000000000000c0",
+  );
+  const usdgAddress = resolveAddress(
+    flags.usdg,
+    "USDG",
+    "0x0000000000000000000000000000000000000004",
+  );
 
   let privateKey = flags.key as Hex | undefined;
   if (!privateKey) {
