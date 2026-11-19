@@ -1,0 +1,10 @@
+# Request: swap revenue token into USDG
+string token_in
+uint64 amount_in
+uint64 min_amount_out
+---
+# Response
+bool success
+uint64 amount_out
+string tx_hash
+string error

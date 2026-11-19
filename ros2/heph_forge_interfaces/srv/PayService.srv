@@ -1,0 +1,10 @@
+# Request: pay charging station or compute resource via HTTP 402 Facilitator
+string url
+uint64 max_amount
+string resource_id
+---
+# Response
+bool success
+uint64 amount_paid
+string tx_hash
+string error

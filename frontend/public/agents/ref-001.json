@@ -1,0 +1,9 @@
+{
+  "name": "HEPH-REF-001",
+  "label": "Reference Device · Delivery Robot",
+  "description": "HEPH Reference Delivery Robot demonstrating autonomous physical micro-payments and Talos spend cap policies on Robinhood Chain.",
+  "isReferenceDevice": true,
+  "keyType": "software-unattested",
+  "model": "Autonomous Delivery Unit Gen-2",
+  "version": "1.0.0"
+}

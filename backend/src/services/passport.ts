@@ -1,0 +1,444 @@
+/**
+ * Machine Passport (PASS-007): pure logic that builds the public response.
+ *
+ * Does not touch the database or RPC directly. Data comes in through the `PassportStore` interface
+ * (indexer) and `LiveReader` (RPC), so the response shape and honesty rules can be tested without
+ * Postgres/chain. Important rules:
+ * - `isReference` comes ONLY from the `bytes32` config, never from label/agentUri.
+ * - Freeze status is read live when possible; if RPC is unavailable, the answer uses indexer values and
+ *   marks `status.source = "indexer"` (instead of hiding it).
+ * - USDG values are sent as raw 6-decimal strings.
+ * - No private keys or secrets in the response.
+ */
+import { computeEffectiveTier } from "./effective-tier";
+
+export const BYTES32_RE = /^0x[0-9a-fA-F]{64}$/;
+export const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+export const ALIAS_RE = /^[a-z][a-z0-9-]{0,39}$/; // starts with a letter so it is not ambiguous with hex
+const LABEL_MAX = 80;
+const TIER_NAMES = ["Bronze", "Silver", "Gold"] as const;
+const DAY_SEC = 86_400;
+
+export interface ReferenceMachine {
+  machineId: string; // bytes32 lowercase
+  alias: string;
+  label: string;
+}
+
+export interface ReferenceConfig {
+  machines: ReferenceMachine[];
+}
+
+/** Reads `PASSPORT_REFERENCE_MACHINES` (JSON array). Invalid config throws an error. */
+export function parseReferenceConfig(raw: string | undefined): ReferenceConfig {
+  if (!raw || raw.trim() === "") return { machines: [] };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("PASSPORT_REFERENCE_MACHINES is not valid JSON");
+  }
+  if (!Array.isArray(parsed)) throw new Error("PASSPORT_REFERENCE_MACHINES must be an array");
+  const seenIds = new Set<string>();
+  const seenAliases = new Set<string>();
+  const machines = parsed.map((item, i) => {
+    const o = (item ?? {}) as Record<string, unknown>;
+    const machineId = String(o.machineId ?? "").toLowerCase();
+    const alias = String(o.alias ?? "");
+    const label = sanitizeText(String(o.label ?? ""));
+    if (!BYTES32_RE.test(machineId)) throw new Error(`reference[${i}].machineId is not bytes32`);
+    if (!ALIAS_RE.test(alias)) throw new Error(`reference[${i}].alias is invalid`);
+    if (!label) throw new Error(`reference[${i}].label is empty`);
+    if (seenIds.has(machineId) || seenAliases.has(alias)) {
+      throw new Error(`reference[${i}] duplicate machineId/alias`);
+    }
+    seenIds.add(machineId);
+    seenAliases.add(alias);
+    return { machineId, alias, label };
+  });
+  return { machines };
+}
+
+/** Text from config/chain is rendered as plain text: strip control characters, limit length. */
+export function sanitizeText(input: string): string {
+  // eslint-disable-next-line no-control-regex
+  return input
+    .replace(/[\u0000-\u001f\u007f<>]/g, "")
+    .trim()
+    .slice(0, LABEL_MAX);
+}
+
+export type PassportKey =
+  | { kind: "machineId"; machineId: string }
+  | { kind: "account"; account: string }
+  | { kind: "alias"; alias: string };
+
+export function parsePassportKey(raw: string): PassportKey | null {
+  if (BYTES32_RE.test(raw)) return { kind: "machineId", machineId: raw.toLowerCase() };
+  if (ADDRESS_RE.test(raw)) return { kind: "account", account: raw.toLowerCase() };
+  if (ALIAS_RE.test(raw)) return { kind: "alias", alias: raw };
+  return null;
+}
+
+export interface MachineSnapshot {
+  machineId: string;
+  account: string;
+  operator: string;
+  signer: string;
+  attestationHash: string | null;
+  attestationValid: boolean;
+  tier: number;
+  frozen: boolean;
+  maxUsdgOutPerSwap: string;
+  dailyUsdgOutCap: string;
+  policyEnabled: boolean;
+  registeredAt: string;
+  registeredTx: string;
+  lastActiveAt: string | null;
+  violations: number;
+  sessionKey: { address: string | null; validUntil: string | null; revoked: boolean } | null;
+  agentUri: string | null;
+}
+
+export interface HistoryEntry {
+  kind: string;
+  actor: string | null;
+  maxUsdgOutPerSwap: string | null;
+  dailyUsdgOutCap: string | null;
+  enabled: boolean | null;
+  detail: string | null;
+  txHash: string;
+  blockTimestamp: string;
+}
+
+export type ActivityKind =
+  | "swap"
+  | "usdg_transfer"
+  | "call"
+  | "sweep"
+  | "policy_updated"
+  | "frozen"
+  | "unfrozen"
+  | "violation";
+
+export interface ActivityItem {
+  id: string;
+  kind: ActivityKind;
+  timestamp: number;
+  txHash: string;
+  amountUsdg: string | null;
+  counterparty: string | null;
+  actor: string | null;
+  note: string | null;
+}
+
+export interface PassportStore {
+  getMachine(machineId: string): Promise<MachineSnapshot | null>;
+  getMachineByAccount?(account: string): Promise<MachineSnapshot | null>;
+  listMachines?(limit?: number): Promise<MachineSnapshot[]>;
+  getHistory(machineId: string, limit: number): Promise<HistoryEntry[]>;
+  getActivity(
+    machineId: string,
+    account: string,
+    limit: number,
+    cursor: string | null,
+  ): Promise<ActivityItem[]>;
+}
+
+export interface LiveSnapshot {
+  chainId: number;
+  machineFrozen: boolean;
+  fleetFrozen: boolean;
+  usdgBalance: string;
+  gasPrepaidUsdg: string;
+  accountDeployed: boolean;
+  usedTodayUsdg: string;
+  /** true when registry.hook() is not the zero address (Stage 2 active). */
+  hookActive: boolean;
+}
+
+export interface LiveReader {
+  chainId: number;
+  read(machineId: string, account: string, operator: string, nowSec: number): Promise<LiveSnapshot>;
+}
+
+export class ChainMismatchError extends Error {
+  constructor(
+    public expected: number,
+    public actual: number,
+  ) {
+    super(`RPC chain ${actual} does not match configured chain ${expected}`);
+  }
+}
+
+export class PassportError extends Error {
+  constructor(
+    public status: 400 | 404 | 503,
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface Passport {
+  machineId: string;
+  machineIdOnchain: string;
+  alias: string | null;
+  label: string | null;
+  labelSource: "config" | null;
+  isReference: boolean;
+  operator: string;
+  smartAccount: { address: string; deployed: boolean | null };
+  keyType: "software-unattested" | "hardware-attested";
+  signer: string;
+  sessionKey: {
+    address: string | null;
+    validUntil: number | null;
+    revoked: boolean;
+    matchesRegistry: boolean | null;
+  } | null;
+  attestation: { hash: string | null; valid: boolean };
+  agentUri: string | null;
+  registeredAt: { timestamp: number; txHash: string };
+  policy: {
+    dailyCapUsdg: string;
+    perTxCapUsdg: string;
+    usedTodayUsdg: string | null;
+    resetsAt: number;
+    declared: boolean;
+    /** "enforced" only when the hook is active; "not_enforced" in Stage 1. */
+    enforcement: "enforced" | "not_enforced" | "unknown";
+  };
+  status: { machineFrozen: boolean; fleetFrozen: boolean; source: "rpc" | "indexer" };
+  balances: { usdg: string | null; gasPrepaidUsdg: string | null };
+  tier: string;
+  violations: number;
+  violationsSelfReported: true;
+  history: HistoryEntry[];
+  chainId: number;
+  live: boolean;
+  updatedAt: number;
+}
+
+export interface PassportServiceOptions {
+  store: PassportStore;
+  live: LiveReader | null;
+  config: ReferenceConfig;
+  chainId: number;
+  now?: () => number;
+  cacheTtlMs?: number;
+}
+
+export function createPassportService(opts: PassportServiceOptions) {
+  const now = opts.now ?? (() => Math.floor(Date.now() / 1000));
+  const ttl = opts.cacheTtlMs ?? 15_000;
+  const cache = new Map<
+    string,
+    { exp: number; value: { machine: MachineSnapshot | null; history: HistoryEntry[] } }
+  >();
+  const byId = new Map(opts.config.machines.map((m) => [m.machineId, m]));
+  const byAlias = new Map(opts.config.machines.map((m) => [m.alias, m]));
+
+  async function resolve(
+    raw: string,
+  ): Promise<{ machineId: string; ref: ReferenceMachine | null }> {
+    const key = parsePassportKey(raw);
+    if (!key)
+      throw new PassportError(
+        400,
+        "INVALID_ID",
+        "ID must be bytes32 (0x + 64 hex), a smart account address (0x + 40 hex), or an alias",
+      );
+    if (key.kind === "alias") {
+      const ref = byAlias.get(key.alias);
+      if (!ref) throw new PassportError(404, "NOT_FOUND", "Passport not found");
+      return { machineId: ref.machineId, ref };
+    }
+    if (key.kind === "account") {
+      if (!opts.store.getMachineByAccount) {
+        throw new PassportError(404, "NOT_FOUND", "Lookup by account is not supported");
+      }
+      const m = await opts.store.getMachineByAccount(key.account);
+      if (!m) throw new PassportError(404, "NOT_FOUND", "No machine found for that account");
+      return { machineId: m.machineId, ref: byId.get(m.machineId) ?? null };
+    }
+    return { machineId: key.machineId, ref: byId.get(key.machineId) ?? null };
+  }
+
+  async function snapshot(machineId: string) {
+    const hit = cache.get(machineId);
+    const t = Date.now();
+    if (hit && hit.exp > t) return hit.value;
+    const machine = await opts.store.getMachine(machineId);
+    const history = machine ? await opts.store.getHistory(machineId, 20) : [];
+    const value = { machine, history };
+    if (machine) cache.set(machineId, { exp: t + ttl, value });
+    return value;
+  }
+
+  async function get(raw: string): Promise<Passport> {
+    const { machineId, ref } = await resolve(raw);
+    let snap: { machine: MachineSnapshot | null; history: HistoryEntry[] };
+    try {
+      snap = await snapshot(machineId);
+    } catch {
+      throw new PassportError(503, "INDEXER_UNAVAILABLE", "Indexer unavailable");
+    }
+    const m = snap.machine;
+    if (!m)
+      throw new PassportError(404, "NOT_FOUND", "Machine is not registered in the indexer yet");
+
+    const nowSec = now();
+    let live: LiveSnapshot | null = null;
+    if (opts.live) {
+      try {
+        live = await opts.live.read(machineId, m.account, m.operator, nowSec);
+        if (live.chainId !== opts.chainId) throw new ChainMismatchError(opts.chainId, live.chainId);
+      } catch (e) {
+        if (e instanceof ChainMismatchError) {
+          throw new PassportError(503, "CHAIN_MISMATCH", "Chain RPC does not match configuration");
+        }
+        live = null; // RPC failed: fall back to indexer data, honestly flagged
+      }
+    }
+
+    const sk = m.sessionKey;
+    const lastActive = Number(m.lastActiveAt ?? 0);
+    const regAt = Number(m.registeredAt);
+    const tier = computeEffectiveTier(
+      {
+        tier: m.tier,
+        attestationValid: m.attestationValid,
+        registeredAt: regAt,
+        lastActiveAt: lastActive,
+      },
+      nowSec,
+    );
+
+    return {
+      machineId: ref?.alias ?? machineId,
+      machineIdOnchain: machineId,
+      alias: ref?.alias ?? null,
+      label: ref?.label ?? null,
+      labelSource: ref ? "config" : null,
+      isReference: Boolean(ref),
+      operator: m.operator,
+      smartAccount: { address: m.account, deployed: live ? live.accountDeployed : null },
+      keyType: m.attestationValid ? "hardware-attested" : "software-unattested",
+      signer: m.signer,
+      sessionKey: sk
+        ? {
+            address: sk.address,
+            validUntil: sk.validUntil ? Number(sk.validUntil) : null,
+            revoked: sk.revoked,
+            matchesRegistry: sk.address
+              ? sk.address.toLowerCase() === m.signer.toLowerCase()
+              : null,
+          }
+        : null,
+      attestation: { hash: m.attestationHash, valid: m.attestationValid },
+      agentUri: m.agentUri ? sanitizeText(m.agentUri) : null,
+      registeredAt: { timestamp: regAt, txHash: m.registeredTx },
+      policy: {
+        dailyCapUsdg: m.dailyUsdgOutCap,
+        perTxCapUsdg: m.maxUsdgOutPerSwap,
+        usedTodayUsdg: live ? live.usedTodayUsdg : null,
+        resetsAt: (Math.floor(nowSec / DAY_SEC) + 1) * DAY_SEC,
+        declared: m.policyEnabled,
+        enforcement: live ? (live.hookActive ? "enforced" : "not_enforced") : "unknown",
+      },
+      status: {
+        machineFrozen: live ? live.machineFrozen : m.frozen,
+        fleetFrozen: live ? live.fleetFrozen : false,
+        source: live ? "rpc" : "indexer",
+      },
+      balances: {
+        usdg: live ? live.usdgBalance : null,
+        gasPrepaidUsdg: live ? live.gasPrepaidUsdg : null,
+      },
+      tier: TIER_NAMES[tier] ?? "Bronze",
+      violations: m.violations,
+      violationsSelfReported: true,
+      history: snap.history,
+      chainId: opts.chainId,
+      live: Boolean(live),
+      updatedAt: nowSec,
+    };
+  }
+
+  /**
+   * Public machine list (Dev Brief §3 & §4):
+   * Returns configured reference machines and machines registered in the indexer (newest first).
+   */
+  async function list(limit = 20): Promise<{ data: Passport[]; missing: string[] }> {
+    const data: Passport[] = [];
+    const missing: string[] = [];
+    const seen = new Set<string>();
+
+    for (const ref of opts.config.machines) {
+      try {
+        const p = await get(ref.alias);
+        data.push(p);
+        seen.add(p.machineIdOnchain.toLowerCase());
+      } catch (e) {
+        if (e instanceof PassportError && e.code === "NOT_FOUND") missing.push(ref.alias);
+        else throw e;
+      }
+    }
+
+    if (opts.store.listMachines) {
+      try {
+        const registered = await opts.store.listMachines(limit);
+        for (const m of registered) {
+          const idLower = m.machineId.toLowerCase();
+          if (seen.has(idLower)) continue;
+          seen.add(idLower);
+          try {
+            const p = await get(m.machineId);
+            data.push(p);
+          } catch {
+            // Ignore if a single machine fails to load so the catalog does not crash
+          }
+        }
+      } catch {
+        // Still return the data that succeeded if the store list fails
+      }
+    }
+
+    return { data, missing };
+  }
+
+  async function activity(raw: string, limit: number, cursor: string | null) {
+    const { machineId } = await resolve(raw);
+    if (cursor !== null && !/^\d{1,12}\|[0-9a-zA-Z:x]{1,100}$/.test(cursor)) {
+      throw new PassportError(400, "INVALID_CURSOR", "Invalid cursor");
+    }
+    let snap;
+    try {
+      snap = await snapshot(machineId);
+    } catch {
+      throw new PassportError(503, "INDEXER_UNAVAILABLE", "Indexer unavailable");
+    }
+    if (!snap.machine)
+      throw new PassportError(404, "NOT_FOUND", "Machine is not registered in the indexer yet");
+    const lim = Math.max(1, Math.min(limit, 50));
+    let items: ActivityItem[];
+    try {
+      items = await opts.store.getActivity(machineId, snap.machine.account, lim + 1, cursor);
+    } catch {
+      throw new PassportError(503, "INDEXER_UNAVAILABLE", "Indexer unavailable");
+    }
+    const page = items.slice(0, lim);
+    const last = page[page.length - 1];
+    return {
+      data: page,
+      meta: {
+        count: page.length,
+        nextCursor: items.length > lim && last ? `${last.timestamp}|${last.id}` : null,
+      },
+    };
+  }
+
+  return { get, list, activity };
+}

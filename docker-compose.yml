@@ -1,0 +1,25 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: heph-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: heph
+      POSTGRES_PASSWORD: heph_local_dev
+      POSTGRES_DB: heph
+      # Init order: schemas are created before other services connect.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    ports:
+      - "5433:5432"
+    volumes:
+      - heph-postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U heph -d heph"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  heph-postgres-data:

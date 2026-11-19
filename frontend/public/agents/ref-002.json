@@ -1,0 +1,9 @@
+{
+  "name": "HEPH-REF-002",
+  "label": "Reference Device · EV Charger",
+  "description": "HEPH Reference EV Charging Station demonstrating autonomous machine revenue collection, session keys, and auto-sweeping.",
+  "isReferenceDevice": true,
+  "keyType": "software-unattested",
+  "model": "Smart HyperCharge Station 50kW",
+  "version": "1.0.0"
+}

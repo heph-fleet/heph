@@ -1,0 +1,4 @@
+# Cloudflare Pages: fallback for the Single Page App.
+# Without the line below, paths such as /about would return 404 when loaded directly
+# (refresh or opened from a bookmark) instead of being forwarded to index.html.
+/*    /index.html   200

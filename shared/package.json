@@ -1,0 +1,16 @@
+{
+  "name": "@heph/shared",
+  "private": true,
+  "type": "module",
+  "main": "./index.ts",
+  "types": "./index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./chains": "./chains/index.ts",
+    "./contracts": "./contracts/index.ts",
+    "./types": "./types/index.ts"
+  },
+  "dependencies": {
+    "viem": "^2.56.9"
+  }
+}

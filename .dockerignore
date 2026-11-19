@@ -1,0 +1,11 @@
+node_modules
+.git
+.github
+.next
+frontend/.next
+contracts/out
+contracts/cache
+contracts/broadcast
+heph-site
+docs
+*.log

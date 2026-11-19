@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "heph-forge"
+version = "0.1.0"
+description = "HEPH Forge Python SDK — Hardware & autonomous machine finance protocol on Robinhood Chain"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "HEPH Protocol Engineering", email = "dev@heph.io" }]
+dependencies = [
+    "web3>=7.0.0",
+    "eth-account>=0.13.0",
+    "requests>=2.31.0",
+]
+
+[project.urls]
+Homepage = "https://heph.io"
+Repository = "https://github.com/heph-protocol/heph"
+
+# Without this, setuptools auto-discovery fails because there are two top-level directories (heph_forge and tests):
+# `pip install sdk-python` produces an empty "UNKNOWN 0.0.0" package or fails to build the wheel.
+[tool.setuptools]
+packages = ["heph_forge"]

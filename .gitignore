@@ -1,0 +1,30 @@
+node_modules/
+.wrangler/
+.vercel/
+output/
+dist/
+
+# Frontend build output
+.next/
+frontend/.next/
+frontend/dist/
+
+# Indexer build output
+.ponder/
+indexer/.ponder/
+
+# Contract compile output. DO NOT ignore contracts/ignition/deployments/
+# or contracts/broadcast/, because both contain deployed addresses
+# read by scripts/sync-contracts.mjs.
+contracts/artifacts/
+contracts/cache/
+contracts/out/
+contracts/types/
+
+.env
+.env.*
+!.env.example
+.keystore
+contracts/.keystore
+documents
+.vscode/

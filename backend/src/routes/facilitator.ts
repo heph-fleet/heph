@@ -1,0 +1,272 @@
+import { Hono } from "hono";
+import { type Address, type Hash, type Hex } from "viem";
+import { defaultChain, isPublicChainId } from "@heph/shared/chains";
+import { findContractAddress } from "@heph/shared/contracts";
+import {
+  SettlementError,
+  assertValidMerchant,
+  detectPaymentRailCapability,
+  executePaymentSettlement,
+  isPaymentNonceSettled,
+  isPaymentNonceSettledAsync,
+  verifyPayment402Intent,
+} from "../services/payment-rails";
+
+const facilitatorRoute = new Hono();
+
+const activeChainId = (() => {
+  const explicit = process.env.CHAIN_ID;
+  // RDA-BCK-02: in production, CHAIN_ID must be explicit so it does not
+  // silently fall back to testnet.
+  if (process.env.NODE_ENV === "production" && !explicit) {
+    throw new Error("[HEPH] CHAIN_ID must be set explicitly in production (RDA-BCK-02).");
+  }
+  return Number(explicit ?? defaultChain.id);
+})();
+
+/**
+ * Fail-closed SSOT address resolution (RDA-BCK-01).
+ * On public chains (mainnet), a missing address throws an error at boot
+ * so the Facilitator never serves quotes with a dummy token/router.
+ * On Anvil/testnet, the dummy fallback is kept for local development.
+ */
+function resolveContractAddress(name: string, localFallback: Address): Address {
+  const found = findContractAddress(activeChainId, name);
+  if (found) return found;
+  // Supports modular mainnet deployment (Stage 1 Core -> Stage 2 Router & Hook).
+  // If HephRouter is not deployed in Stage 1, use a dead address temporarily until Stage 2.
+  if (name === "HephRouter") {
+    console.warn(
+      `[HEPH Facilitator] Contract "${name}" is not deployed on chain ${activeChainId}. Using a temporary dead address until Stage 2.`,
+    );
+    return "0x000000000000000000000000000000000000dEaD";
+  }
+  if (isPublicChainId(activeChainId)) {
+    throw new Error(
+      `[HEPH] SSOT address "${name}" not found on public chain ${activeChainId}. ` +
+        `Populate shared/contracts/external.ts before running facilitator on mainnet.`,
+    );
+  }
+  return localFallback;
+}
+
+const defaultRouter = resolveContractAddress(
+  "HephRouter",
+  "0x2222222222222222222222222222222222222222",
+);
+const defaultUsdg = resolveContractAddress("USDG", "0x4444444444444444444444444444444444444444");
+
+/**
+ * Detects the on-chain USDG payment rail capability (EIP-3009 vs Paymaster)
+ */
+facilitatorRoute.get("/capability", async (c) => {
+  const tokenAddress = (c.req.query("token") as Address | undefined) ?? defaultUsdg;
+  const rpcUrl = process.env.RPC_URL;
+
+  const capability = await detectPaymentRailCapability(tokenAddress, rpcUrl);
+  return c.json(capability);
+});
+
+/**
+ * Standard x402 HTTP 402 endpoint for power / resource access requests
+ */
+facilitatorRoute.get("/charge/:id", (c) => {
+  const id = c.req.param("id");
+  const amount = c.req.query("amount") ?? "100000"; // $0.10 USDG (6 decimals)
+  // SEC-FIX-04: no test fallback; the merchant must be explicit (query) or come from server configuration.
+  let payTo: Address;
+  try {
+    payTo = assertValidMerchant(c.req.query("payTo") ?? process.env.FACILITATOR_MERCHANT_ADDRESS);
+  } catch (err) {
+    if (err instanceof SettlementError) {
+      return c.json({ error: err.message, code: err.code }, err.httpStatus);
+    }
+    throw err;
+  }
+
+  c.status(402);
+  return c.json({
+    x402Version: 1,
+    error: "Payment required",
+    accepts: [
+      {
+        scheme: "exact",
+        network: "robinhood-chain",
+        maxAmountRequired: amount,
+        asset: defaultUsdg,
+        payTo,
+        resource: `https://facilitator.heph.network/v1/charge/${id}`,
+        description: `HEPH autonomous charging for hardware id: ${id}`,
+        mimeType: "application/json",
+        maxTimeoutSeconds: 300,
+        extra: {
+          name: "USDG",
+          version: "1",
+          chainId: activeChainId,
+          verifyingContract: defaultRouter,
+        },
+      },
+    ],
+  });
+});
+
+/**
+ * Pre-payment verification for X-PAYMENT or the machine intent payload
+ */
+facilitatorRoute.post("/verify", async (c) => {
+  const body = await c.req.json<{
+    intent: {
+      machineId: Hash;
+      resource: string;
+      amountUsdg: string;
+      nonce: string;
+      deadline: string;
+    };
+    signature: Hex;
+  }>();
+
+  if (!body.intent || !body.signature) {
+    return c.json({ error: "intent and signature payload is required" }, 400);
+  }
+
+  const nonceBigInt = BigInt(body.intent.nonce);
+  if (await isPaymentNonceSettledAsync(body.intent.machineId, nonceBigInt)) {
+    return c.json(
+      {
+        valid: false,
+        error: "Payment nonce has already been used (Replay Attack defeated)",
+        code: "NONCE_REPLAYED",
+      },
+      409,
+    );
+  }
+
+  const result = await verifyPayment402Intent({
+    intent: {
+      machineId: body.intent.machineId,
+      resource: body.intent.resource,
+      amountUsdg: BigInt(body.intent.amountUsdg),
+      nonce: nonceBigInt,
+      deadline: BigInt(body.intent.deadline),
+    },
+    signature: body.signature,
+    verifyingContract: defaultRouter,
+  });
+
+  if (!result.valid) {
+    return c.json({ valid: false, error: result.error }, 400);
+  }
+
+  return c.json({
+    valid: true,
+    machineId: body.intent.machineId,
+    amountUsdg: body.intent.amountUsdg,
+    signer: result.recoveredAddress,
+  });
+});
+
+/**
+ * x402 payment settlement and access token issuance
+ */
+facilitatorRoute.post("/settle", async (c) => {
+  const body = await c.req.json<{
+    intent: {
+      machineId: Hash;
+      resource: string;
+      amountUsdg: string;
+      nonce: string;
+      deadline: string;
+    };
+    signature: Hex;
+    rail?: "eip3009" | "erc4337-paymaster";
+    machineAccount?: Address;
+    merchantAddress?: Address;
+  }>();
+
+  if (!body.intent || !body.signature) {
+    return c.json({ error: "intent and signature payload is required" }, 400);
+  }
+
+  const nonceBigInt = BigInt(body.intent.nonce);
+
+  // 1. Replay attack check
+  if (await isPaymentNonceSettledAsync(body.intent.machineId, nonceBigInt)) {
+    return c.json(
+      {
+        status: "failed",
+        error: "Payment nonce has already been settled (Replay Attack defeated)",
+        code: "NONCE_REPLAYED",
+      },
+      409,
+    );
+  }
+
+  // 2. Verify the EIP-712 signature
+  const verifyResult = await verifyPayment402Intent({
+    intent: {
+      machineId: body.intent.machineId,
+      resource: body.intent.resource,
+      amountUsdg: BigInt(body.intent.amountUsdg),
+      nonce: nonceBigInt,
+      deadline: BigInt(body.intent.deadline),
+    },
+    signature: body.signature,
+    verifyingContract: defaultRouter,
+  });
+
+  if (!verifyResult.valid || !verifyResult.recoveredAddress) {
+    return c.json({ status: "failed", error: verifyResult.error }, 400);
+  }
+
+  // 3. Execute the settlement & record the nonce
+  try {
+    const settlement = await executePaymentSettlement({
+      intent: {
+        machineId: body.intent.machineId,
+        resource: body.intent.resource,
+        amountUsdg: BigInt(body.intent.amountUsdg),
+        nonce: nonceBigInt,
+        deadline: BigInt(body.intent.deadline),
+      },
+      signature: body.signature,
+      signerAddress: verifyResult.recoveredAddress,
+      verifyingContract: defaultRouter,
+      rail: body.rail,
+      machineAccount: body.machineAccount,
+      merchantAddress:
+        body.merchantAddress ?? (process.env.FACILITATOR_MERCHANT_ADDRESS as Address),
+    });
+
+    return c.json({
+      status: settlement.status,
+      resource: body.intent.resource,
+      amountUsdg: body.intent.amountUsdg,
+      facilitatorFee: settlement.facilitatorFee,
+      netMerchantAmount: settlement.netMerchantAmount,
+      txHash: settlement.txHash,
+      accessToken: settlement.accessToken,
+      onChain: settlement.onChain,
+      mock: settlement.mock,
+      rail: settlement.rail,
+      userOp: settlement.userOp,
+    });
+  } catch (err) {
+    if (err instanceof SettlementError) {
+      return c.json({ status: "failed", error: err.message, code: err.code }, err.httpStatus);
+    }
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("NONCE_REPLAYED")) {
+      return c.json(
+        {
+          status: "failed",
+          error: "Payment nonce has already been settled (Replay Attack defeated)",
+          code: "NONCE_REPLAYED",
+        },
+        409,
+      );
+    }
+    return c.json({ status: "failed", error: msg }, 500);
+  }
+});
+
+export default facilitatorRoute;

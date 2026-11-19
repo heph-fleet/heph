@@ -1,0 +1,9 @@
+{
+  "name": "HEPH-REF-003",
+  "label": "Reference Device · Drone",
+  "description": "HEPH Reference Surveillance & Delivery Drone demonstrating emergency remote kill switch / machine freeze capability.",
+  "isReferenceDevice": true,
+  "keyType": "software-unattested",
+  "model": "Hexacopter Surveillance Platform",
+  "version": "1.0.0"
+}
