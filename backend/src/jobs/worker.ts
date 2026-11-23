@@ -1,9 +1,12 @@
 import { PgBoss, type Job } from "pg-boss";
 import { APP_SCHEMA } from "../db/connection";
 import { runBillingQuotaResetCycle, runSurplusSweepCycle } from "../services/keeper";
+import { processPassportSyncJob, type PassportSyncJobPayload } from "../services/omnichain-keeper";
 
 export const QUEUE_SURPLUS_SWEEP = "heph_surplus_sweep";
 export const QUEUE_BILLING_RESET = "heph_billing_reset";
+export const QUEUE_PASSPORT_SYNC = "heph_passport_sync";
+export const QUEUE_FLEET_EMAIL_ALERT = "heph_fleet_email_alert";
 
 let bossInstance: PgBoss | null = null;
 
@@ -14,6 +17,22 @@ export interface SurplusSweepJobPayload {
 
 export interface BillingResetJobPayload {
   month?: string;
+}
+
+export interface FleetEmailAlertPayload {
+  operator: string;
+  machineId?: string;
+  eventType:
+    | "freeze"
+    | "unfreeze"
+    | "cap_exceeded"
+    | "cap_warning_80"
+    | "low_balance"
+    | "low_gas"
+    | "policy_change";
+  title: string;
+  details: string;
+  txHash?: string;
 }
 
 /**
@@ -39,6 +58,23 @@ export async function startQueueWorker(): Promise<PgBoss | null> {
     // Create the queue if it does not exist
     await boss.createQueue(QUEUE_SURPLUS_SWEEP);
     await boss.createQueue(QUEUE_BILLING_RESET);
+    await boss.createQueue(QUEUE_PASSPORT_SYNC);
+    await boss.createQueue(QUEUE_FLEET_EMAIL_ALERT);
+
+    // Register the fleet email alert queue handler (FPRO-002)
+    await boss.work<FleetEmailAlertPayload>(
+      QUEUE_FLEET_EMAIL_ALERT,
+      { batchSize: 10 },
+      async (jobs: Job<FleetEmailAlertPayload>[]) => {
+        for (const job of jobs) {
+          const { operator, eventType, title, details, txHash } = job.data;
+          console.log(
+            `[Worker] [Email Alert] Event: ${eventType} -> Operator: ${operator} | ${title}: ${details} (tx: ${txHash ?? "none"})`,
+          );
+        }
+        return "ok";
+      },
+    );
 
     // Register the surplus sweep queue handler
     await boss.work<SurplusSweepJobPayload>(
@@ -54,6 +90,22 @@ export async function startQueueWorker(): Promise<PgBoss | null> {
             await runSurplusSweepCycle(machineId);
           } catch (err) {
             console.error("[Worker] Error during auto-sweep cycle:", err);
+          }
+        }
+        return "ok";
+      },
+    );
+
+    // Register the omnichain passport sync queue handler
+    await boss.work<PassportSyncJobPayload>(
+      QUEUE_PASSPORT_SYNC,
+      { batchSize: 5 },
+      async (jobs: Job<PassportSyncJobPayload>[]) => {
+        for (const job of jobs) {
+          try {
+            await processPassportSyncJob(job.data);
+          } catch (err) {
+            console.error("[Worker] Error during passport sync cycle:", err);
           }
         }
         return "ok";
@@ -107,6 +159,45 @@ export async function triggerSurplusSweepJob(
   if (!bossInstance) return null;
   try {
     return await bossInstance.send(QUEUE_SURPLUS_SWEEP, payload);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Manually queues a passport cross-chain sync job.
+ * High priority (priority = 100) is given to kill-switch / freeze propagation.
+ */
+export async function triggerPassportSyncJob(
+  payload: PassportSyncJobPayload,
+): Promise<string | null> {
+  if (!bossInstance) return null;
+  try {
+    return await bossInstance.send(QUEUE_PASSPORT_SYNC, payload, {
+      priority: payload.isFreezePriority ? 100 : 0,
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Manually queues an operator fleet email alert.
+ */
+export async function triggerFleetEmailAlert(
+  payload: FleetEmailAlertPayload,
+): Promise<string | null> {
+  if (!bossInstance) {
+    // In dev or test environments without a persistent queue, log directly
+    console.log(
+      `[Worker:Direct] [Email Alert] ${payload.eventType} -> Operator: ${payload.operator} | ${payload.title}: ${payload.details}`,
+    );
+    return "direct_logged";
+  }
+  try {
+    return await bossInstance.send(QUEUE_FLEET_EMAIL_ALERT, payload, {
+      priority: payload.eventType === "freeze" ? 100 : 0,
+    });
   } catch {
     return null;
   }

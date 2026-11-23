@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import Link from "next/link";
+import { API_BASE_URL } from "@/lib/api";
 import {
   formatUsdg,
   formatUtc,
@@ -11,6 +12,7 @@ import {
 } from "@/lib/passport-format";
 import { getActiveChain, getExplorerBaseUrl } from "@heph/shared/chains";
 import { findContractAddress } from "@heph/shared/contracts";
+import { OmnichainVerificationBadge } from "./OmnichainVerificationBadge";
 
 export interface PassportDetailViewProps {
   passport: PassportData;
@@ -26,10 +28,62 @@ const KIND_LABEL: Record<string, string> = {
   frozen: "Machine Frozen",
   unfrozen: "Machine Unfrozen",
   violation: "Policy Violation",
+  payment_sent: "Machine Pay (Sent)",
+  payment_received: "Machine Pay (Received)",
+  payment_blocked: "Payment Blocked",
 };
 
-export function PassportDetailView({ passport: p, activity }: PassportDetailViewProps) {
+export function PassportDetailView({
+  passport: initialPassport,
+  activity,
+}: PassportDetailViewProps) {
+  const [p, setP] = useState(initialPassport);
   const [copiedTarget, setCopiedTarget] = useState<string | null>(null);
+
+  const handleStatusChange = useCallback(
+    ({ isFrozen: omniFrozen }: { isFrozen: boolean; version?: number }) => {
+      setP((prev) => {
+        if (prev.status.machineFrozen === omniFrozen) return prev;
+        return {
+          ...prev,
+          status: {
+            ...prev.status,
+            machineFrozen: omniFrozen,
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  useEffect(() => {
+    let mounted = true;
+    const pollPassport = async () => {
+      try {
+        const id = initialPassport.machineIdOnchain;
+        const res = await fetch(
+          `${API_BASE_URL}/v1/passports/${encodeURIComponent(id)}?_t=${Date.now()}`,
+          { cache: "no-store" },
+        );
+
+        if (res.ok) {
+          const json = await res.json();
+          if (mounted && json?.data) {
+            setP(json.data);
+          }
+        }
+      } catch {
+        // Fall back gracefully to existing state
+      }
+    };
+
+    pollPassport();
+    const interval = setInterval(pollPassport, 1_500);
+    return () => {
+      mounted = false;
+      clearInterval(interval);
+    };
+  }, [initialPassport]);
 
   const activeChain = useMemo(() => getActiveChain(p.chainId), [p.chainId]);
   const explorerBase = useMemo(() => getExplorerBaseUrl(p.chainId), [p.chainId]);
@@ -98,6 +152,19 @@ export function PassportDetailView({ passport: p, activity }: PassportDetailView
                 ★ REFERENCE DEVICE
               </span>
             )}
+            {p.isCommunity && (
+              <span
+                className="badge"
+                style={{
+                  fontWeight: 800,
+                  background: "rgba(255, 90, 31, 0.12)",
+                  borderColor: "var(--hot)",
+                  color: "var(--hot)",
+                }}
+              >
+                ★ COMMUNITY MACHINE
+              </span>
+            )}
             <span className={`badge ${isFrozen ? "bad" : "ok"}`}>
               {isFrozen ? "● FROZEN" : "● ACTIVE"}
             </span>
@@ -115,6 +182,13 @@ export function PassportDetailView({ passport: p, activity }: PassportDetailView
             </span>
           </div>
         </div>
+
+        {/* Omnichain Machine Passport (LayerZero V2) Verification Badge */}
+        <OmnichainVerificationBadge
+          machineId={p.machineIdOnchain}
+          isFrozen={isFrozen}
+          onStatusChange={handleStatusChange}
+        />
 
         {/* Hero Machine Title & Quick Copy Tools */}
         <div
@@ -190,7 +264,31 @@ export function PassportDetailView({ passport: p, activity }: PassportDetailView
         {isFrozen ? (
           <div className="panel bad" role="status" style={{ marginBottom: "16px" }}>
             <strong style={{ fontSize: "14px", display: "flex", alignItems: "center", gap: "8px" }}>
-              <span className="terminal-led danger" /> ⚡ SYSTEM KILL SWITCH ARMED: FROZEN
+              <span className="terminal-led danger" />
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                style={{
+                  color: "var(--bad)",
+                  flexShrink: 0,
+                  filter: "drop-shadow(0 0 6px rgba(239, 68, 68, 0.45))",
+                }}
+                aria-hidden="true"
+              >
+                <path
+                  d="M12 2L3 7V12C3 17.5 7 21.5 12 22C17 21.5 21 17.5 21 12V7L12 2Z"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  fill="rgba(239, 68, 68, 0.15)"
+                />
+                <path d="M12.5 6L8.5 12.5H12L11.5 18L15.5 11.5H12L12.5 6Z" fill="currentColor" />
+              </svg>
+              SYSTEM KILL SWITCH ARMED: FROZEN
             </strong>
             <span style={{ marginTop: "4px", display: "block" }}>
               {p.status.fleetFrozen
@@ -209,7 +307,7 @@ export function PassportDetailView({ passport: p, activity }: PassportDetailView
               className="ok"
               style={{ fontSize: "14px", display: "flex", alignItems: "center", gap: "8px" }}
             >
-              <span className="terminal-led active" /> ● TALOS SENTINEL GATE: ACTIVE
+              <span className="terminal-led active" /> TALOS SENTINEL GATE: ACTIVE
             </strong>
             <span
               style={{ marginTop: "4px", display: "block", color: "var(--mut)", fontSize: "12px" }}
@@ -1375,7 +1473,17 @@ export function PassportDetailView({ passport: p, activity }: PassportDetailView
             <div className="passport-mod-card">
               <div className="passport-mod-header">
                 <span className="passport-mod-tag">
-                  <span>⚡</span> MOD-05
+                  <svg
+                    width="11"
+                    height="11"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    style={{ display: "inline-block", verticalAlign: "-1px", marginRight: "2px" }}
+                    aria-hidden="true"
+                  >
+                    <path d="M13.5 2L5 13H12L10.5 22L19 11H12L13.5 2Z" />
+                  </svg>{" "}
+                  MOD-05
                 </span>
                 <span className="passport-mod-title">FINANCIAL BALANCES & SENTINEL</span>
                 <span
@@ -1495,16 +1603,32 @@ export function PassportDetailView({ passport: p, activity }: PassportDetailView
               </thead>
               <tbody>
                 {activity.map((a) => {
-                  const isRevert = a.kind === "violation";
+                  const isViolation = a.kind === "violation";
+                  const isBlocked = a.kind === "payment_blocked";
+                  const isRevert = isViolation || isBlocked;
+                  const hasTx =
+                    Boolean(a.txHash) &&
+                    a.txHash !==
+                      "0x0000000000000000000000000000000000000000000000000000000000000000";
                   return (
                     <tr key={a.id}>
                       <td>
                         <span
                           style={{ fontWeight: 700, color: isRevert ? "var(--bad)" : "var(--ink)" }}
                         >
-                          {KIND_LABEL[a.kind] ?? a.kind}
+                          {a.note && (a.kind === "payment_sent" || a.kind === "payment_received")
+                            ? a.note
+                            : (KIND_LABEL[a.kind] ?? a.kind)}
                         </span>
-                        {isRevert && (
+                        {isBlocked && (
+                          <span
+                            className="badge bad"
+                            style={{ marginLeft: "8px", fontSize: "9px", padding: "1px 5px" }}
+                          >
+                            Blocked by cap
+                          </span>
+                        )}
+                        {isViolation && (
                           <span
                             className="badge bad"
                             style={{ marginLeft: "8px", fontSize: "9px", padding: "1px 5px" }}
@@ -1533,15 +1657,22 @@ export function PassportDetailView({ passport: p, activity }: PassportDetailView
                         {formatUtc(a.timestamp)}
                       </td>
                       <td>
-                        <a
-                          href={txUrl(a.txHash)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="btn btn-outline"
-                          style={{ fontSize: "10px", padding: "2px 8px" }}
-                        >
-                          tx ↗
-                        </a>
+                        {hasTx ? (
+                          <a
+                            href={txUrl(a.txHash)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              fontSize: "11.5px",
+                              color: "var(--hot)",
+                              textDecoration: "none",
+                            }}
+                          >
+                            {shortHex(a.txHash)} ↗
+                          </a>
+                        ) : (
+                          <span style={{ fontSize: "11.5px", color: "var(--mut)" }}>—</span>
+                        )}
                       </td>
                     </tr>
                   );

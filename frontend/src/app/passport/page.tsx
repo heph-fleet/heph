@@ -29,6 +29,19 @@ function Card({ p }: { p: PassportData }) {
     <Link href={href} className="panel" style={{ textDecoration: "none", color: "inherit" }}>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         {p.isReference && <span className="badge warn">Reference Device</span>}
+        {p.isCommunity && (
+          <span
+            className="badge"
+            style={{
+              borderColor: "var(--hot)",
+              color: "var(--hot)",
+              background: "rgba(255, 90, 31, 0.1)",
+              fontWeight: 700,
+            }}
+          >
+            Community Machine
+          </span>
+        )}
         <span className={frozen ? "badge bad" : "badge ok"}>{frozen ? "Frozen" : "Active"}</span>
         <span className="badge">{p.tier}</span>
       </div>
@@ -87,6 +100,8 @@ export default async function PassportIndexPage({ searchParams }: Props) {
   if (id && isValidPassportId(id)) redirect(`/passport/${id}`);
 
   const list = await fetchPassportList();
+  const referenceCount = list.status === "ok" ? list.data.filter((p) => p.isReference).length : 0;
+  const communityCount = list.status === "ok" ? list.data.filter((p) => p.isCommunity).length : 0;
 
   return (
     <main className="view on">
@@ -96,6 +111,28 @@ export default async function PassportIndexPage({ searchParams }: Props) {
           Every machine gets <span className="hot">papers.</span>
         </h2>
         <p className="lead">Public onchain identity for every machine on HEPH. No wallet needed.</p>
+
+        {list.status === "ok" && (
+          <div
+            style={{
+              display: "flex",
+              gap: 16,
+              alignItems: "center",
+              margin: "-4px 0 16px",
+              fontSize: "12px",
+              fontFamily: "var(--m)",
+              color: "var(--dim)",
+            }}
+          >
+            <span>
+              <strong style={{ color: "var(--ink)" }}>{referenceCount}</strong> reference
+            </span>
+            <span>·</span>
+            <span>
+              <strong style={{ color: "var(--hot)" }}>{communityCount}</strong> community
+            </span>
+          </div>
+        )}
 
         <form action="/passport" method="get" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <input

@@ -42,6 +42,7 @@ export interface PassportData {
   alias: string | null;
   label: string | null;
   isReference: boolean;
+  isCommunity?: boolean;
   operator: string;
   smartAccount: { address: string; deployed: boolean | null };
   keyType: "software-unattested" | "hardware-attested";

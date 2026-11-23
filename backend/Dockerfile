@@ -21,6 +21,7 @@ RUN bun -e "const fs = require('fs'); const pkg = JSON.parse(fs.readFileSync('pa
 
 # Install dependencies & build
 RUN bun install
+RUN bun run build:sdk
 RUN bun run build:backend
 RUN cd indexer && bun run codegen
 

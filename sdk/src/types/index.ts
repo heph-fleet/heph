@@ -155,7 +155,8 @@ export interface SwapResult {
 
 export interface Payment402Params {
   url: string;
-  maxAmount: bigint;
+  maxAmount?: bigint;
+  maxUsdg?: number | string;
   facilitatorUrl?: string;
   /**
    * Recipient merchant address. Sent to the Facilitator; if empty, the Facilitator uses
@@ -172,6 +173,15 @@ export interface Payment402Params {
    * a mock response is treated as failure. Dev/test only.
    */
   allowMock?: boolean;
+  /**
+   * Whether to negotiate the payment via automated HTTP 402 handshake.
+   * When true, requests the url first, parses 402 terms, enforces maxUsdg, signs intent,
+   * and repeats the request with X-PAYMENT proof.
+   */
+  negotiate?: boolean;
+  method?: "GET" | "POST";
+  headers?: Record<string, string>;
+  body?: unknown;
 }
 
 export interface Payment402Result {
@@ -185,4 +195,16 @@ export interface Payment402Result {
   /** true when the Facilitator reports a mock settlement (only appears with allowMock). */
   mock?: boolean;
   error?: string;
+  code?: string;
+  explorerUrl?: string;
+  remainingDailyCap?: string;
+}
+
+export interface OmnichainVerificationResult {
+  machineId: Hash;
+  targetChain: string;
+  isActive: boolean;
+  syncedAt?: number;
+  version?: number;
+  contractAddress?: Address;
 }

@@ -1439,7 +1439,21 @@ export function MachinePassportView({ initialId }: { initialId?: string }) {
                 <div className="passport-mod-card" data-tilt>
                   <div className="passport-mod-header">
                     <span className="passport-mod-tag">
-                      <span>⚡</span> MOD-05
+                      <svg
+                        width="11"
+                        height="11"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        style={{
+                          display: "inline-block",
+                          verticalAlign: "-1px",
+                          marginRight: "2px",
+                        }}
+                        aria-hidden="true"
+                      >
+                        <path d="M13.5 2L5 13H12L10.5 22L19 11H12L13.5 2Z" />
+                      </svg>{" "}
+                      MOD-05
                     </span>
                     <span className="passport-mod-title">SYSTEM SENTINEL GATE</span>
                     <span

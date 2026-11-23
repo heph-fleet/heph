@@ -11,6 +11,9 @@ import fleetsRoute from "./routes/fleets";
 import machinesRoute from "./routes/machines";
 import passportsRoute from "./routes/passports";
 import pilotRoute from "./routes/pilot";
+import chargerRoute from "./routes/charger";
+import campaignRoute from "./routes/campaign";
+import fleetRoute from "./routes/fleet";
 
 const app = new Hono();
 
@@ -56,7 +59,16 @@ app.use(
       return allowedOrigins[0] !== "*" ? allowedOrigins[0] : origin;
     },
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowHeaders: ["Content-Type", "Authorization", "X-PAYMENT"],
+    allowHeaders: [
+      "Content-Type",
+      "Authorization",
+      "X-PAYMENT",
+      "x-admin-key",
+      "x-admin-wallet",
+      "x-forwarded-for",
+      "Cache-Control",
+      "Pragma",
+    ],
     credentials: true,
   }),
 );
@@ -124,5 +136,8 @@ app.route("/api/fleets", fleetsRoute);
 app.route("/api/actions", actionsRoute);
 app.route("/api/burns", burnsRoute);
 app.route("/api/billing", billingRoute);
+app.route("/demo/charger", chargerRoute);
+app.route("/v1/campaign", campaignRoute);
+app.route("/v1/fleet", fleetRoute);
 
 export default app;

@@ -6,8 +6,11 @@
 
   <p>
     <a href="#8-automated-verification--testing"><img src="https://img.shields.io/badge/Typecheck-Passing-22c55e.svg?style=flat-square" alt="Typecheck"></a>
-    <a href="#8-automated-verification--testing"><img src="https://img.shields.io/badge/Foundry-156%20Passed-blue.svg?style=flat-square" alt="Foundry"></a>
-    <a href="#8-automated-verification--testing"><img src="https://img.shields.io/badge/Backend%20Tests-31%20Passed-purple.svg?style=flat-square" alt="Backend Tests"></a>
+    <a href="#8-automated-verification--testing"><img src="https://img.shields.io/badge/Monorepo%20Tests-471%20Passed-22c55e.svg?style=flat-square" alt="Monorepo Tests"></a>
+    <a href="#8-automated-verification--testing"><img src="https://img.shields.io/badge/Foundry-178%20Passed-blue.svg?style=flat-square" alt="Foundry"></a>
+    <a href="#8-automated-verification--testing"><img src="https://img.shields.io/badge/Backend%20Tests-130%20Passed-purple.svg?style=flat-square" alt="Backend Tests"></a>
+    <a href="#8-automated-verification--testing"><img src="https://img.shields.io/badge/SDK%20Tests-155%20Passed-orange.svg?style=flat-square" alt="SDK Tests"></a>
+    <a href="#8-automated-verification--testing"><img src="https://img.shields.io/badge/Omnichain-LayerZero%20V2%20Delivered-blueviolet.svg?style=flat-square" alt="LayerZero V2"></a>
     <a href="https://robinhoodchain.blockscout.com"><img src="https://img.shields.io/badge/Robinhood%20Chain-Mainnet%204663-FF5A1F.svg?style=flat-square" alt="Robinhood Chain Mainnet"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square" alt="License"></a>
   </p>
@@ -23,9 +26,10 @@
 ---
 
 > [!IMPORTANT]
-> **Current Mainnet Status (Stage 1 Deployed):**  
-> Core identity, account abstraction, and treasury contracts are deployed and verified on **Robinhood Chain Mainnet (Chain ID `4663`, block `100188610`)**: `MachineRegistry`, `HephAccountFactory`, `HephPaymaster`, and `SurplusSweeper`.  
-> Stage 2 contracts (the private Uniswap v4 pool and `HephHook`) are implemented, covered by 162 automated unit, fuzz, and invariant tests, and deployed on **Robinhood Testnet (Chain ID `46630`)**. They are not yet deployed on mainnet and await the Pons V2 `$HEPH` token launch. **No external third-party audit has been completed yet** (planned before any mainnet launch of Stage 2).  
+> **Current Mainnet Status (Stage 1 & Omnichain Live):**  
+> Core identity, account abstraction, treasury, and omnichain broadcasting contracts are deployed and verified on **Robinhood Chain Mainnet (Chain ID `4663`)**: `MachineRegistry`, `HephAccountFactory`, `HephPaymaster`, `SurplusSweeper`, `PassportBroadcaster`, and `HephBurnVault`.  
+> Omnichain authentication mirror (`PassportMirror`) is live on **Arbitrum One (Chain ID `42161`)**, wired via **LayerZero V2** with 2-of-2 independent DVN verification (`Horizen` + `LayerZero Labs`).  
+> Stage 2 contracts (the private Uniswap v4 pool and `HephHook`) are implemented, covered by 178 automated unit, fuzz, invariant, and omnichain tests, and deployed on **Robinhood Testnet (Chain ID `46630`)**. They await the Pons V2 `$HEPH` token launch. **No external third-party audit has been completed yet** (planned before any mainnet launch of Stage 2).  
 > The `PoolManager` below (`0x326a…0bad2`) is a **HEPH-operated, isolated Uniswap v4 PoolManager** whose owner is the HEPH Safe multisig (2-of-3). It is not Uniswap Labs' canonical deployment.  
 > The Next.js 15 App Router web application is live at `https://www.hephfleet.tech` and the Hono REST API gateway is live on Railway.
 
@@ -38,6 +42,8 @@
 - [3. Feature Matrix & Production Status](#3-feature-matrix--production-status)
 - [4. Live Contract Registry](#4-live-contract-registry)
   - [Robinhood Chain Mainnet: Chain ID 4663](#robinhood-chain-mainnet--chain-id-4663)
+  - [Arbitrum One Mainnet: Chain ID 42161 (Omnichain Mirror)](#arbitrum-one-mainnet--chain-id-42161-omnichain-mirror)
+  - [Live On-Chain Machine Activity (HEPH-REF-001)](#live-on-chain-machine-activity-heph-ref-001)
   - [Robinhood Testnet Rehearsal: Chain ID 46630](#robinhood-testnet-rehearsal--chain-id-46630)
 - [5. Hardware Integration & Forge SDK](#5-hardware-integration--forge-sdk)
 - [6. Monorepo Structure](#6-monorepo-structure)
@@ -116,11 +122,12 @@ HEPH provides the foundational machine-to-machine financial infrastructure for a
 | **Surplus Sweeper** | Auto-sweep excess machine revenue above threshold | Mainnet (4663) | ✅ **Active** |
 | **Private v4 Hook** | Machine Gate, Talos limits, kill switch, dynamic fee | Testnet (46630) | 🧪 **Rehearsed** |
 | **HephRouter** | Stateless caller verification and hookData forwarding | Testnet (46630) | 🧪 **Rehearsed** |
-| **BurnVault** | Protocol fee buyback and burn emitting `Forged(uint256)` | Testnet (46630) | 🧪 **Rehearsed** |
-| **Fleet Pro Dashboard** | Operator SIWE authentication, policy management, kill switch | `hephfleet.tech` | ✅ **Active** |
+| **BurnVault** | Protocol fee buyback & burn; contract active on Mainnet, v4 fee integration rehearsed | Mainnet (4663) & Testnet (46630) | ✅ **Active** |
+| **Fleet Pro Dashboard** | Operator SIWE authentication, policy management, on-chain kill switch (9/9 F1–F9 PASS) | `hephfleet.tech` | ✅ **Active** |
 | **The Forge Map** | 2D/3D hardware radar telemetry and node clustering | `hephfleet.tech` | ✅ **Active** |
 | **Machine Passport** | Public verifiable machine identity and transaction history | `hephfleet.tech` | ✅ **Active** |
-| **Forge Client SDK** | TypeScript, Python, and ROS2 client runtime | npm workspace | ✅ **Active** |
+| **Omnichain Passport** | LayerZero V2 cross-chain authentication mirror with Multi-DVN | Robinhood Mainnet ⮂ Arbitrum One | ✅ **Active** |
+| **Forge Client SDK** | TypeScript, Python, and ROS2 client runtime | [npm: @heph/forge-sdk](https://www.npmjs.com/package/@heph/forge-sdk) · [pypi: heph-forge](https://pypi.org/project/heph-forge/) | ✅ **Active** |
 | **Pons V2 $HEPH Token** | Bonding curve liquidity graduation and creator tax split | Robinhood Chain | 🟠 **Pending WK 10** |
 
 ---
@@ -142,9 +149,35 @@ Contract configurations and ABIs are synchronized automatically from Foundry bro
 | **HephAccountFactory** | `0x4cbb7db97f20931cfcda5b501e156686a8106526` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0x4cbb7db97f20931cfcda5b501e156686a8106526) |
 | **HephPaymaster** | `0xa1739bc3cad77be357b687c6328801a884180973` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0xa1739bc3cad77be357b687c6328801a884180973) |
 | **SurplusSweeper** | `0xe25166baa539ee45d16b31b687e9f98881b8f909` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0xe25166baa539ee45d16b31b687e9f98881b8f909) |
+| **HephBurnVault** | `0x3b6e95b2ed4976f54cdf551468d9c8f1e132e9a4` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0x3b6e95b2ed4976f54cdf551468d9c8f1e132e9a4) |
 | **PoolManager (HEPH Isolated, Stage 1)** | `0x326a62455701a78b80dd1735e6796f9ab1a0bad2` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0x326a62455701a78b80dd1735e6796f9ab1a0bad2) |
 | **Paxos USDG (Official)** | `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168) |
 | **ERC-4337 EntryPoint v0.7**| `0x0000000071727De22E5E9d8BAf0edAc6f37da032` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0x0000000071727De22E5E9d8BAf0edAc6f37da032) |
+| **PassportBroadcaster (LZ V2)** | `0xeB4de8502Ff34A150C966F9a9BBEE5DEe1e0CD29` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0xeB4de8502Ff34A150C966F9a9BBEE5DEe1e0CD29) |
+
+---
+
+### Arbitrum One Mainnet: Chain ID 42161 (Omnichain Mirror)
+
+- **Network:** Arbitrum One
+- **Chain ID:** `42161` (LayerZero EID: `30110`)
+- **Block Explorer:** [https://arbiscan.io](https://arbiscan.io)
+
+| Contract | Address | Explorer Link |
+| :--- | :--- | :--- |
+| **PassportMirror (LZ V2)** | `0xbf1F9ea84820B619EdC58eD15304Eb22547fBC07` | [View on Arbiscan](https://arbiscan.io/address/0xbf1F9ea84820B619EdC58eD15304Eb22547fBC07) |
+| **LayerZero Endpoint V2** | `0x1a44076050125825900e736c501f859c50fE728c` | [View on Arbiscan](https://arbiscan.io/address/0x1a44076050125825900e736c501f859c50fE728c) |
+
+---
+
+### Live On-Chain Machine Activity (HEPH-REF-001)
+
+Live production telemetry and on-chain verification for reference machine `HEPH-REF-001` (`0x3d3e...`) on [www.hephfleet.tech](https://www.hephfleet.tech/fleet/0x3d3e122788f9ef4df923b71b39fea1b162bccc9a97386520290883feeaf4bc4e):
+
+- **On-Chain Freeze Tx (F5):** [`0xfb4341cb...`](https://robinhoodchain.blockscout.com/tx/0xfb4341cb00a206e3cc25f3d60060d97115fedb362515ae65f211f3a1c15781e6) *(Block `120092578`, `MachineRegistry.freezeMachine`)*
+- **On-Chain Unfreeze Tx (F6):** [`0xbfe3f15a...`](https://robinhoodchain.blockscout.com/tx/0xbfe3f15a8fdddf4ec4404b543228f0c88e974018ad1242b9ad77d74a36c3709c) *(Block `120092971`, `MachineRegistry.unfreezeMachine`)*
+- **Settled M2M Payment Tx:** [`0x6a33bf09...`](https://robinhoodchain.blockscout.com/tx/0x6a33bf096e0ccf90d294e28571a3671ccebf879a9decc3203fd61976cad489f9) *(Block `118902239`, $0.80 USDG via Paymaster)*
+- **LayerZero V2 Omnichain Sync:** [`0x9bdb14af...`](https://robinhoodchain.blockscout.com/tx/0x9bdb14affb65c18782047ef17f0b36e0ec58ed52002006a9019b04e3f464f843) *(Block `119239368`, Multi-DVN verified)*
 
 ---
 
@@ -172,40 +205,81 @@ Contract configurations and ABIs are synchronized automatically from Foundry bro
 
 ## 5. Hardware Integration & Forge SDK
 
-The Forge client SDK (`@heph/forge-sdk`) enables embedded systems to onboard in minutes:
+The Forge client SDK (`@heph/forge-sdk` / `heph-forge`) enables embedded systems to onboard in minutes:
 
 ```bash
-# Install the Forge SDK in your hardware runtime
+# TypeScript / Bun / Node.js
 bun add @heph/forge-sdk
+# or npm
+npm install @heph/forge-sdk
+
+# Python 3.10+
+pip install --pre heph-forge
 ```
 
-### Initializing a Hardware Session Key
+### TypeScript SDK Usage Example
 
 ```typescript
-import { ForgeClient, TpmKeyStore } from "@heph/forge-sdk";
+import { Forge } from "@heph/forge-sdk";
 
-// 1. Initialize hardware-sealed keystore via TPM 2.0 or Secure Element
-const keystore = new TpmKeyStore({
-  devicePath: "/dev/tpmrm0",
-  keyHandle: "0x81010001",
+// 1. Connect to Robinhood Chain with keystore (TPM or dev)
+const forge = await Forge.connect({
+  chain: "robinhoodTestnet", // or "robinhood"
+  keyStore: { type: "file-dev-only", privateKey: "0x..." }, // or { type: "tpm" }
+  registryAddress: "0x...",
+  routerAddress: "0x...",
 });
 
-// 2. Connect client to Robinhood Chain
-const client = new ForgeClient({
-  chainId: 4663,
-  keystore,
-  rpcUrl: "https://rpc.robinhoodchain.com",
+// 2. Onboard or bind machine identity
+const machine = await forge.machines.create({
+  name: "delivery-bot-01",
+  operator: "0xOperatorAddress...",
 });
 
-// 3. Prepare and sign a swap intent for machine revenue
-const { hookData, swapTx } = await client.prepareSwapIntent({
-  machineId: "DLV-ROBOT-0417",
-  tokenIn: "0x...", // reward asset
-  tokenOut: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", // USDG
-  amountIn: 1000000n,
-  minAmountOut: 995000n,
-  recipient: client.machineAccountAddress,
+// 3. Sign EIP-712 swap intent for machine revenue
+const swapResult = await machine.swap({
+  tokenIn: "0xRewardToken...",
+  amountIn: 10_000_000n,
+  minAmountOut: 9_500_000n,
 });
+
+// 4. Pay for services autonomously via HTTP 402 Facilitator
+const payment = await machine.pay({
+  url: "https://charger.example/start",
+  maxAmount: 100_000n, // $0.10 USDG
+});
+
+// 5. Verify machine passport on target chain (Arbitrum One) via LayerZero V2
+const isVerified = await machine.verifyOmnichain("arbitrum");
+console.log("Arbitrum verification status:", isVerified); // true
+```
+
+### Python SDK Usage Example
+
+```python
+from heph_forge import Forge
+
+# 1. Connect to Robinhood Chain
+forge = Forge.connect(
+    private_key="0x...",
+    chain="robinhoodTestnet",
+    rpc_url="https://rpc.testnet.chain.robinhood.com",
+    bundler_url="https://bundler.example",
+)
+
+# 2. Onboard / bind machine identity
+machine = forge.machines.create(
+    name="delivery-bot-01",
+    operator="0xOperator...",
+    account="0xMachineAccount...",
+)
+
+# 3. Swap revenue to USDG via ERC-4337 UserOperation
+result = machine.swap(
+    token_in="0xRewardToken...",
+    amount_in=10_000_000,
+    min_amount_out=9_500_000,
+)
 ```
 
 ---
@@ -216,18 +290,18 @@ const { hookData, swapTx } = await client.prepareSwapIntent({
 .
 ├── contracts/          # Pure Foundry toolchain (Solidity 0.8.34, v4-core, BaseHook)
 │   ├── src/            # MachineRegistry, HephHook, HephRouter, HephPaymaster, BurnVault
-│   ├── test/           # Unit, fuzzing, and invariant tests (162 tests passing)
+│   ├── test/           # Unit, fuzzing, invariant, and LayerZero OApp tests (178 tests passing)
 │   └── script/         # Mainnet stage 1 and testnet stage 2 deployment scripts
 ├── frontend/           # Next.js 15 App Router (React 19, TypeScript, Tailwind CSS v4)
 │   └── src/
-│       ├── app/        # Pages: /, /fleet, /passport, /map, /stake, /burn, /pilot
+│       ├── app/        # Pages: /, /fleet, /fleet/[machineId], /fleet/settings, /passport, /passport/[id], /demo/charger, /campaign, /docs, /map, /stake, /burn, /pilot
 │       ├── components/ # Ambient WebGL MoltenScene, SwarmFleet engine, UI blocks
 │       ├── providers/  # WalletContext, Web3Provider, ThemeContext (Dark Brutalist)
 │       └── lib/        # API clients, custom wallet connectors, viem client configs
 ├── backend/            # Hono REST API, EIP-4361 SIWE session management, Bun runtime
-│   ├── src/routes/     # /api/machines, /api/fleets, /api/auth, /api/billing, /v1/charge
-│   ├── src/services/   # x402 Facilitator, Keeper monitoring, payment rails
-│   └── src/db/         # Drizzle ORM schema and PostgreSQL migrations
+│   ├── src/routes/     # /v1/fleet, /v1/passports, /v1 (x402 Facilitator), /v1/campaign, /demo/charger, /api/auth, /api/machines, /api/fleets
+│   ├── src/services/   # x402 Facilitator, Keeper monitoring, payment rails, fleet state
+│   └── src/db/         # PostgreSQL connection pool (app/ponder schemas), pg-boss queue worker
 ├── indexer/            # Ponder real-time event indexing for Robinhood Chain (port 42069)
 ├── sdk/                # @heph/forge-sdk hardware client library (TPM, EIP-712, x402)
 └── shared/             # Single Source of Truth (SSOT) chains, addresses, and ABIs
@@ -288,7 +362,7 @@ Every commit and pull request must pass the automated test suites:
 ### Smart Contract Suite (Foundry)
 
 ```bash
-# Run all 162 unit, fuzz, and stateful invariant tests
+# Run all 178 unit, fuzz, stateful invariant, and LayerZero V2 omnichain tests
 bun run contracts:test
 
 # Verify Solidity formatting
@@ -301,15 +375,41 @@ bun run contracts:build
 ### Backend Integration Tests
 
 ```bash
-# Run 31 API, SIWE auth, and x402 Facilitator integration tests
+# Run 130 API, SIWE auth, x402 Facilitator, Fleet Pro, and Omnichain Keeper integration tests
 bun run test:backend
 ```
 
-### Forge SDK Tests
+### Forge SDK Tests (TypeScript & Python)
 
 ```bash
-# Run 13 hardware keystore, EIP-712, and TPM signing tests
+# Run 53 TypeScript hardware keystore, EIP-712, 402 negotiation, and omnichain tests
 bun run test:sdk
+
+# Run 102 Python SDK parity and ROS2 integration tests
+bun run test:python
+```
+
+### Live Omnichain Verification Suite
+
+```bash
+# Execute the live 6-scenario automated test on Robinhood Chain Mainnet & Arbitrum One
+bun run demo:omnichain-passport
+```
+
+### End-to-End Showcase & Demo Suites
+
+```bash
+# Run the 9-scenario Fleet Pro verification suite on Robinhood Mainnet
+bun run demo:fleet-pro
+
+# Run M2M x402 Facilitator & Paymaster gasless payment tests
+bun run demo:machine-pay
+
+# Interactive Talos Kill Switch emergency console demo
+bun run demo:killswitch
+
+# Sync Foundry broadcast artifacts and ABIs to @heph/shared
+bun run sync <ContractName>
 ```
 
 ### Monorepo Quality Gates
@@ -324,7 +424,7 @@ bun run lint
 # 3. Prettier style verification
 bun run format:check
 
-# 4. Next.js 15 production build verification (16 static & dynamic routes)
+# 4. Next.js 15 production build verification (20 static & dynamic routes)
 bun run build
 ```
 

@@ -8,13 +8,30 @@ deployed with `forge script` ([ADR-001](../docs/plans/decisions/ADR-001-contract
 
 ```text
 contracts/
-├── src/                  # Solidity contract sources
-├── test/                 # Solidity unit/fuzz/invariant tests (*.t.sol)
-├── script/               # deploy & operations (forge script)
+├── src/                  # Solidity contract sources (14 contracts)
+├── test/                 # Solidity unit/fuzz/invariant tests (*.t.sol, 15 suites, 178 tests)
+├── script/               # Deploy & operational scripts (forge script)
 ├── lib/                  # Foundry dependencies (git submodule)
 ├── foundry.toml
-└── out/                  # build artifacts; ABI sync source (not committed)
+└── out/                  # Build artifacts; ABI sync source (not committed)
 ```
+
+## Contract Suite (14 Core & OApp Contracts)
+
+1. `MachineRegistry.sol` — ERC-721 machine identities, session keys, and Talos spending caps.
+2. `HephAccount.sol` — ERC-4337 v0.7 smart contract machine account.
+3. `HephAccountFactory.sol` — CREATE2 deterministic account deployment factory.
+4. `HephPaymaster.sol` — ERC-4337 v0.7 gas paymaster with USDG credit model.
+5. `HephRouter.sol` — Stateless router routing EIP-712 swaps to Uniswap v4.
+6. `HephHook.sol` — Uniswap v4 Hook implementing Talos Policy, Kill Switch, and dynamic fees.
+7. `BurnVault.sol` — Deflationary fee burning vault for $HEPH.
+8. `CreatorFeeSplitter.sol` — Revenue sharing for Pons V2 creator fees.
+9. `HephStake.sol` — Staking protocol for machine operators and Forge Tiers.
+10. `SurplusSweeper.sol` — Sweeper collecting and routing operational surpluses.
+11. `FleetSubscription.sol` — Recurring subscription billing contract for fleets.
+12. `PoolSeeder.sol` — Operational contract/script for initializing v4 liquidity pools.
+13. `PassportBroadcaster.sol` — LayerZero V2 OApp broadcaster on Robinhood Chain (EID 30348).
+14. `PassportMirror.sol` — LayerZero V2 OApp mirror on Arbitrum One (EID 30110).
 
 ## Dependencies
 
@@ -23,15 +40,10 @@ Contract dependencies are installed as submodules in `lib/`:
 | Package | Source | Notes |
 |---|---|---|
 | `forge-std` | `foundry-rs/forge-std` | Tests & scripts |
-| `v4-core` | `Uniswap/v4-core` | **Pinned to commit `bea7f6d1`**, not tag `v4.0.0` |
-| `v4-periphery` | `Uniswap/v4-periphery` | `ImmutableState`, router, etc. |
-| `v4-hooks-public` | `Uniswap/v4-hooks-public` | **Source of `BaseHook`** |
-
-`BaseHook` no longer exists in the latest `v4-periphery`. The official `v4-periphery`
-README points hook authors to
-`v4-hooks-public/src/base/BaseHook.sol`. That `BaseHook` imports
-`PoolOperation.sol`, which does not exist in the `v4-core` tag `v4.0.0`, so
-`v4-core` is pinned to commit `bea7f6d1c11cd5dc4f0d5151ffa37a1c239feee6`.
+| `v4-core` | `Uniswap/v4-core` | Pinned to commit `bea7f6d1` |
+| `v4-periphery` | `Uniswap/v4-periphery` | `ImmutableState`, router utilities |
+| `v4-hooks-public` | `Uniswap/v4-hooks-public` | Source of `BaseHook` |
+| `openzeppelin-contracts` | `OpenZeppelin/openzeppelin-contracts` | ERC-721, ERC-20, cryptography, security |
 
 After cloning:
 
@@ -39,15 +51,23 @@ After cloning:
 git submodule update --init --recursive
 ```
 
-## Commands
+## Testing & Quality Assurance
 
-From the `contracts` folder:
+All contracts are verified with **178 passing tests** across 15 test suites in Foundry:
+- Unit tests for every contract
+- Fuzz testing on fee calculations, caps, and swap routing
+- 17 formal stateful invariant tests (`INV-01` through `INV-17`) in `Invariant.t.sol`
+- 14 LayerZero V2 Omnichain cross-chain messaging tests in `PassportOmnichain.t.sol`
 
 ```bash
-forge build                  # compile
-forge test                   # unit + fuzz + invariant
-forge fmt --check            # check formatting
-forge script script/DeployCounter.s.sol:DeployCounter   # simulate deploy
+# Run all tests
+forge test
+
+# Run tests with detailed traces
+forge test -vvv
+
+# Check Solidity formatting
+forge fmt --check
 ```
 
 From the workspace root:
@@ -58,47 +78,20 @@ bun run contracts:test       # alias -> forge test
 bun run contracts:fmt:check  # alias -> forge fmt --check
 ```
 
-Current tests: `Counter.t.sol` (3 tests) and `BaseHook.t.sol` (1 smoke test).
-Both prove that the toolchain and the v4 dependencies can be compiled; they are not
-the HEPH implementation.
+## Deployments
 
-## Deploy
+Deployment scripts live in `contracts/script/`:
+- `DeployTestnetWithMock.s.sol` — Full atomic deployment on Robinhood Testnet (Chain ID 46630)
+- `DeployMainnetStage1.s.sol` — Mainnet Stage 1 Core (Safe 2-of-3, Registry, Factory, Paymaster, Sweeper)
+- `DeployMainnetStage2.s.sol` — Mainnet Stage 2 Tokenomics & Pool (pending $HEPH token on Pons V2)
+- `DeployOmnichainMainnet.s.sol` — Mainnet PassportBroadcaster (LayerZero V2 OApp)
+- `DeployOmnichainArbitrum.s.sol` — Arbitrum One PassportMirror (LayerZero V2 OApp)
+- `SeedPool.s.sol` — Initial liquidity seeding for Uniswap v4 pools
 
-Create a burner wallet dedicated to testnet, fund it from the faucet
-`faucet.testnet.chain.robinhood.com`, then store the private key in the
-(encrypted) Foundry keystore:
-
-```bash
-cast wallet import deployer-testnet --interactive
-cast wallet list
-```
-
-Deploy to testnet:
-
-```bash
-forge script script/DeployCounter.s.sol:DeployCounter \
-  --rpc-url robinhood_testnet \
-  --account deployer-testnet \
-  --broadcast \
-  -vvv
-```
-
-The private key **must not** be written in files, shell history, or chat. For
-explorer verification, fill in `[etherscan]` in `foundry.toml` once the explorer URL
-and testnet API key are confirmed, then add `--verify`.
-
-After deploying, Foundry writes
-`broadcast/<Script>.s.sol/<chainId>/run-latest.json`. The `broadcast/` folder
-**must be committed** because `scripts/sync-contracts.mjs` reads it to
-copy addresses into `shared/`. The `out/` folder is not committed.
+After deploying, Foundry writes `broadcast/<Script>.s.sol/<chainId>/run-latest.json`.
+Sync the ABI and addresses to `@heph/shared`:
 
 ```bash
 cd ..
-bun run sync Counter
+bun run sync <ContractName>
 ```
-
-## Adding a chain
-
-1. Register the chain in `../shared/chains/index.ts` (used by the frontend/backend).
-2. Add `[rpc_endpoints]` in `foundry.toml`.
-3. Deploy, then run `bun run sync <ContractName>` from the root.

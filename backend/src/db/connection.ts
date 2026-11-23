@@ -58,6 +58,26 @@ export async function ensureSchemas(): Promise<void> {
     );
     create unique index if not exists settlements_machine_nonce_idx
       on "${APP_SCHEMA}".facilitator_settlements (machine_id, nonce);
+
+    -- Cleanup legacy mock test hashes from facilitator_settlements so onchain activity stream only contains verified mainnet transactions
+    delete from "${APP_SCHEMA}".facilitator_settlements
+     where status = 'settled'
+       and (tx_hash is null or tx_hash in (
+         '0x22b5206e2a519b94732b0471901f434f17c2c8d7a8b477fd7cf6b6b6005bc9b0',
+         '0x0353cb65199b0cd5548a1052e575f9e5c1d563d4ca3c401661a1a0df61d66620',
+         '0xd20a9c209bb7589043ac907811e3a80593168f1f573b1b3c81406cf17c150dd8',
+         '0x9cb9409de01c38167976bd779f6d5b8e925f53ade646cff588d4c31eee055539',
+         '0x325c106587ed3e9da499c7809aff43607a0e91cc1319a47557885392dac698aa',
+         '0x8604fe8cc62e54f4b6e4222f686b8f9f980dad7e53c9a5a4533c19a8b035fa7d',
+         '0x21dcd39eb414f22d4e3c02f1c37b3899ca5c0ba61730d85307c4c1fb217ebf95',
+         '0x2cbe0f434692c3e7d68c50290934f2dec6665666c0805270f028b5a1a897bd03',
+         '0xb511dc21d42aaf18e6c44ad970999f6e5ccbcf342bb410ac63c8330f662eba38',
+         '0xee4c054b2183c837f5db537836451d6bda4aeb2d50c9c8cd9c6b1b0d2d06d9f1',
+         '0xc4ff43fc9319210e1eacc9fe08805163f767517c03ad533e77c45ed3abe44f54',
+         '0xedbeea709da40983cc7da589a4a913a50c0e7fc103997557302536c78499822a',
+         '0x55aa66bb77cc88dd99ee00ff11aa22bb33cc44dd55ee66ff77aa88bb99cc00dd'
+       ));
+
     create table if not exists "${APP_SCHEMA}".pilot_applications (
       id serial primary key,
       operator_name text not null,
@@ -66,6 +86,61 @@ export async function ensureSchemas(): Promise<void> {
       email text not null,
       status text not null default 'new',
       created_at timestamptz not null default now()
+    );
+
+    create table if not exists "${APP_SCHEMA}".campaign_submissions (
+      id serial primary key,
+      tier text not null,
+      machine_id text not null,
+      operator_wallet text not null,
+      payout_wallet text not null,
+      name text not null,
+      email text not null,
+      is_student boolean not null default false,
+      x_handle text not null,
+      video_url text,
+      machine_type text,
+      machine_description text,
+      show_public boolean not null default false,
+      status text not null default 'pending',
+      rejection_reason text,
+      payout_tx_hash text,
+      registration_tx_hash text,
+      queue_position integer not null default 1,
+      submitted_at timestamptz not null default now(),
+      reviewed_at timestamptz,
+      paid_at timestamptz
+    );
+
+    create unique index if not exists campaign_machine_idx
+      on "${APP_SCHEMA}".campaign_submissions (lower(machine_id));
+    create unique index if not exists campaign_operator_idx
+      on "${APP_SCHEMA}".campaign_submissions (lower(operator_wallet));
+    create unique index if not exists campaign_email_idx
+      on "${APP_SCHEMA}".campaign_submissions (lower(email));
+    create unique index if not exists campaign_x_handle_idx
+      on "${APP_SCHEMA}".campaign_submissions (lower(x_handle));
+    create unique index if not exists campaign_payout_idx
+      on "${APP_SCHEMA}".campaign_submissions (lower(payout_wallet));
+    create index if not exists campaign_tier_status_idx
+      on "${APP_SCHEMA}".campaign_submissions (tier, status, submitted_at);
+
+    create table if not exists "${APP_SCHEMA}".fleet_settings (
+      operator text primary key,
+      email text,
+      email_verified boolean not null default false,
+      verification_token text,
+      notify_freeze boolean not null default true,
+      notify_cap_exceeded boolean not null default true,
+      notify_cap_warning_80 boolean not null default true,
+      notify_low_balance boolean not null default true,
+      low_balance_threshold_usdg text not null default '10.00',
+      notify_low_gas boolean not null default true,
+      notify_sweep_success boolean not null default false,
+      notify_policy_change boolean not null default true,
+      guardians jsonb not null default '[]'::jsonb,
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now()
     );
   `);
 }

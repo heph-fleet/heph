@@ -18,6 +18,8 @@ const defaultContracts = [
   "HephStake",
   "MachineRegistry",
   "MockUSDG",
+  "PassportBroadcaster",
+  "PassportMirror",
   "PoolSeeder",
   "SurplusSweeper",
 ];
@@ -139,26 +141,24 @@ if (existsSync(broadcastDir)) {
       if (!chainDir.isDirectory() || !/^\d+$/.test(chainDir.name)) continue;
 
       const chainPath = join(scriptPath, chainDir.name);
-      const latest = join(chainPath, "run-latest.json");
-      let runFile = existsSync(latest) ? latest : undefined;
-      if (!runFile) {
-        const runs = readdirSync(chainPath)
-          .filter((file) => /^run-\d+\.json$/.test(file))
-          .sort(
-            (a, b) => statSync(join(chainPath, b)).mtimeMs - statSync(join(chainPath, a)).mtimeMs,
-          );
-        if (runs[0]) runFile = join(chainPath, runs[0]);
-      }
-      if (!runFile) continue;
+      const runFiles = readdirSync(chainPath)
+        .filter((file) => /^run(-\d+)?\.json$/.test(file) || file === "run-latest.json")
+        .map((file) => join(chainPath, file));
 
-      const run = JSON.parse(readFileSync(runFile, "utf8"));
-      for (const tx of run.transactions ?? []) {
-        if (tx.transactionType !== "CREATE" && tx.transactionType !== "CREATE2") continue;
-        if (tx.contractName && tx.contractAddress) {
-          setAddress(chainDir.name, tx.contractName, tx.contractAddress);
-          if (tx.contractName === "MockUSDG" && chainDir.name === "46630") {
-            setAddress(chainDir.name, "USDG", tx.contractAddress);
+      for (const runFile of runFiles) {
+        try {
+          const run = JSON.parse(readFileSync(runFile, "utf8"));
+          for (const tx of run.transactions ?? []) {
+            if (tx.transactionType !== "CREATE" && tx.transactionType !== "CREATE2") continue;
+            if (tx.contractName && tx.contractAddress) {
+              setAddress(chainDir.name, tx.contractName, tx.contractAddress);
+              if (tx.contractName === "MockUSDG" && chainDir.name === "46630") {
+                setAddress(chainDir.name, "USDG", tx.contractAddress);
+              }
+            }
           }
+        } catch {
+          // ignore corrupted or unreadable individual broadcast runs
         }
       }
     }

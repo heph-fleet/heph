@@ -90,6 +90,19 @@ export const hephHookAbi = [
   },
   {
     type: "function",
+    name: "SILVER_ACTIVITY_WINDOW",
+    inputs: [],
+    outputs: [
+      {
+        name: "",
+        type: "uint64",
+        internalType: "uint64",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
     name: "SWAP_INTENT_TYPEHASH",
     inputs: [],
     outputs: [
@@ -897,6 +910,25 @@ export const hephHookAbi = [
         name: "",
         type: "address",
         internalType: "address",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "effectiveTierOf",
+    inputs: [
+      {
+        name: "machineId",
+        type: "bytes32",
+        internalType: "bytes32",
+      },
+    ],
+    outputs: [
+      {
+        name: "",
+        type: "uint8",
+        internalType: "enum IMachineRegistry.Tier",
       },
     ],
     stateMutability: "view",

@@ -1,4 +1,12 @@
-import { integer, jsonb, pgSchema, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  integer,
+  jsonb,
+  pgSchema,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
 
 export const appSchema = pgSchema("app");
 
@@ -39,7 +47,31 @@ export const facilitatorSettlements = appSchema.table(
   }),
 );
 
+/**
+ * app.fleet_settings
+ * Stores notification preferences, email, and guardians for fleet operators (FPRO-002).
+ */
+export const fleetSettings = appSchema.table("fleet_settings", {
+  operator: text("operator").primaryKey(), // normalized lowercase address
+  email: text("email"),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  verificationToken: text("verification_token"),
+  notifyFreeze: boolean("notify_freeze").notNull().default(true),
+  notifyCapExceeded: boolean("notify_cap_exceeded").notNull().default(true),
+  notifyCapWarning80: boolean("notify_cap_warning_80").notNull().default(true),
+  notifyLowBalance: boolean("notify_low_balance").notNull().default(true),
+  lowBalanceThresholdUsdg: text("low_balance_threshold_usdg").notNull().default("10.00"),
+  notifyLowGas: boolean("notify_low_gas").notNull().default(true),
+  notifySweepSuccess: boolean("notify_sweep_success").notNull().default(false),
+  notifyPolicyChange: boolean("notify_policy_change").notNull().default(true),
+  guardians: jsonb("guardians").notNull().$type<string[]>().default([]),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 export type FleetSubscription = typeof fleetSubscriptions.$inferSelect;
 export type NewFleetSubscription = typeof fleetSubscriptions.$inferInsert;
 export type FacilitatorSettlement = typeof facilitatorSettlements.$inferSelect;
 export type NewFacilitatorSettlement = typeof facilitatorSettlements.$inferInsert;
+export type FleetSettings = typeof fleetSettings.$inferSelect;
+export type NewFleetSettings = typeof fleetSettings.$inferInsert;

@@ -11,5 +11,7 @@ export * from "./HephRouter";
 export * from "./HephStake";
 export * from "./MachineRegistry";
 export * from "./MockUSDG";
+export * from "./PassportBroadcaster";
+export * from "./PassportMirror";
 export * from "./PoolSeeder";
 export * from "./SurplusSweeper";

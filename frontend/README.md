@@ -1,73 +1,49 @@
-# React + TypeScript + Vite
+# @heph/frontend — Dark Brutalist Web Application
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The official web frontend for the **HEPH** (*Hook for Embodied Physical Hardware*) autonomous financial protocol, built on **Next.js 15 App Router** and styled in an industrial **Dark Brutalist** aesthetic.
 
-Currently, two official plugins are available:
+## Tech Stack & Architecture
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- **Framework:** Next.js 15 (App Router, React 19)
+- **Styling:** Tailwind CSS with Dark Brutalist design tokens (`#050505` bg, `#EDE8DF` ink, `#FF5A1F` hot, `#1E1C1A` line)
+- **Typography:** `Big Shoulders Display`, `Geist`, `Geist Mono`
+- **3D & Visuals:** Three.js WebGL Molten Scene (`MoltenScene.tsx`), Grain Overlay (`GrainOverlay.tsx`), 3D card tilt & magnetic buttons
+- **Web3 & Wallet:** `@rainbow-me/rainbowkit` + `wagmi` + `viem` with EIP-6963 multi-wallet discovery (MetaMask, Phantom, Rabby, WalletConnect) and custom Dark Brutalist styling (`rainbowTheme.ts`)
+- **Authentication:** SIWE (EIP-4361 Sign-In with Ethereum)
 
-## React Compiler
+## Route Architecture (20 Compiled Routes)
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+The application compiles 20 static and dynamic routes in production:
 
-## Expanding the ESLint configuration
+| Route | Purpose |
+|---|---|
+| `/` | Landing page — narrative "Money for Physical AI" across 11 interactive sections |
+| `/fleet` | Fleet Pro Dashboard — overview, active units, billing, metrics |
+| `/fleet/[machineId]` | Machine detail & interactive telemetry HUD |
+| `/fleet/settings` | Operator fleet configurations & session key management |
+| `/machines` | Machine registry browser & catalog |
+| `/machines/[machineId]` | Individual machine telemetry & audit record |
+| `/passport` | Machine Passport Hub & verification registry |
+| `/passport/[id]` | Machine Passport profile with Omnichain LZ V2 verification badge |
+| `/campaign` | Machine Passport Campaign & operator leaderboard |
+| `/admin/campaign` | Campaign administrative dashboard & dispute resolution |
+| `/demo/charger` | Interactive M2M EV Charger payment simulation (HTTP 402 Facilitator) |
+| `/map` | Global interactive node & machine location map |
+| `/stake` | $HEPH Forge Staking & tier qualification portal |
+| `/burn` | Real-time burn counter & buyback telemetry |
+| `/pilot` | Operator pilot onboarding & hardware application portal |
+| `/docs` | Comprehensive documentation portal |
+| `/docs/omnichain` | Omnichain Machine Passport architecture documentation |
+| `/docs/quickstart` | Machine onboarding & SDK quickstart guide |
+| `/legal` | Terms of service, operator guidelines, & legal compliance |
+| `not-found` | Industrial 404 error page |
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## Commands
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
-
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+bun run dev          # Start Next.js development server (port 3000)
+bun run build        # Production build & route compilation
+bun run start        # Start Next.js production server
+bun run test         # Run frontend test suite (Bun test)
+bun run lint         # ESLint checking
 ```

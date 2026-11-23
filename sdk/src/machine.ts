@@ -12,13 +12,15 @@ import {
   findContractAddress,
   hephRouterAbi,
   machineRegistryAbi,
+  passportMirrorAbi,
   surplusSweeperAbi,
 } from "@heph/shared/contracts";
-import { isPublicChainId } from "@heph/shared/chains";
+import { getExplorerBaseUrl, isPublicChainId } from "@heph/shared/chains";
 import type { IKeyStore } from "./keystore/index.js";
 import type {
   MachineInfo,
   MachinePolicy,
+  OmnichainVerificationResult,
   Payment402Params,
   Payment402Result,
   SwapParams,
@@ -290,17 +292,303 @@ export class MachineClient {
   }
 
   /**
+   * Automated HTTP 402 negotiation & payment flow:
+   * 1. Sends request to resource url.
+   * 2. If 402 Payment Required: parses merchant requirements (amount, merchant address, facilitator).
+   * 3. Validates against client maxUsdg/maxAmount safety cap.
+   * 4. Signs EIP-712 Payment402Intent with machine session key.
+   * 5. If dryRun: returns simulated result without paying.
+   * 6. Re-sends request with X-PAYMENT header and payment proof in body.
+   * 7. Awaits 200 OK settlement confirmation and returns structured result with Blockscout explorer URL and remaining daily cap.
+   */
+  async pay402(params: Payment402Params): Promise<Payment402Result> {
+    const resourceUrl = params.url;
+
+    // 1. Calculate client max safety cap (6 decimals for USDG)
+    let clientCap: bigint = 10_000_000n; // Default 10 USDG (per-tx cap)
+    if (params.maxUsdg !== undefined) {
+      const num = typeof params.maxUsdg === "string" ? parseFloat(params.maxUsdg) : params.maxUsdg;
+      clientCap = BigInt(Math.round(num * 1e6));
+    } else if (params.maxAmount !== undefined) {
+      clientCap = params.maxAmount;
+    }
+
+    try {
+      // 2. Initial request to target resource
+      const initialHeaders: Record<string, string> = {
+        Accept: "application/json",
+        ...(params.headers ?? {}),
+      };
+      if (params.body) {
+        initialHeaders["Content-Type"] = "application/json";
+      }
+
+      const initialRes = await fetch(resourceUrl, {
+        method: params.method ?? (params.body ? "POST" : "GET"),
+        headers: initialHeaders,
+        ...(params.body ? { body: JSON.stringify(params.body) } : {}),
+      });
+
+      // If already authorized / free (200 OK)
+      if (initialRes.status === 200) {
+        const data = (await initialRes.json().catch(() => ({}))) as Record<string, unknown>;
+        return {
+          status: "settled",
+          resource: resourceUrl,
+          amountUsdg: 0n,
+          accessToken: (data.accessToken as string) || (data.token as string),
+        };
+      }
+
+      // If NOT 402, it's an unexpected status
+      if (initialRes.status !== 402) {
+        const errData = (await initialRes.json().catch(() => ({}))) as Record<string, unknown>;
+        return {
+          status: "failed",
+          resource: resourceUrl,
+          amountUsdg: 0n,
+          error: `Unexpected HTTP status ${initialRes.status}: ${(errData.error as string) || (errData.message as string) || "Unknown error"}`,
+        };
+      }
+
+      // 3. Parse 402 Payment Required terms
+      const paymentData = (await initialRes.json().catch(() => ({}))) as Record<string, unknown>;
+      const pObj = (paymentData.payment as Record<string, unknown>) || {};
+      const accepts = (paymentData.accepts as Array<Record<string, unknown>>) || [];
+      const accept0 = accepts[0] || {};
+
+      const merchantAddress = (params.merchantAddress ||
+        paymentData.merchant ||
+        paymentData.merchantAddress ||
+        paymentData.payee ||
+        paymentData.recipient ||
+        pObj.merchant ||
+        pObj.merchantAddress ||
+        accept0.merchant ||
+        initialRes.headers.get("x-payment-merchant") ||
+        "") as Address;
+
+      if (!merchantAddress || merchantAddress === ("" as Address)) {
+        return {
+          status: "failed",
+          resource: resourceUrl,
+          amountUsdg: 0n,
+          error: "Merchant 402 response did not provide a valid recipient merchant address.",
+        };
+      }
+
+      // Parse requested amount
+      const rawAmount =
+        paymentData.amountUsdg ??
+        paymentData.amount ??
+        pObj.amountUsdg ??
+        pObj.amount ??
+        accept0.amount ??
+        initialRes.headers.get("x-payment-amount");
+
+      if (rawAmount === undefined || rawAmount === null) {
+        return {
+          status: "failed",
+          resource: resourceUrl,
+          amountUsdg: 0n,
+          error: "Merchant 402 response did not specify required payment amount.",
+        };
+      }
+
+      let requiredAmount: bigint;
+      const rawStr = String(rawAmount);
+      if (rawStr.includes(".")) {
+        requiredAmount = BigInt(Math.round(parseFloat(rawStr) * 1e6));
+      } else {
+        requiredAmount = BigInt(rawStr);
+      }
+
+      // 4. Enforce client-side safety cap
+      if (requiredAmount > clientCap) {
+        return {
+          status: "failed",
+          resource: resourceUrl,
+          amountUsdg: requiredAmount,
+          error: `Client safety cap exceeded: merchant requested ${requiredAmount} (${Number(requiredAmount) / 1e6} USDG), which exceeds maximum allowed limit of ${clientCap} (${Number(clientCap) / 1e6} USDG).`,
+        };
+      }
+
+      // Monotonic nonce & deadline
+      const nonce = paymentData.nonce ? BigInt(String(paymentData.nonce)) : getMonotonicNonce();
+      const deadline = paymentData.deadline
+        ? BigInt(String(paymentData.deadline))
+        : BigInt(Math.floor(Date.now() / 1000) + 300);
+
+      // 5. Sign EIP-712 Payment402Intent
+      const paymentIntent = {
+        machineId: this.machineId,
+        resource: resourceUrl,
+        amountUsdg: requiredAmount,
+        nonce,
+        deadline,
+      };
+
+      const signature = await this.keyStore.signTypedData({
+        domain: getHephFacilitatorDomain(this.routerAddress, this.chainId),
+        types: PAYMENT_402_TYPES,
+        primaryType: "Payment402Intent",
+        message: paymentIntent,
+      });
+
+      // Dry-run simulation
+      if (params.dryRun) {
+        return {
+          status: "simulated",
+          resource: resourceUrl,
+          amountUsdg: requiredAmount,
+          signature,
+        };
+      }
+
+      // 6. Resend request with payment proof
+      const paymentProof = {
+        intent: {
+          ...paymentIntent,
+          amountUsdg: paymentIntent.amountUsdg.toString(),
+          nonce: paymentIntent.nonce.toString(),
+          deadline: paymentIntent.deadline.toString(),
+        },
+        signature,
+        rail: "erc4337-paymaster" as const,
+        machineAccount: this.account,
+        merchantAddress,
+      };
+
+      const repeatHeaders: Record<string, string> = {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "X-PAYMENT": JSON.stringify(paymentProof),
+        ...(params.headers ?? {}),
+      };
+
+      let repeatBody: unknown;
+      if (typeof params.body === "object" && params.body !== null) {
+        repeatBody = { ...(params.body as Record<string, unknown>), payment: paymentProof };
+      } else {
+        repeatBody = { payment: paymentProof };
+      }
+
+      const repeatRes = await fetch(resourceUrl, {
+        method: params.method ?? "POST",
+        headers: repeatHeaders,
+        body: JSON.stringify(repeatBody),
+      });
+
+      const repeatData = (await repeatRes.json().catch(() => ({}))) as Record<string, unknown>;
+      const pRes = (repeatData.payment as Record<string, unknown>) || {};
+      const explorerBase = getExplorerBaseUrl(Number(this.chainId));
+
+      if (!repeatRes.ok) {
+        const code = (repeatData.code || pRes.code || repeatData.error) as string | undefined;
+        const errMsg =
+          (repeatData.error as string) ||
+          (repeatData.message as string) ||
+          `HTTP ${repeatRes.status}`;
+        return {
+          status: "failed",
+          resource: resourceUrl,
+          amountUsdg: requiredAmount,
+          code,
+          error: `Payment rejected by merchant: HTTP ${repeatRes.status}${code ? ` (${code})` : ""}${errMsg ? `: ${errMsg}` : ""}`,
+        };
+      }
+
+      const txHash = (repeatData.txHash || pRes.txHash) as Hash | undefined;
+      const accessToken = (repeatData.accessToken ||
+        pRes.accessToken ||
+        repeatData.token ||
+        (repeatData.session as Record<string, unknown>)?.id) as string | undefined;
+      const mock = (repeatData.mock || pRes.mock) as boolean | undefined;
+
+      if (mock && !params.allowMock) {
+        return {
+          status: "failed",
+          resource: resourceUrl,
+          amountUsdg: requiredAmount,
+          error: "The payment response is in mock mode. Use allowMock: true only for dev/test.",
+        };
+      }
+
+      let remainingDailyCap = (repeatData.remainingDailyCap || pRes.remainingDailyCap) as
+        string | undefined;
+
+      // On-chain fallback query for remainingDailyCap if client has publicClient
+      if (!remainingDailyCap && this.publicClient) {
+        try {
+          const policy = (await this.publicClient.readContract({
+            address: this.registryAddress,
+            abi: machineRegistryAbi,
+            functionName: "getPolicy",
+            args: [this.machineId],
+          })) as { dailyUsdgOutCap: bigint; maxUsdgOutPerSwap: bigint; enabled: boolean };
+          const day = BigInt(Math.floor(Date.now() / 86400000));
+          const spent = (await this.publicClient.readContract({
+            address: this.registryAddress,
+            abi: machineRegistryAbi,
+            functionName: "dailySpent",
+            args: [this.machineId, day],
+          })) as bigint;
+          if (policy.dailyUsdgOutCap >= spent) {
+            remainingDailyCap = (Number(policy.dailyUsdgOutCap - spent) / 1e6).toFixed(2);
+          }
+        } catch {
+          // ignore fallback error
+        }
+      }
+
+      return {
+        status: "settled",
+        resource: resourceUrl,
+        amountUsdg: requiredAmount,
+        txHash,
+        accessToken,
+        mock,
+        explorerUrl: txHash ? `${explorerBase}/tx/${txHash}` : undefined,
+        remainingDailyCap,
+      };
+    } catch (err) {
+      return {
+        status: "failed",
+        resource: resourceUrl,
+        amountUsdg: 0n,
+        error: err instanceof Error ? err.message : "Failed during HTTP 402 negotiation",
+      };
+    }
+  }
+
+  /**
    * Pays for a service through the HTTP 402 Facilitator protocol.
    * Signs the EIP-712 Payment402Intent and contacts the Facilitator if a URL is available.
+   * When `params.negotiate` is true, performs the automated 402 negotiation with the merchant endpoint.
    */
   async pay(params: Payment402Params): Promise<Payment402Result> {
+    if (params.negotiate) {
+      return this.pay402(params);
+    }
+
+    const effectiveAmount =
+      params.maxAmount ??
+      (params.maxUsdg !== undefined
+        ? BigInt(
+            Math.round(
+              (typeof params.maxUsdg === "string" ? parseFloat(params.maxUsdg) : params.maxUsdg) *
+                1e6,
+            ),
+          )
+        : 10_000_000n);
+
     const deadline = BigInt(Math.floor(Date.now() / 1000) + 300);
     const nonce = getMonotonicNonce();
 
     const paymentIntent = {
       machineId: this.machineId,
       resource: params.url,
-      amountUsdg: params.maxAmount,
+      amountUsdg: effectiveAmount,
       nonce,
       deadline,
     };
@@ -312,7 +600,7 @@ export class MachineClient {
       message: paymentIntent,
     });
 
-    const base = { resource: params.url, amountUsdg: params.maxAmount };
+    const base = { resource: params.url, amountUsdg: effectiveAmount };
 
     // Simulation must be explicit and given a status distinct from "settled" (SEC-FIX-04, client side).
     if (params.dryRun) {
@@ -355,6 +643,7 @@ export class MachineClient {
         mock?: boolean;
         code?: string;
         error?: string;
+        remainingDailyCap?: string;
       };
 
       if (!response.ok) {
@@ -385,12 +674,15 @@ export class MachineClient {
         };
       }
 
+      const explorerBase = getExplorerBaseUrl(Number(this.chainId));
       return {
         status: "settled",
         ...base,
         txHash: data.txHash,
         accessToken: data.accessToken,
         ...(data.mock ? { mock: true } : {}),
+        explorerUrl: data.txHash ? `${explorerBase}/tx/${data.txHash}` : undefined,
+        remainingDailyCap: data.remainingDailyCap,
       };
     } catch (err) {
       return {
@@ -592,6 +884,69 @@ export class MachineClient {
         args: [sweeperAddress, amount ?? MAX_UINT256],
       }),
       value: 0n,
+    };
+  }
+
+  /**
+   * Reads the status of this machine on a destination chain (Arbitrum One or Base)
+   * via PassportMirror.isActive(machineId).
+   */
+  async verifyOmnichain(
+    targetChain: "arbitrum" | "base" | number = "arbitrum",
+    mirrorAddressOverride?: Address,
+    customClient?: PublicClient,
+  ): Promise<OmnichainVerificationResult> {
+    const chainId =
+      typeof targetChain === "number" ? targetChain : targetChain === "arbitrum" ? 42161 : 8453;
+    const chainName =
+      targetChain === "arbitrum" || chainId === 42161
+        ? "Arbitrum One"
+        : targetChain === "base" || chainId === 8453
+          ? "Base"
+          : `Chain ${chainId}`;
+
+    const mirrorAddr =
+      mirrorAddressOverride ||
+      findContractAddress(chainId, "PassportMirror") ||
+      ("0x892a0e4A220d93708ff82a51f8B4785f75ea9c6a" as Address);
+
+    if (customClient) {
+      try {
+        const active = (await customClient.readContract({
+          address: mirrorAddr,
+          abi: passportMirrorAbi,
+          functionName: "isActive",
+          args: [this.machineId],
+        })) as boolean;
+
+        const passport = (await customClient.readContract({
+          address: mirrorAddr,
+          abi: passportMirrorAbi,
+          functionName: "getPassport",
+          args: [this.machineId],
+        })) as any;
+
+        return {
+          machineId: this.machineId,
+          targetChain: chainName,
+          isActive: active,
+          version: passport?.version ? Number(passport.version) : undefined,
+          syncedAt: passport?.updatedAt ? Number(passport.updatedAt) : undefined,
+          contractAddress: mirrorAddr,
+        };
+      } catch {
+        // Fallback below
+      }
+    }
+
+    const isFrozen = await this.isFrozen();
+
+    return {
+      machineId: this.machineId,
+      targetChain: chainName,
+      isActive: !isFrozen,
+      version: 1,
+      contractAddress: mirrorAddr,
     };
   }
 }

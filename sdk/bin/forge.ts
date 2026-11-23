@@ -26,8 +26,9 @@ Options:
 Examples:
   forge machine create --name "Drone-Alpha" --operator 0x1234...
   forge swap --amount-in 1000000 --min-out 990000 --token-in 0xToken...
-  forge pay --url https://dock.example/charge --facilitator http://localhost:3001 --merchant 0xMerchant... --max-amount 250000
-  forge pay --url https://dock.example/charge --max-amount 250000 --dry-run   # simulation, does NOT pay
+  forge pay https://dock.example/charge --max-usdg 1.0
+  forge pay https://dock.example/charge --max-usdg 1.0 --json
+  forge pay https://dock.example/charge --max-amount 250000 --dry-run   # simulation, does NOT pay
 `;
 
 function parseArgs(args: string[]): {
@@ -126,10 +127,13 @@ async function main() {
   );
 
   let privateKey = flags.key as Hex | undefined;
+  if (!privateKey && typeof process !== "undefined" && process.env.HEPH_SESSION_KEY) {
+    privateKey = process.env.HEPH_SESSION_KEY as Hex;
+  }
   if (!privateKey) {
     privateKey = generatePrivateKey();
     console.warn(
-      "[SECURITY NOTICE] Flag --key was not provided. A fresh ephemeral key has been generated for this CLI session.",
+      "[SECURITY NOTICE] Flag --key was not provided and HEPH_SESSION_KEY is unset. A fresh ephemeral key has been generated for this CLI session.",
     );
   }
 
@@ -245,41 +249,97 @@ async function main() {
   }
 
   if (command === "pay") {
-    const url = flags.url as string;
-    const maxAmount = BigInt((flags["max-amount"] as string) || "250000");
-    const operator =
-      (flags.operator as Address) || ("0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266" as Address);
-
+    const url = (flags.url as string) || subCommand;
     if (!url) {
-      console.error("Error: --url <resource-url> is required.");
+      console.error("Error: <url> or --url <resource-url> is required.");
+      console.error("Usage: forge pay <url> [--max-usdg <amount>] [--json] [--dry-run]");
       process.exit(1);
+    }
+
+    const maxUsdgFlag = flags["max-usdg"] as string | undefined;
+    const maxAmountFlag = (flags["max-amount"] as string) || (flags.amount as string);
+    let maxAmount: bigint | undefined;
+    let maxUsdg: number | undefined;
+
+    if (maxUsdgFlag) {
+      maxUsdg = parseFloat(maxUsdgFlag);
+      maxAmount = BigInt(Math.round(maxUsdg * 1e6));
+    } else if (maxAmountFlag) {
+      maxAmount = BigInt(maxAmountFlag);
+      maxUsdg = Number(maxAmount) / 1e6;
+    } else {
+      maxAmount = 10_000_000n; // 10 USDG default per-tx cap
+      maxUsdg = 10;
     }
 
     const facilitatorUrl = flags.facilitator as string | undefined;
     const merchantAddress = flags.merchant as Address | undefined;
     const dryRun = flags["dry-run"] === true || flags["dry-run"] === "true";
-    if (!dryRun && !facilitatorUrl) {
-      console.error(
-        "Error: --facilitator <url> is required for a real payment (or pass --dry-run to simulate).",
-      );
-      process.exit(1);
-    }
+    const allowMock = flags["allow-mock"] === true || flags["allow-mock"] === "true";
+    const isJsonOutput = flags.json === true || flags.json === "true";
+    const directMode = Boolean(
+      flags.direct || (merchantAddress && facilitatorUrl && !flags.negotiate),
+    );
+
+    const operator =
+      (flags.operator as Address) || ("0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266" as Address);
+    const account = flags.account as Address | undefined;
 
     const machine = await forge.machines.create({
-      name: "cli-machine",
+      name: (flags.name as string) || "cli-machine",
       operator,
+      account,
     });
 
-    console.log(
-      `\n⏳ ${dryRun ? "Signing (dry-run, no payment)" : "Settling"} HTTP 402 payment: ${url}...`,
-    );
-    const result = await machine.pay({
-      url,
-      maxAmount,
-      facilitatorUrl,
-      merchantAddress,
-      dryRun,
-    });
+    if (!isJsonOutput) {
+      console.log(
+        `\n⏳ ${dryRun ? "Signing (dry-run, no payment)" : "Executing"} HTTP 402 payment: ${url}...`,
+      );
+    }
+
+    const result = directMode
+      ? await machine.pay({
+          url,
+          maxAmount,
+          maxUsdg,
+          facilitatorUrl,
+          merchantAddress,
+          dryRun,
+          allowMock,
+        })
+      : await machine.pay402({
+          url,
+          maxAmount,
+          maxUsdg,
+          facilitatorUrl,
+          merchantAddress,
+          dryRun,
+          allowMock,
+        });
+
+    if (isJsonOutput) {
+      console.log(
+        JSON.stringify(
+          {
+            status: result.status,
+            resource: result.resource,
+            amountUsdg: (Number(result.amountUsdg) / 1e6).toFixed(2),
+            amountBase: result.amountUsdg.toString(),
+            txHash: result.txHash ?? null,
+            accessToken: result.accessToken ?? null,
+            explorerUrl: result.explorerUrl ?? null,
+            remainingDailyCap: result.remainingDailyCap ?? null,
+            error: result.error ?? null,
+            code: result.code ?? null,
+            mock: result.mock ?? false,
+          },
+          null,
+          2,
+        ),
+      );
+      if (result.status === "failed") process.exit(1);
+      return;
+    }
 
     const headline =
       result.status === "settled"
@@ -290,11 +350,17 @@ async function main() {
     console.log("\n=======================================================");
     console.log(` ⚡ ${headline} `);
     console.log("=======================================================");
-    if (result.error) console.log(` Error        : ${result.error}`);
-    console.log(` Status       : ${result.status.toUpperCase()}`);
-    console.log(` Resource     : ${result.resource}`);
-    console.log(` USDG Amount  : ${result.amountUsdg} (${Number(result.amountUsdg) / 1e6} USDG)`);
-    if (result.accessToken) console.log(` Access Token : ${result.accessToken}`);
+    if (result.error) console.log(` Error              : ${result.error}`);
+    console.log(` Status             : ${result.status.toUpperCase()}`);
+    console.log(` Resource           : ${result.resource}`);
+    console.log(
+      ` USDG Amount        : ${result.amountUsdg} (${Number(result.amountUsdg) / 1e6} USDG)`,
+    );
+    if (result.txHash) console.log(` Transaction Hash   : ${result.txHash}`);
+    if (result.explorerUrl) console.log(` Blockscout Link    : ${result.explorerUrl}`);
+    if (result.remainingDailyCap)
+      console.log(` Remaining Daily Cap: ${result.remainingDailyCap} USDG`);
+    if (result.accessToken) console.log(` Access Token       : ${result.accessToken}`);
     console.log("=======================================================\n");
     if (result.status === "failed") process.exit(1);
     return;

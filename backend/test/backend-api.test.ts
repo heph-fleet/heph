@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it } from "bun:test";
+import { beforeEach, afterEach, describe, expect, it } from "bun:test";
 import { privateKeyToAccount } from "viem/accounts";
 import { DevKeyStore, Forge, getHephFacilitatorDomain, PAYMENT_402_TYPES } from "@heph/forge-sdk";
 import { findContractAddress } from "@heph/shared/contracts";
 import app from "../src/app";
 import { pool } from "../src/db/connection";
+import { setMockPreCheckOverride } from "../src/services/payment-rails";
 
 const TEST_PRIVATE_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 const EXPECTED_ADDRESS = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
@@ -437,6 +438,119 @@ describe("Backend API & Facilitator — Integration Test Suite", () => {
         expect(res.status).toBe(400);
         const json = await res.json();
         expect(json.code).toBe("MERCHANT_REQUIRED");
+      });
+
+      describe("Talos Policy & Machine Pre-checks (M2M Brief / Stage 1)", () => {
+        beforeEach(() => {
+          process.env.PAYMENT_SETTLEMENT_MODE = "mock";
+          process.env.FACILITATOR_MERCHANT_ADDRESS = MERCHANT;
+          delete process.env.BUNDLER_RPC_URL;
+        });
+
+        afterEach(() => {
+          setMockPreCheckOverride(null);
+        });
+
+        it("rejects settlement when machine is not registered (NOT_REGISTERED)", async () => {
+          setMockPreCheckOverride({ registered: false });
+          const res = await settleRequest(9101);
+          expect(res.status).toBe(400);
+          const json = await res.json();
+          expect(json.code).toBe("NOT_REGISTERED");
+        });
+
+        it("rejects settlement when machine is frozen (MACHINE_FROZEN)", async () => {
+          setMockPreCheckOverride({ frozen: true });
+          const res = await settleRequest(9102);
+          expect(res.status).toBe(403);
+          const json = await res.json();
+          expect(json.code).toBe("MACHINE_FROZEN");
+        });
+
+        it("rejects settlement when fleet is frozen (FLEET_FROZEN)", async () => {
+          setMockPreCheckOverride({ fleetFrozen: true });
+          const res = await settleRequest(9103);
+          expect(res.status).toBe(403);
+          const json = await res.json();
+          expect(json.code).toBe("FLEET_FROZEN");
+        });
+
+        it("rejects settlement when payment exceeds per-tx cap (CAP_EXCEEDED_PER_TX)", async () => {
+          setMockPreCheckOverride({
+            policy: {
+              maxUsdgOutPerSwap: 50_000n, // $0.05 cap, but settleRequest sends 100,000 ($0.10)
+              dailyUsdgOutCap: 500_000n,
+              enabled: true,
+            },
+          });
+          const res = await settleRequest(9104);
+          expect(res.status).toBe(400);
+          const json = await res.json();
+          expect(json.code).toBe("CAP_EXCEEDED_PER_TX");
+        });
+
+        it("rejects settlement when payment exceeds daily cap (CAP_EXCEEDED_DAILY)", async () => {
+          setMockPreCheckOverride({
+            dailySpent: 450_000n,
+            policy: {
+              maxUsdgOutPerSwap: 200_000n,
+              dailyUsdgOutCap: 500_000n, // already spent 450k + 100k = 550k > 500k
+              enabled: true,
+            },
+          });
+          const res = await settleRequest(9105);
+          expect(res.status).toBe(400);
+          const json = await res.json();
+          expect(json.code).toBe("CAP_EXCEEDED_DAILY");
+        });
+
+        it("rejects settlement when USDG balance is insufficient (INSUFFICIENT_BALANCE)", async () => {
+          setMockPreCheckOverride({
+            usdgBalance: 10_000n, // 0.01 USDG, but intent is 100_000 ($0.10)
+          });
+          const res = await settleRequest(9106);
+          expect(res.status).toBe(400);
+          const json = await res.json();
+          expect(json.code).toBe("INSUFFICIENT_BALANCE");
+        });
+
+        it("supports POST /v1/charge to verify intent and pre-check status before execution", async () => {
+          const keystore = new DevKeyStore(TEST_PRIVATE_KEY);
+          const deadline = BigInt(Math.floor(Date.now() / 1000) + 300);
+          const nonce = 9107n;
+          const machineId = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef";
+          const resource = "https://facilitator.heph.network/v1/charge/dock-001";
+          const amountUsdg = 100_000n;
+
+          const intent = { machineId, resource, amountUsdg, nonce, deadline };
+          const signature = await keystore.signTypedData({
+            domain: getHephFacilitatorDomain(ROUTER_ADDRESS, 46630n),
+            types: PAYMENT_402_TYPES,
+            primaryType: "Payment402Intent",
+            message: intent,
+          });
+
+          const res = await app.request("/v1/charge", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              intent: {
+                ...intent,
+                amountUsdg: amountUsdg.toString(),
+                nonce: nonce.toString(),
+                deadline: deadline.toString(),
+              },
+              signature,
+              merchantAddress: MERCHANT,
+            }),
+          });
+
+          expect(res.status).toBe(200);
+          const json = await res.json();
+          expect(json.valid).toBe(true);
+          expect(json.status).toBe("authorized");
+          expect(json.remainingDailyCap).toBeDefined();
+        });
       });
     });
   });

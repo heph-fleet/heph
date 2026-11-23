@@ -44,31 +44,68 @@ export type PassportListResult =
   | { status: "ok"; data: PassportData[]; missing: string[] }
   | { status: "unavailable"; code: string };
 
+export async function fetchCommunityMachineIds(): Promise<Set<string>> {
+  try {
+    const res = await upstream("/v1/campaign/community");
+    if (!res.ok) return new Set();
+    const body = (await res.json()) as {
+      data?: Array<{ machineId: string; machineIdOnchain?: string }>;
+    };
+    const set = new Set<string>();
+    for (const m of body.data ?? []) {
+      if (m.machineId) set.add(m.machineId.toLowerCase());
+      if (m.machineIdOnchain) set.add(m.machineIdOnchain.toLowerCase());
+    }
+    return set;
+  } catch {
+    return new Set();
+  }
+}
+
 export async function fetchPassportList(): Promise<PassportListResult> {
   try {
-    const res = await upstream("/v1/passports");
+    const [res, communityIds] = await Promise.all([
+      upstream("/v1/passports"),
+      fetchCommunityMachineIds().catch(() => new Set<string>()),
+    ]);
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { error?: { code?: string } } | null;
       return { status: "unavailable", code: body?.error?.code ?? `HTTP_${res.status}` };
     }
     const body = (await res.json()) as { data: PassportData[]; meta?: { missing?: string[] } };
-    return { status: "ok", data: body.data, missing: body.meta?.missing ?? [] };
+    const list = body.data.map((p) => ({
+      ...p,
+      isCommunity:
+        communityIds.has(p.machineIdOnchain.toLowerCase()) ||
+        communityIds.has(p.machineId.toLowerCase()),
+    }));
+    return { status: "ok", data: list, missing: body.meta?.missing ?? [] };
   } catch {
     return { status: "unavailable", code: "NETWORK" };
   }
 }
 
 export async function fetchPassport(id: string): Promise<PassportResult> {
-  if (!isValidPassportId(id)) return { status: "not_found" };
+  const normId = id.toLowerCase();
+  if (!isValidPassportId(normId)) return { status: "not_found" };
   try {
-    const res = await upstream(`/v1/passports/${encodeURIComponent(id)}`);
+    const [res, communityIds] = await Promise.all([
+      upstream(`/v1/passports/${encodeURIComponent(normId)}`),
+      fetchCommunityMachineIds().catch(() => new Set<string>()),
+    ]);
     if (res.status === 404 || res.status === 400) return { status: "not_found" };
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { error?: { code?: string } } | null;
       return { status: "unavailable", code: body?.error?.code ?? `HTTP_${res.status}` };
     }
     const body = (await res.json()) as { data: PassportData };
-    return { status: "ok", data: body.data };
+    const data: PassportData = {
+      ...body.data,
+      isCommunity:
+        communityIds.has(body.data.machineIdOnchain.toLowerCase()) ||
+        communityIds.has(body.data.machineId.toLowerCase()),
+    };
+    return { status: "ok", data };
   } catch {
     return { status: "unavailable", code: "NETWORK" };
   }
@@ -78,9 +115,12 @@ export async function fetchPassportActivity(
   id: string,
   limit = 10,
 ): Promise<PassportActivityItem[]> {
-  if (!isValidPassportId(id)) return [];
+  const normId = id.toLowerCase();
+  if (!isValidPassportId(normId)) return [];
   try {
-    const res = await upstream(`/v1/passports/${encodeURIComponent(id)}/activity?limit=${limit}`);
+    const res = await upstream(
+      `/v1/passports/${encodeURIComponent(normId)}/activity?limit=${limit}`,
+    );
     if (!res.ok) return [];
     return ((await res.json()) as { data: PassportActivityItem[] }).data;
   } catch {

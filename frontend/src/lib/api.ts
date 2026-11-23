@@ -674,3 +674,363 @@ export async function logoutAuth(): Promise<void> {
     clearStoredSessionToken();
   }
 }
+
+// --- Fleet Pro Dashboard Types & Hooks (Phase 11: FPRO-001 - FPRO-008) ---
+
+export interface FleetProSummary {
+  operator?: string;
+  totalMachines?: number | { total: number; active: number; frozen: number };
+  totalCount?: number;
+  activeMachines?: number;
+  frozenMachines?: number;
+  spentTodayUsdg?: string; // raw 6 decimals string e.g. "800000"
+  earnedTodayUsdg?: string; // raw 6 decimals string e.g. "25000000"
+  spentToday?: { raw: string; formatted: string };
+  earnedToday?: { raw: string; formatted: string };
+  blockedPaymentsToday?: number;
+  updatedAt?: string;
+}
+
+export interface FleetProMachine {
+  machineId: string;
+  label: string;
+  badge: "Reference" | "Community" | "Pilot";
+  account: string;
+  operator: string;
+  signer: string;
+  status: "ACTIVE" | "FROZEN";
+  frozen: boolean;
+  tier: string;
+  balanceUsdg: string; // raw 6 decimals
+  spentTodayUsdg: string; // raw 6 decimals
+  dailyCapUsdg: string; // raw 6 decimals
+  perTxCapUsdg: string; // raw 6 decimals
+  percentUsed: number; // 0 - 100
+  lastActivity: {
+    time: string;
+    type: string;
+    txHash?: string;
+  };
+}
+
+export async function fetchFleetProSummary(): Promise<FleetProSummary> {
+  const res = await fetch(`${API_BASE_URL}/v1/fleet/summary`, {
+    headers: { ...getAuthHeaders() },
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export async function fetchFleetProMachines(): Promise<FleetProMachine[]> {
+  const res = await fetch(`${API_BASE_URL}/v1/fleet/machines`, {
+    headers: { ...getAuthHeaders() },
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export function useFleetProSummary(enabled = true) {
+  return useQuery({
+    queryKey: ["fleetProSummary"],
+    queryFn: fetchFleetProSummary,
+    enabled: isApiReachable() && enabled,
+    staleTime: 5_000,
+    refetchInterval: 10_000,
+  });
+}
+
+export function useFleetProMachines(enabled = true) {
+  return useQuery({
+    queryKey: ["fleetProMachines"],
+    queryFn: fetchFleetProMachines,
+    enabled: isApiReachable() && enabled,
+    staleTime: 5_000,
+    refetchInterval: 10_000,
+  });
+}
+
+export async function simulateDynamicFreeze(
+  machineId: string,
+  frozen: boolean,
+  txHash?: string,
+): Promise<boolean> {
+  const res = await fetch(`${API_BASE_URL}/v1/fleet/simulate/freeze`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+    credentials: "include",
+    body: JSON.stringify({ machineId, frozen, txHash }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `Failed to update simulation state (${res.status})`);
+  }
+  return true;
+}
+
+export async function simulateDynamicPolicy(
+  machineId: string,
+  dailyCapUsdg: string,
+  maxPerSwapUsdg: string,
+  txHash?: string,
+): Promise<boolean> {
+  const res = await fetch(`${API_BASE_URL}/v1/fleet/simulate/policy`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+    credentials: "include",
+    body: JSON.stringify({ machineId, dailyCapUsdg, maxPerSwapUsdg, txHash }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `Failed to update simulation policy (${res.status})`);
+  }
+  return true;
+}
+
+export interface FleetProMachineDetail extends FleetProMachine {
+  registeredAt: string;
+  registeredBlock?: number;
+  registeredTx?: string;
+  attestationHash: string | null;
+  attestationValid: boolean;
+  sessionKey: {
+    address: string | null;
+    validUntil: string | null;
+    revoked: boolean;
+  } | null;
+  balances: {
+    usdg: string;
+    prepaidGasWei: string;
+    sweptUsdg: string;
+  };
+  sweeper: {
+    enabled: boolean;
+    reserveThreshold: string;
+    destination: string;
+  } | null;
+}
+
+export interface FleetProActivityItem {
+  id: string;
+  machineId: string;
+  type: string;
+  direction?: "incoming" | "outgoing" | "neutral";
+  title?: string;
+  description?: string;
+  amountUsdg?: string;
+  counterparty?: string;
+  status?: string;
+  reason?: string;
+  txHash?: string;
+  blockNumber?: number;
+  timestamp: string;
+}
+
+export interface FleetProActivityResponse {
+  items: FleetProActivityItem[];
+  count: number;
+  nextCursor: string | null;
+}
+
+export async function fetchFleetProMachineDetail(
+  machineId: string,
+): Promise<FleetProMachineDetail> {
+  const res = await fetch(`${API_BASE_URL}/v1/fleet/machines/${encodeURIComponent(machineId)}`, {
+    headers: { ...getAuthHeaders() },
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export async function fetchFleetProMachineActivity(
+  machineId: string,
+  filterType?: string,
+  limit = 25,
+  cursor?: string,
+): Promise<FleetProActivityResponse> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (filterType && filterType !== "all") params.set("type", filterType);
+  if (cursor) params.set("cursor", cursor);
+
+  const res = await fetch(
+    `${API_BASE_URL}/v1/fleet/machines/${encodeURIComponent(machineId)}/activity?${params.toString()}`,
+    {
+      headers: { ...getAuthHeaders() },
+      credentials: "include",
+    },
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  const rawData = json.data;
+  const rawList: Array<Record<string, unknown>> = Array.isArray(rawData)
+    ? (rawData as Array<Record<string, unknown>>)
+    : ((rawData?.items as Array<Record<string, unknown>>) ?? []);
+
+  const items: FleetProActivityItem[] = rawList.map((item) => {
+    const id = String(item.id || `${machineId}-${Math.random()}`);
+    const mId = String(item.machineId || machineId);
+    const type = String(item.type || "activity");
+    const direction = (item.direction as "incoming" | "outgoing" | "neutral") || "neutral";
+    const amountUsdg =
+      item.amountUsdg !== undefined
+        ? String(item.amountUsdg)
+        : item.amount !== undefined
+          ? String(item.amount)
+          : undefined;
+    const counterparty = item.counterparty
+      ? String(item.counterparty)
+      : item.recipient
+        ? String(item.recipient)
+        : undefined;
+    const status = item.status ? String(item.status) : "confirmed";
+    const reason = item.reason ? String(item.reason) : undefined;
+    const title = item.title ? String(item.title) : reason || type.toUpperCase();
+    const description = item.description
+      ? String(item.description)
+      : reason
+        ? reason
+        : counterparty
+          ? `Counterparty: ${counterparty.slice(0, 8)}…${counterparty.slice(-6)}`
+          : `${type.toUpperCase()} Event`;
+    const txHash = item.txHash
+      ? String(item.txHash)
+      : item.tx_hash
+        ? String(item.tx_hash)
+        : undefined;
+    const blockNumber =
+      typeof item.blockNumber === "number"
+        ? item.blockNumber
+        : typeof item.block_number === "number"
+          ? item.block_number
+          : undefined;
+    const timestamp = item.timestamp ? String(item.timestamp) : new Date().toISOString();
+
+    return {
+      id,
+      machineId: mId,
+      type,
+      direction,
+      amountUsdg,
+      counterparty,
+      status,
+      reason,
+      title,
+      description,
+      txHash,
+      blockNumber,
+      timestamp,
+    };
+  });
+
+  return {
+    items,
+    count: json.count ?? items.length,
+    nextCursor: json.nextCursor ?? null,
+  };
+}
+
+export function useFleetProMachineDetail(machineId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["fleetProMachineDetail", machineId],
+    queryFn: () => fetchFleetProMachineDetail(machineId!),
+    enabled: isApiReachable() && Boolean(machineId) && enabled,
+    staleTime: 5_000,
+    refetchInterval: 10_000,
+  });
+}
+
+export function useFleetProMachineActivity(
+  machineId: string | undefined,
+  filterType?: string,
+  cursor?: string,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["fleetProMachineActivity", machineId, filterType, cursor],
+    queryFn: () => fetchFleetProMachineActivity(machineId!, filterType, 25, cursor),
+    enabled: isApiReachable() && Boolean(machineId) && enabled,
+    staleTime: 5_000,
+    refetchInterval: 10_000,
+  });
+}
+
+export interface FleetProSettings {
+  operator: string;
+  email: string | null;
+  emailVerified: boolean;
+  notifyFreeze: boolean;
+  notifyCapExceeded: boolean;
+  notifyCapWarning80: boolean;
+  notifyLowBalance: boolean;
+  lowBalanceThresholdUsdg: string;
+  notifyLowGas: boolean;
+  notifySweepSuccess: boolean;
+  notifyPolicyChange: boolean;
+  guardians: string[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export async function fetchFleetProSettings(): Promise<FleetProSettings> {
+  const res = await fetch(`${API_BASE_URL}/v1/fleet/settings`, {
+    headers: { ...getAuthHeaders() },
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export async function updateFleetProSettings(
+  updates: Partial<FleetProSettings>,
+): Promise<FleetProSettings> {
+  const res = await fetch(`${API_BASE_URL}/v1/fleet/settings`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+    credentials: "include",
+    body: JSON.stringify(updates),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export function useFleetProSettings(enabled = true) {
+  return useQuery({
+    queryKey: ["fleetProSettings"],
+    queryFn: fetchFleetProSettings,
+    enabled: isApiReachable() && enabled,
+    staleTime: 10_000,
+  });
+}
+
+export function getFleetProExportCsvUrl(from?: string, to?: string, machineIds?: string[]): string {
+  const params = new URLSearchParams();
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+  if (machineIds && machineIds.length > 0) params.set("machines", machineIds.join(","));
+  return `${API_BASE_URL}/v1/fleet/export.csv?${params.toString()}`;
+}

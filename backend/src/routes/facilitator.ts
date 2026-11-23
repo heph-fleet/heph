@@ -9,6 +9,8 @@ import {
   executePaymentSettlement,
   isPaymentNonceSettled,
   isPaymentNonceSettledAsync,
+  recordSettledPaymentNonce,
+  verifyMachinePreChecks,
   verifyPayment402Intent,
 } from "../services/payment-rails";
 
@@ -111,7 +113,105 @@ facilitatorRoute.get("/charge/:id", (c) => {
 });
 
 /**
- * Pre-payment verification for X-PAYMENT or the machine intent payload
+ * x402 charge verification: validates intent signature, registration,
+ * freeze status, and Talos spending caps.
+ */
+facilitatorRoute.post("/charge", async (c) => {
+  const body = await c.req.json<{
+    intent: {
+      machineId: Hash;
+      resource: string;
+      amountUsdg: string;
+      nonce: string;
+      deadline: string;
+    };
+    signature: Hex;
+    machineAccount?: Address;
+    merchantAddress?: Address;
+  }>();
+
+  if (!body.intent || !body.signature) {
+    return c.json(
+      { valid: false, error: "intent and signature payload is required", code: "INVALID_PAYLOAD" },
+      400,
+    );
+  }
+
+  const nonceBigInt = BigInt(body.intent.nonce);
+  if (await isPaymentNonceSettledAsync(body.intent.machineId, nonceBigInt)) {
+    return c.json(
+      {
+        valid: false,
+        error: "Payment nonce has already been used (Replay Attack defeated)",
+        code: "NONCE_REPLAYED",
+      },
+      409,
+    );
+  }
+
+  // 1. Verify EIP-712 signature
+  const verifyResult = await verifyPayment402Intent({
+    intent: {
+      machineId: body.intent.machineId,
+      resource: body.intent.resource,
+      amountUsdg: BigInt(body.intent.amountUsdg),
+      nonce: nonceBigInt,
+      deadline: BigInt(body.intent.deadline),
+    },
+    signature: body.signature,
+    verifyingContract: defaultRouter,
+  });
+
+  if (!verifyResult.valid) {
+    return c.json({ valid: false, error: verifyResult.error, code: "INVALID_SIGNATURE" }, 400);
+  }
+
+  // 2. Perform pre-checks (registration, freeze, caps, balance)
+  try {
+    const preCheck = await verifyMachinePreChecks({
+      machineId: body.intent.machineId,
+      amountUsdg: BigInt(body.intent.amountUsdg),
+      machineAccount: body.machineAccount,
+    });
+
+    // Log the valid charge intent (audit logging in app schema)
+    await recordSettledPaymentNonce(body.intent.machineId, nonceBigInt, {
+      recipient: body.merchantAddress,
+      amount: BigInt(body.intent.amountUsdg),
+      status: "charged",
+    });
+
+    return c.json({
+      valid: true,
+      status: "authorized",
+      machineId: body.intent.machineId,
+      amountUsdg: body.intent.amountUsdg,
+      signer: verifyResult.recoveredAddress,
+      account: preCheck.account,
+      operator: preCheck.operator,
+      remainingDailyCap: (preCheck.dailyCap > 0n
+        ? preCheck.dailyCap - preCheck.dailySpent - BigInt(body.intent.amountUsdg)
+        : null
+      )?.toString(),
+    });
+  } catch (err) {
+    if (err instanceof SettlementError) {
+      if (err.code === "CAP_EXCEEDED_PER_TX" || err.code === "CAP_EXCEEDED_DAILY") {
+        await recordSettledPaymentNonce(body.intent.machineId, nonceBigInt, {
+          recipient: body.merchantAddress,
+          amount: BigInt(body.intent.amountUsdg),
+          status: "blocked_by_cap",
+        });
+      }
+      return c.json({ valid: false, error: err.message, code: err.code }, err.httpStatus);
+    }
+    const msg = err instanceof Error ? err.message : String(err);
+    return c.json({ valid: false, error: msg, code: "PRECHECK_FAILED" }, 500);
+  }
+});
+
+/**
+ * Pre-payment verification for X-PAYMENT or the machine intent payload (backward compatible alias)
  */
 facilitatorRoute.post("/verify", async (c) => {
   const body = await c.req.json<{
@@ -123,6 +223,7 @@ facilitatorRoute.post("/verify", async (c) => {
       deadline: string;
     };
     signature: Hex;
+    machineAccount?: Address;
   }>();
 
   if (!body.intent || !body.signature) {
@@ -157,12 +258,32 @@ facilitatorRoute.post("/verify", async (c) => {
     return c.json({ valid: false, error: result.error }, 400);
   }
 
-  return c.json({
-    valid: true,
-    machineId: body.intent.machineId,
-    amountUsdg: body.intent.amountUsdg,
-    signer: result.recoveredAddress,
-  });
+  try {
+    const preCheck = await verifyMachinePreChecks({
+      machineId: body.intent.machineId,
+      amountUsdg: BigInt(body.intent.amountUsdg),
+      machineAccount: body.machineAccount,
+    });
+
+    return c.json({
+      valid: true,
+      machineId: body.intent.machineId,
+      amountUsdg: body.intent.amountUsdg,
+      signer: result.recoveredAddress,
+      account: preCheck.account,
+      operator: preCheck.operator,
+    });
+  } catch (err) {
+    if (err instanceof SettlementError) {
+      return c.json({ valid: false, error: err.message, code: err.code }, err.httpStatus);
+    }
+    return c.json({
+      valid: true,
+      machineId: body.intent.machineId,
+      amountUsdg: body.intent.amountUsdg,
+      signer: result.recoveredAddress,
+    });
+  }
 });
 
 /**
@@ -181,6 +302,7 @@ facilitatorRoute.post("/settle", async (c) => {
     rail?: "eip3009" | "erc4337-paymaster";
     machineAccount?: Address;
     merchantAddress?: Address;
+    txHash?: Hash;
   }>();
 
   if (!body.intent || !body.signature) {
@@ -235,6 +357,7 @@ facilitatorRoute.post("/settle", async (c) => {
       machineAccount: body.machineAccount,
       merchantAddress:
         body.merchantAddress ?? (process.env.FACILITATOR_MERCHANT_ADDRESS as Address),
+      txHash: body.txHash,
     });
 
     return c.json({
@@ -249,9 +372,20 @@ facilitatorRoute.post("/settle", async (c) => {
       mock: settlement.mock,
       rail: settlement.rail,
       userOp: settlement.userOp,
+      remainingDailyCap: settlement.remainingDailyCap,
     });
   } catch (err) {
     if (err instanceof SettlementError) {
+      if (body.intent?.machineId && nonceBigInt) {
+        await recordSettledPaymentNonce(body.intent.machineId, nonceBigInt, {
+          recipient: body.merchantAddress,
+          amount: BigInt(body.intent.amountUsdg || "0"),
+          status:
+            err.code === "MACHINE_FROZEN" || err.code === "FLEET_FROZEN"
+              ? "blocked_by_kill_switch"
+              : "blocked_by_policy",
+        });
+      }
       return c.json({ status: "failed", error: err.message, code: err.code }, err.httpStatus);
     }
     const msg = err instanceof Error ? err.message : String(err);

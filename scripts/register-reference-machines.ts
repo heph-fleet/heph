@@ -406,7 +406,7 @@ async function main() {
 
   const [ref1, ref2, ref3] = registeredMachines;
   if (!ref1 || !ref2 || !ref3) {
-    throw new Error("Tiga mesin referensi belum lengkap terdaftar di memori!");
+    throw new Error("Three reference machines are not fully registered in memory!");
   }
 
   const remainingUsdg = (await publicClient.readContract({
@@ -420,10 +420,10 @@ async function main() {
 
   if (skipDemo) {
     console.log(
-      `\n${c.yellow}[Mode Bertahap] Saldo USDG tersisa di operator: ${formatUnits(remainingUsdg, 6)} USDG (< 25 USDG).${c.reset}`,
+      `\n${c.yellow}[Staged Mode] Remaining USDG balance in operator: ${formatUnits(remainingUsdg, 6)} USDG (< 25 USDG).${c.reset}`,
     );
     console.log(
-      `${c.cyan}✓ Langkah 1 (Onboarding 3 Mesin) Selesai 100%!${c.reset} Skenario demo transfer & sweep dilewati dan dapat dijalankan nanti kapan saja setelah wallet didanai sisa modal kerja.\n`,
+      `${c.cyan}✓ Step 1 (Onboarding 3 Machines) 100% Complete!${c.reset} Demo transfer & sweep scenario skipped and can be run at any time after the wallet is funded with remaining working capital.\n`,
     );
   } else {
     // Fund machine accounts with initial working balance

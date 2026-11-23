@@ -122,6 +122,8 @@ interface IMachineRegistry is IERC8004 {
 
     function isFrozen(bytes32 machineId) external view returns (bool);
 
+    function fleetFrozenOf(address operator) external view returns (bool);
+
     function isAssetAllowed(bytes32 machineId, address asset) external view returns (bool);
 
     function tierOf(bytes32 machineId) external view returns (Tier);

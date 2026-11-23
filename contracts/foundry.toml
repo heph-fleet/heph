@@ -3,7 +3,8 @@ src = "src"
 test = "test"
 script = "script"
 out = "out"
-libs = ["lib"]
+libs = ["lib", "../node_modules"]
+fs_permissions = [{ access = "read", path = ".." }]
 # Without pinning solc_version: forge auto-detects per file (src pragma 0.8.34,
 # v4-core =0.8.26). A single pin breaks compilation of the Uniswap v4 dependencies.
 auto_detect_solc = true
@@ -24,6 +25,9 @@ remappings = [
   "@openzeppelin/contracts/=lib/v4-core/lib/openzeppelin-contracts/contracts/",
   "solmate/=lib/v4-core/lib/solmate/",
   "permit2/=lib/v4-periphery/lib/permit2/",
+  "@layerzerolabs/oapp-evm/=../node_modules/@layerzerolabs/oapp-evm/",
+  "@layerzerolabs/lz-evm-protocol-v2/=../node_modules/@layerzerolabs/lz-evm-protocol-v2/",
+  "@layerzerolabs/lz-evm-messagelib-v2/=../node_modules/@layerzerolabs/lz-evm-messagelib-v2/",
 ]
 
 # Foundry broadcasts are written to broadcast/<Script>.s.sol/<chainId>/ and must be committed.
@@ -33,6 +37,9 @@ remappings = [
 robinhood_testnet = "https://rpc.testnet.chain.robinhood.com"
 # Canonical viem RPC mainnet (chain ID 4663):
 robinhood_mainnet = "https://rpc.mainnet.chain.robinhood.com"
+# Destination chains (LayerZero OApp Mirror):
+arbitrum_mainnet = "https://arb1.arbitrum.io/rpc"
+arbitrum_sepolia = "https://sepolia-rollup.arbitrum.io/rpc"
 
 # [etherscan] is intentionally left empty. Add it after the explorer URL + API key
 # of Robinhood Chain mainnet (chain ID 4663) are confirmed, then run forge script --verify.

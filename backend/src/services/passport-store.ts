@@ -15,6 +15,41 @@ function getSchema(override?: string): string {
   return schema;
 }
 
+function getAppSchema(): string {
+  const schema = process.env.DATABASE_SCHEMA ?? process.env.APP_SCHEMA ?? "app";
+  if (!SCHEMA_RE.test(schema)) throw new Error("APP_SCHEMA is invalid");
+  return schema;
+}
+
+function formatUsdgPlain(raw: string | null): string {
+  if (!raw || !/^\d+$/.test(raw)) return "USDG";
+  const v = BigInt(raw);
+  const whole = v / 1_000_000n;
+  const cents = (v % 1_000_000n) / 10_000n;
+  return `${whole}.${cents.toString().padStart(2, "0")} USDG`;
+}
+
+function resolveEntityLabel(val: string | null): string {
+  if (!val) return "Unknown";
+  const lower = val.toLowerCase();
+  if (
+    lower === "0x8e358e4b9135b99e501ba38391076293e7f2457d" ||
+    lower === "0x4af66fd69d3953f6e8c829f0c2d4e3f01dc5ad8c4c359297aa2dc6f2be9e6d4e"
+  ) {
+    return "HEPH-REF-002";
+  }
+  if (
+    lower === "0x5f1d9b02222b3aa48ec81aeb32bf4109ee7f4175" ||
+    lower === "0x3d3e122788f9ef4df923b71b39fea1b162bccc9a97386520290883feeaf4bc4e"
+  ) {
+    return "HEPH-REF-001";
+  }
+  if (lower === "0x03335fa3fc66d354bb2a96cb77212b43ad5e8cdd00106c9ab6bfe2118304cf1e") {
+    return "HEPH-REF-003";
+  }
+  return val.length > 14 ? `${val.slice(0, 6)}…${val.slice(-4)}` : val;
+}
+
 async function optional<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
   try {
     return await fn();
@@ -28,7 +63,22 @@ export function createPgPassportStore(
   schemaOverride?: string,
 ): PassportStore {
   const PONDER = getSchema(schemaOverride);
+  const APP = getAppSchema();
   return {
+    async getTodaySettledUsdg(machineId: string): Promise<bigint> {
+      return optional(async () => {
+        const { rows } = await pool.query(
+          `select coalesce(sum(amount::numeric), 0) as total
+             from ${APP}.facilitator_settlements
+            where lower(machine_id) = lower($1)
+              and status = 'settled'
+              and created_at >= date_trunc('day', timezone('UTC', now()))`,
+          [machineId],
+        );
+        const total = rows[0]?.total ?? "0";
+        return BigInt(Math.floor(Number(total) || 0));
+      }, 0n);
+    },
     async getMachine(machineId) {
       const { rows } = await pool.query(
         `select m.id, m.account, m.operator, m.signer, m.attestation_hash, m.attestation_valid,
@@ -185,6 +235,27 @@ export function createPgPassportStore(
                   from ${PONDER}.account_activity where account = $1`,
           params: [account.toLowerCase()],
         },
+        {
+          sql: `select id, 'payment_sent' as kind, extract(epoch from created_at)::bigint as ts, coalesce(tx_hash, '0x0000000000000000000000000000000000000000000000000000000000000000') as tx_hash, amount::numeric as amount, recipient as counterparty, null::text as actor, null::text as note
+                  from ${APP}.facilitator_settlements
+                 where lower(machine_id) = lower($1)
+                   and status = 'settled'`,
+          params: [machineId],
+        },
+        {
+          sql: `select id, 'payment_blocked' as kind, extract(epoch from created_at)::bigint as ts, coalesce(tx_hash, '0x0000000000000000000000000000000000000000000000000000000000000000') as tx_hash, amount::numeric as amount, recipient as counterparty, null::text as actor, 'Blocked by cap' as note
+                  from ${APP}.facilitator_settlements
+                 where lower(machine_id) = lower($1)
+                   and status = 'blocked_by_cap'`,
+          params: [machineId],
+        },
+        {
+          sql: `select id, 'payment_received' as kind, extract(epoch from created_at)::bigint as ts, coalesce(tx_hash, '0x0000000000000000000000000000000000000000000000000000000000000000') as tx_hash, amount::numeric as amount, machine_id as counterparty, null::text as actor, null::text as note
+                  from ${APP}.facilitator_settlements
+                 where lower(recipient) = lower($1)
+                   and status = 'settled'`,
+          params: [account.toLowerCase()],
+        },
       ];
       const all: ActivityItem[] = [];
       for (const src of sources) {
@@ -200,21 +271,57 @@ export function createPgPassportStore(
             `select * from (${src.sql}) q${where} order by ts desc, id collate "C" desc limit $${params.length}`,
             params,
           );
-          return rows.map((r): ActivityItem => ({
-            id: r.id,
-            kind: r.kind,
-            timestamp: Number(r.ts),
-            txHash: r.tx_hash,
-            amountUsdg: r.amount === null ? null : String(r.amount),
-            counterparty: r.counterparty ?? null,
-            actor: r.actor ?? null,
-            note: r.note ?? null,
-          }));
+          return rows.map((r): ActivityItem => {
+            let note = r.note ?? null;
+            if (r.kind === "payment_sent") {
+              const cpName = resolveEntityLabel(r.counterparty);
+              note = `Paid ${formatUsdgPlain(r.amount !== null ? String(r.amount) : null)} to ${cpName}`;
+            } else if (r.kind === "payment_received") {
+              const cpName = resolveEntityLabel(r.counterparty);
+              note = `Received ${formatUsdgPlain(r.amount !== null ? String(r.amount) : null)} from ${cpName}`;
+            } else if (r.kind === "payment_blocked") {
+              note = "Blocked by cap";
+            }
+            return {
+              id: r.id,
+              kind: r.kind,
+              timestamp: Number(r.ts),
+              txHash: r.tx_hash,
+              amountUsdg: r.amount === null ? null : String(r.amount),
+              counterparty: r.counterparty ?? null,
+              actor: r.actor ?? null,
+              note,
+            };
+          });
         }, [] as ActivityItem[]);
         all.push(...part);
       }
-      all.sort((a, b) => b.timestamp - a.timestamp || (a.id < b.id ? 1 : -1));
-      return all.slice(0, limit);
+
+      // Deduplicate: if an onchain account_activity exists with the same tx_hash, suppress generic account call/transfer
+      const paymentTxHashes = new Set(
+        all
+          .filter(
+            (item) =>
+              (item.kind === "payment_sent" || item.kind === "payment_received") &&
+              item.txHash &&
+              item.txHash !== "0x0000000000000000000000000000000000000000000000000000000000000000",
+          )
+          .map((item) => item.txHash.toLowerCase()),
+      );
+
+      const deduplicated = all.filter((item) => {
+        if (
+          (item.kind === "call" || item.kind === "usdg_transfer") &&
+          item.txHash &&
+          paymentTxHashes.has(item.txHash.toLowerCase())
+        ) {
+          return false;
+        }
+        return true;
+      });
+
+      deduplicated.sort((a, b) => b.timestamp - a.timestamp || (a.id < b.id ? 1 : -1));
+      return deduplicated.slice(0, limit);
     },
   };
 }

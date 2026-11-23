@@ -251,9 +251,7 @@ export default function HomePage() {
   const chainBadgeText = `■ ${activeChain.name.toUpperCase()} · ${isMainnet ? "MAINNET 4663 · PRODUCTION STAGE 1" : "TESTNET 46630 · BUILD PHASE"}`;
 
   const hasCA = Boolean(hephTokenAddress && hephTokenAddress.startsWith("0x"));
-  const displayAddress = hasCA
-    ? `${hephTokenAddress.slice(0, 6)}…${hephTokenAddress.slice(-4)}`
-    : "TBA (LAUNCH WK 10)";
+  const displayAddress = hasCA ? hephTokenAddress : "TBA (LAUNCH WK 10)";
 
   const explorerBaseUrl = getExplorerBaseUrl(activeChain.id);
   const explorerUrl = hasCA ? `${explorerBaseUrl}/token/${hephTokenAddress}` : undefined;

@@ -25,6 +25,7 @@
     "build:sdk": "bun run --cwd sdk build",
     "test:sdk": "bun run --cwd sdk test",
     "test:backend": "bun run --cwd backend test",
+    "test:pay": "bun scripts/test-payment-attempt.ts",
     "test:python": "python -m unittest discover -s sdk-python/tests -t sdk-python",
     "typecheck": "bun run --cwd frontend typecheck && bun run --cwd backend typecheck && bun run --cwd indexer typecheck && bun run --cwd sdk typecheck",
     "lint": "bun run --cwd frontend lint",
@@ -46,10 +47,25 @@
     "deploy:testnet": "bun scripts/deploy-testnet.ts",
     "deploy:mainnet:stage1": "bun scripts/deploy-mainnet-stage1.ts",
     "deploy:mainnet:stage2": "bun scripts/deploy-mainnet-stage2.ts",
+    "deploy:omnichain": "bun scripts/deploy-omnichain.ts",
+    "omnichain:wire": "bun scripts/wire-omnichain-security.ts",
+    "omnichain:wire:arbitrum": "bun scripts/wire-arbitrum-security.ts",
+    "omnichain:unblock": "bun scripts/skip-omnichain-nonce.ts",
+    "omnichain:ping": "bun scripts/ping-omnichain.ts",
     "demo:pipeline": "bun scripts/demo-machine-lifecycle.ts",
+    "demo:machine-pay": "bun scripts/demo-machine-pay.ts",
+    "demo:omnichain-passport": "bun scripts/demo-omnichain-passport.ts",
+    "demo:omnichain:showcase": "bun scripts/demo-omnichain-showcase.mjs",
+    "demo:fleet-pro": "bun scripts/demo-fleet-pro.ts",
+    "demo:killswitch": "bun scripts/demo-killswitch-console.mjs",
+    "demo:live": "bun scripts/demo-machine-pay.ts --broadcast",
+    "demo:showcase": "bun scripts/demo-showcase.mjs",
+    "demo:showcase:live": "bun scripts/demo-showcase-live.mjs",
     "sync": "node scripts/sync-contracts.mjs"
   },
   "devDependencies": {
+    "@layerzerolabs/lz-evm-protocol-v2": "^3.0.168",
+    "@layerzerolabs/oapp-evm": "^0.4.1",
     "prettier": "^3.6.2"
   }
 }

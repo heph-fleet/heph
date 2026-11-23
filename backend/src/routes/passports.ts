@@ -5,6 +5,7 @@ import {
   PassportError,
   createPassportService,
   parseReferenceConfig,
+  setPassportDemoOverride,
   type ReferenceConfig,
 } from "../services/passport";
 import { createViemLiveReader } from "../services/passport-live";
@@ -17,7 +18,8 @@ export function createPassportsRoute(deps?: {
   limiter?: ReturnType<typeof createRateLimiter>;
 }) {
   const route = new Hono();
-  const limiter = deps?.limiter ?? createRateLimiter({ limit: 60, windowMs: 60_000 });
+  const defaultLimit = process.env.NODE_ENV === "production" ? 60 : 600;
+  const limiter = deps?.limiter ?? createRateLimiter({ limit: defaultLimit, windowMs: 60_000 });
   const trustProxy = process.env.TRUST_PROXY === "true";
 
   let service = deps?.service;
@@ -48,8 +50,12 @@ export function createPassportsRoute(deps?: {
       return c.json({ error: { code: "RATE_LIMITED", message: "Too many requests" } }, 429);
     }
     await next();
-    // Successful responses may be cached briefly; errors may not.
-    c.header("Cache-Control", c.res.status === 200 ? "public, max-age=10" : "no-store");
+    // Cache bust request from live dashboard / demo: bypass HTTP cache.
+    const hasBust = c.req.query("_t") || c.req.header("cache-control")?.includes("no-cache");
+    c.header(
+      "Cache-Control",
+      c.res.status === 200 ? (hasBust ? "no-store" : "public, max-age=10") : "no-store",
+    );
   });
 
   function fail(c: Context, e: unknown) {
@@ -88,6 +94,16 @@ export function createPassportsRoute(deps?: {
     }
   });
 
+  route.get("/:id/chains", async (c) => {
+    const svc = getService();
+    if (!svc) return notConfigured(c);
+    try {
+      return c.json(await svc.omnichainStatus(c.req.param("id")));
+    } catch (e) {
+      return fail(c, e);
+    }
+  });
+
   route.get("/:id/activity", async (c) => {
     const svc = getService();
     if (!svc) return notConfigured(c);
@@ -104,6 +120,22 @@ export function createPassportsRoute(deps?: {
       return fail(c, e);
     }
   });
+
+  if (process.env.NODE_ENV !== "production") {
+    route.post("/:id/demo-override", async (c) => {
+      const id = c.req.param("id");
+      const body = await c.req.json().catch(() => ({}));
+      if (body.reset) {
+        setPassportDemoOverride(id, null);
+        return c.json({ status: "ok", override: null });
+      }
+      setPassportDemoOverride(id, {
+        machineFrozen: body.machineFrozen,
+        version: body.version,
+      });
+      return c.json({ status: "ok", override: body });
+    });
+  }
 
   return route;
 }

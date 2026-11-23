@@ -379,4 +379,65 @@ describe("createPassportService.list / activity", () => {
     const out2 = await s.activity(ID_REF, 5, null);
     expect(out2.meta.nextCursor).toBeNull();
   });
+
+  it("integrates settled payments into usedTodayUsdg for Stage 1 M2M payments", async () => {
+    const store: PassportStore = {
+      getMachine: async () => machine(ID_REF),
+      getHistory: async () => [],
+      getActivity: async () => [],
+      getTodaySettledUsdg: async () => 800_000n, // 0.80 USDG settled today via Facilitator
+    };
+    const s = createPassportService({ store, live: null, config, chainId: 4663, now: () => NOW });
+    const p = await s.get(ID_REF);
+    expect(p.policy.usedTodayUsdg).toBe("800000");
+  });
+
+  it("returns payment_sent, payment_received, and payment_blocked in activity stream", async () => {
+    const items = [
+      {
+        id: "pay1",
+        kind: "payment_sent" as const,
+        timestamp: NOW - 50,
+        txHash: `0x${"22".repeat(32)}`,
+        amountUsdg: "800000",
+        counterparty: "0x8e358e4b9135b99e501ba38391076293e7f2457d",
+        actor: null,
+        note: "Paid 0.80 USDG to HEPH-REF-002",
+      },
+      {
+        id: "pay2",
+        kind: "payment_blocked" as const,
+        timestamp: NOW - 30,
+        txHash: `0x${"00".repeat(32)}`,
+        amountUsdg: "15000000",
+        counterparty: "0x8e358e4b9135b99e501ba38391076293e7f2457d",
+        actor: null,
+        note: "Blocked by cap",
+      },
+      {
+        id: "pay3",
+        kind: "payment_received" as const,
+        timestamp: NOW - 10,
+        txHash: `0x${"33".repeat(32)}`,
+        amountUsdg: "800000",
+        counterparty: "0x5f1d9b02222b3aa48ec81aeb32bf4109ee7f4175",
+        actor: null,
+        note: "Received 0.80 USDG from HEPH-REF-001",
+      },
+    ];
+    const store: PassportStore = {
+      getMachine: async () => machine(ID_REF),
+      getHistory: async () => [],
+      getActivity: async () => items,
+    };
+    const s = createPassportService({ store, live: null, config, chainId: 4663, now: () => NOW });
+    const res = await s.activity(ID_REF, 10, null);
+    expect(res.data.length).toBe(3);
+    expect(res.data[0]?.kind).toBe("payment_sent");
+    expect(res.data[0]?.note).toBe("Paid 0.80 USDG to HEPH-REF-002");
+    expect(res.data[1]?.kind).toBe("payment_blocked");
+    expect(res.data[1]?.note).toBe("Blocked by cap");
+    expect(res.data[2]?.kind).toBe("payment_received");
+    expect(res.data[2]?.note).toBe("Received 0.80 USDG from HEPH-REF-001");
+  });
 });

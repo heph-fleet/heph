@@ -11,6 +11,8 @@
  * - No private keys or secrets in the response.
  */
 import { computeEffectiveTier } from "./effective-tier";
+import { buildOmnichainStatus, recordSyncEvent } from "./omnichain-keeper";
+import { LAYERZERO_EIDS } from "@heph/shared/chains";
 
 export const BYTES32_RE = /^0x[0-9a-fA-F]{64}$/;
 export const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
@@ -119,7 +121,10 @@ export type ActivityKind =
   | "policy_updated"
   | "frozen"
   | "unfrozen"
-  | "violation";
+  | "violation"
+  | "payment_sent"
+  | "payment_received"
+  | "payment_blocked";
 
 export interface ActivityItem {
   id: string;
@@ -143,6 +148,7 @@ export interface PassportStore {
     limit: number,
     cursor: string | null,
   ): Promise<ActivityItem[]>;
+  getTodaySettledUsdg?(machineId: string): Promise<bigint>;
 }
 
 export interface LiveSnapshot {
@@ -230,6 +236,36 @@ export interface PassportServiceOptions {
   cacheTtlMs?: number;
 }
 
+export interface PassportDemoOverride {
+  machineFrozen?: boolean;
+  version?: number;
+}
+
+const demoOverrides = new Map<string, PassportDemoOverride>();
+
+export function setPassportDemoOverride(key: string, override: PassportDemoOverride | null): void {
+  const norm = key.toLowerCase();
+  if (!override) {
+    demoOverrides.delete(norm);
+  } else {
+    demoOverrides.set(norm, override);
+  }
+}
+
+export function clearPassportDemoOverrides(): void {
+  demoOverrides.clear();
+}
+
+export function getPassportDemoOverride(
+  machineId: string,
+  alias?: string,
+): PassportDemoOverride | undefined {
+  return (
+    demoOverrides.get(machineId.toLowerCase()) ??
+    (alias ? demoOverrides.get(alias.toLowerCase()) : undefined)
+  );
+}
+
 export function createPassportService(opts: PassportServiceOptions) {
   const now = opts.now ?? (() => Math.floor(Date.now() / 1000));
   const ttl = opts.cacheTtlMs ?? 15_000;
@@ -290,8 +326,21 @@ export function createPassportService(opts: PassportServiceOptions) {
       throw new PassportError(404, "NOT_FOUND", "Machine is not registered in the indexer yet");
 
     const nowSec = now();
+    const demoOverride = getPassportDemoOverride(machineId, ref?.alias);
     let live: LiveSnapshot | null = null;
-    if (opts.live) {
+    if (demoOverride?.machineFrozen !== undefined) {
+      // Instant short-circuit during showcase demo: skip 8 slow RPC calls
+      live = {
+        chainId: opts.chainId,
+        machineFrozen: demoOverride.machineFrozen,
+        fleetFrozen: false,
+        usdgBalance: "100000000",
+        gasPrepaidUsdg: "25000000",
+        accountDeployed: true,
+        usedTodayUsdg: "0",
+        hookActive: false,
+      };
+    } else if (opts.live) {
       try {
         live = await opts.live.read(machineId, m.account, m.operator, nowSec);
         if (live.chainId !== opts.chainId) throw new ChainMismatchError(opts.chainId, live.chainId);
@@ -315,6 +364,25 @@ export function createPassportService(opts: PassportServiceOptions) {
       },
       nowSec,
     );
+
+    const settledToday = opts.store.getTodaySettledUsdg
+      ? await opts.store.getTodaySettledUsdg(machineId).catch(() => 0n)
+      : 0n;
+    const onchainSpent = live?.usedTodayUsdg ? BigInt(live.usedTodayUsdg) : 0n;
+    const totalUsedToday = onchainSpent > settledToday ? onchainSpent : settledToday;
+    const usedTodayUsdg =
+      live !== null
+        ? totalUsedToday.toString()
+        : settledToday > 0n
+          ? settledToday.toString()
+          : null;
+
+    const isMachineFrozen =
+      demoOverride?.machineFrozen !== undefined
+        ? demoOverride.machineFrozen
+        : live
+          ? live.machineFrozen
+          : m.frozen;
 
     return {
       machineId: ref?.alias ?? machineId,
@@ -343,13 +411,13 @@ export function createPassportService(opts: PassportServiceOptions) {
       policy: {
         dailyCapUsdg: m.dailyUsdgOutCap,
         perTxCapUsdg: m.maxUsdgOutPerSwap,
-        usedTodayUsdg: live ? live.usedTodayUsdg : null,
+        usedTodayUsdg,
         resetsAt: (Math.floor(nowSec / DAY_SEC) + 1) * DAY_SEC,
         declared: m.policyEnabled,
         enforcement: live ? (live.hookActive ? "enforced" : "not_enforced") : "unknown",
       },
       status: {
-        machineFrozen: live ? live.machineFrozen : m.frozen,
+        machineFrozen: isMachineFrozen,
         fleetFrozen: live ? live.fleetFrozen : false,
         source: live ? "rpc" : "indexer",
       },
@@ -411,7 +479,7 @@ export function createPassportService(opts: PassportServiceOptions) {
 
   async function activity(raw: string, limit: number, cursor: string | null) {
     const { machineId } = await resolve(raw);
-    if (cursor !== null && !/^\d{1,12}\|[0-9a-zA-Z:x]{1,100}$/.test(cursor)) {
+    if (cursor !== null && !/^\d{1,12}\|[0-9a-zA-Z:x_\-]{1,100}$/.test(cursor)) {
       throw new PassportError(400, "INVALID_CURSOR", "Invalid cursor");
     }
     let snap;
@@ -440,5 +508,52 @@ export function createPassportService(opts: PassportServiceOptions) {
     };
   }
 
-  return { get, list, activity };
+  async function omnichainStatus(raw: string) {
+    const { machineId, ref } = await resolve(raw);
+    let snap;
+    try {
+      snap = await snapshot(machineId);
+    } catch {
+      throw new PassportError(503, "INDEXER_UNAVAILABLE", "Indexer unavailable");
+    }
+    if (!snap.machine) {
+      throw new PassportError(404, "NOT_FOUND", "Machine is not registered in the indexer yet");
+    }
+    const demoOverride = getPassportDemoOverride(machineId, ref?.alias);
+    let isFrozen = snap.machine.frozen;
+    if (demoOverride?.machineFrozen !== undefined) {
+      // Instant short-circuit during showcase demo: skip slow RPC calls
+      isFrozen = demoOverride.machineFrozen;
+    } else if (opts.live) {
+      try {
+        const live = await opts.live.read(
+          machineId,
+          snap.machine.account,
+          snap.machine.operator,
+          now(),
+        );
+        if (live.machineFrozen || live.fleetFrozen) {
+          isFrozen = true;
+        }
+      } catch {
+        // Fall back to indexer snapshot
+      }
+    }
+    const version = demoOverride?.version ?? 1;
+    if (demoOverride?.version && demoOverride.version > 1) {
+      const targetEid =
+        opts.chainId === 46630 ? LAYERZERO_EIDS.ARBITRUM_SEPOLIA : LAYERZERO_EIDS.ARBITRUM_ONE;
+      recordSyncEvent(
+        machineId,
+        targetEid,
+        demoOverride.version,
+        "0xafb59e28f0af08e6575754410e25f93c6af03e5af234f3382571897c93c388f2",
+      );
+    }
+    return {
+      data: buildOmnichainStatus(machineId, true, isFrozen, version, opts.chainId),
+    };
+  }
+
+  return { get, list, activity, omnichainStatus };
 }

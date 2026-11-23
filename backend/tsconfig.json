@@ -6,7 +6,8 @@
     "outDir": "dist",
     "types": ["node"],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@heph/forge-sdk": ["../sdk/src/index.ts"]
     },
     "verbatimModuleSyntax": true,
     "noEmit": true

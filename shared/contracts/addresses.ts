@@ -6,6 +6,7 @@ export const addresses = {
     HephPaymaster: "0xa1739bc3cad77be357b687c6328801a884180973",
     SurplusSweeper: "0xe25166baa539ee45d16b31b687e9f98881b8f909",
     PoolManager: "0x326a62455701a78b80dd1735e6796f9ab1a0bad2",
+    PassportBroadcaster: "0xeb4de8502ff34a150c966f9a9bbee5dee1e0cd29",
   },
   "31337": {
     Counter: "0x5FbDB2315678afecb367f032d93F642f64180aa3",
@@ -19,6 +20,9 @@ export const addresses = {
     FleetSubscription: "0xa513e6e4b8f2a923d98304ec87f64353c4d5c853",
     HephHook: "0x8e91a29e4586460496c6d7f01342c1692de2cac0",
     HephRouter: "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+  },
+  "42161": {
+    PassportMirror: "0xbf1f9ea84820b619edc58ed15304eb22547fbc07",
   },
   "46630": {
     BurnVault: "0xeadd04d5726b605841dc5e44d62455e494e073af",

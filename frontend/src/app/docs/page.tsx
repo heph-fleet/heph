@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import Link from "next/link";
 import { getActiveChain } from "@heph/shared/chains";
 
 interface TerminalBlockProps {
@@ -134,7 +135,7 @@ export default function DocsPage() {
             </span>
             <span className="terminal-divider">/</span>
             <span style={{ color: "var(--mut)" }}>
-              v1.2.0 · HARDWARE TPM DRIVER
+              v0.1.0-beta.0 · HARDWARE TPM DRIVER
             </span>
           </div>
           <div className="terminal-status-right">
@@ -152,6 +153,67 @@ export default function DocsPage() {
           From a new device to a machine with a wallet in one command, then sign swaps and pay over
           HTTP 402.
         </p>
+
+        {/* Official Published Packages Links */}
+        <div
+          className="hardware-boot stagger-2"
+          style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "16px" }}
+        >
+          <a
+            href="/docs/quickstart"
+            className="pill"
+            style={{
+              fontSize: "11px",
+              padding: "4px 12px",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              textDecoration: "none",
+              borderColor: "var(--hot)",
+              color: "var(--hot)",
+              background: "rgba(255, 90, 31, 0.1)",
+              fontWeight: 700,
+            }}
+          >
+            ⚡ 5-MINUTE QUICKSTART GUIDE →
+          </a>
+          <a
+            href="https://www.npmjs.com/package/@heph/forge-sdk"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="pill"
+            style={{
+              fontSize: "11px",
+              padding: "4px 12px",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              textDecoration: "none",
+            }}
+          >
+            <span style={{ color: "var(--hot)", fontWeight: 700 }}>NPM</span>
+            <span>@heph/forge-sdk</span>
+            <span style={{ color: "var(--dim)" }}>↗</span>
+          </a>
+          <a
+            href="https://pypi.org/project/heph-forge/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="pill"
+            style={{
+              fontSize: "11px",
+              padding: "4px 12px",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              textDecoration: "none",
+            }}
+          >
+            <span style={{ color: "var(--ok)", fontWeight: 700 }}>PyPI</span>
+            <span>heph-forge</span>
+            <span style={{ color: "var(--dim)" }}>↗</span>
+          </a>
+        </div>
 
         {/* Language Tabs */}
         <div
@@ -240,7 +302,7 @@ export default function DocsPage() {
                   title="SHELL // FORGE-CLI INITIALIZATION"
                   langTag="NPM / BUN"
                   promptSymbol="$ "
-                  code="npx heph-forge init          # creates key in secure element/TPM, registers identity"
+                  code="npx @heph/forge-sdk machine create --operator 0xYourOperatorAddress"
                 />
               )}
               {lang === "py" && (
@@ -248,7 +310,7 @@ export default function DocsPage() {
                   title="SHELL // PYTHON PACKAGE & INIT"
                   langTag="PIP"
                   promptSymbol="$ "
-                  code="pip install heph-forge && heph-forge init"
+                  code="pip install --pre heph-forge   # beta testnet release"
                 />
               )}
               {lang === "ros" && (
@@ -256,7 +318,7 @@ export default function DocsPage() {
                   title="ROS2 NODE // INITIALIZATION WORKSPACE"
                   langTag="ROS2 HUMBLE"
                   promptSymbol="$ "
-                  code="ros2 run heph_forge init"
+                  code="ros2 run heph_forge_ros2 heph_node --ros-args -p dry_run:=true"
                 />
               )}
             </>
@@ -292,7 +354,7 @@ export default function DocsPage() {
                 }}
               >
                 <div style={{ color: "var(--mut)", marginBottom: "8px" }}>
-                  $ {lang === "ts" ? "npx heph-forge init" : lang === "py" ? "heph-forge init" : "ros2 run heph_forge init"}
+                  $ {lang === "ts" ? "npx @heph/forge-sdk machine create" : lang === "py" ? "python -c 'from heph_forge import Forge'" : "ros2 run heph_forge_ros2 heph_node"}
                 </div>
                 {simulationSteps.slice(0, simStep).map((s, i) => (
                   <div
@@ -355,25 +417,34 @@ m.swap(from_="REWARD", to="USDG", amount="25")`}
               title="ROS2 SERVICE CALL // HEPH SWAP SERVICE"
               langTag="ROS2 CLI"
               promptSymbol="$ "
-              code={`ros2 service call /heph/swap heph_msgs/Swap "{from: REWARD, to: USDG, amount: 25}"`}
+              code={`ros2 service call /heph/swap_revenue heph_forge_interfaces/srv/SwapRevenue "{token_in: '0x...', amount_in: 25000000, min_amount_out: 24000000}"`}
             />
           )}
         </div>
 
         {/* 3 · Pay through Facilitator */}
         <div style={{ marginTop: "40px" }} className="hardware-boot stagger-5">
-          <h3 style={{ margin: 0 }}>3 · Pay through the Facilitator (HTTP 402)</h3>
+          <h3 style={{ margin: 0 }}>3 · Pay through the Facilitator (HTTP 402 Autonomous Machine Pay)</h3>
           <p style={{ color: "var(--mut)", fontSize: "13px", marginTop: "6px" }}>
-            Autonomous machine-to-machine micropayments. Gas is sponsored by the Paymaster and deducted
-            directly in USDG credit without requiring ETH balance on the machine.
+            Autonomous machine-to-machine micropayments via HTTP 402. Gas is sponsored by the Paymaster and deducted
+            directly in USDG credit without requiring native ETH on the machine.
           </p>
+
+          <div style={{ marginBottom: "12px", marginTop: "16px" }}>
+            <TerminalBlock
+              title="SHELL // FORGE PAY CLI (HTTP 402 HANDSHAKE)"
+              langTag="CLI"
+              promptSymbol="$ "
+              code="npx @heph/forge-sdk pay https://dock-07.example/charge --max-usdg 6.2 --json"
+            />
+          </div>
 
           {lang === "ts" && (
             <TerminalBlock
               title="TYPESCRIPT // HTTP 402 PAY PROTOCOL"
               langTag="TS CLIENT"
               promptSymbol="> "
-              code={`await m.pay({ url: "https://dock-07.example/charge", maxAmount: 6_200_000n, facilitatorUrl, merchantAddress });  // HTTP 402 flow; status "settled" only after the Facilitator confirms`}
+              code={`const receipt = await m.pay402({ url: "https://dock-07.example/charge", maxUsdg: 6.2 }); // Automated 402 negotiation, signed intent & settle`}
             />
           )}
           {lang === "py" && (
@@ -381,7 +452,7 @@ m.swap(from_="REWARD", to="USDG", amount="25")`}
               title="PYTHON // HTTP 402 FACILITATOR CALL"
               langTag="PYTHON 3"
               promptSymbol=">>> "
-              code={`m.pay(url="https://dock-07.example/charge", max_amount=6_200_000, facilitator_url=facilitator_url, merchant_address=merchant)`}
+              code={`receipt = m.pay402(url="https://dock-07.example/charge", max_usdg=6.2)`}
             />
           )}
           {lang === "ros" && (
@@ -389,9 +460,83 @@ m.swap(from_="REWARD", to="USDG", amount="25")`}
               title="ROS2 SERVICE CALL // HEPH PAY SERVICE"
               langTag="ROS2 CLI"
               promptSymbol="$ "
-              code={`ros2 service call /heph/pay heph_msgs/Pay "{url: 'https://dock-07.example/charge', amount: 6.2}"`}
+              code={`ros2 service call /heph/pay_service heph_forge_interfaces/srv/PayService "{url: 'https://dock-07.example/charge', max_amount: 6200000, resource_id: 'dock-07'}"`}
             />
           )}
+        </div>
+
+        {/* 4 · Fleet Pro Dashboard (Brief § Definition of Done) */}
+        <div style={{ marginTop: "40px" }} className="hardware-boot stagger-6">
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+            <span className="cap">OPERATOR INTERFACE</span>
+            <span
+              style={{
+                fontSize: "9px",
+                fontWeight: 800,
+                padding: "2px 6px",
+                background: "rgba(255, 90, 31, 0.12)",
+                border: "1px solid var(--hot)",
+                color: "var(--hot)",
+                fontFamily: "var(--m)",
+                letterSpacing: "0.06em",
+              }}
+            >
+              FLEET PRO BETA
+            </span>
+          </div>
+          <h3 style={{ margin: 0 }}>4 · Fleet Pro Dashboard (Fleet Governance &amp; Talos Policy)</h3>
+          <p style={{ color: "var(--mut)", fontSize: "13px", marginTop: "6px", lineHeight: "1.6" }}>
+            Fleet Pro is the operator workstation at <code>/fleet</code> designed for physical AI managers
+            (robot fleets, EV charging stations, autonomous drones). It allows human operators to monitor
+            telemetry, configure on-chain spending limits, and execute emergency kill switches without using the CLI.
+          </p>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gap: "12px",
+              marginTop: "16px",
+              marginBottom: "16px",
+            }}
+          >
+            <div className="card" style={{ padding: "14px", border: "1px solid var(--ln)" }}>
+              <b style={{ color: "var(--ink)", fontSize: "12px", display: "block" }}>
+                ■ TALOS SPEND POLICY
+              </b>
+              <p style={{ color: "var(--mut)", fontSize: "11px", margin: "4px 0 0", lineHeight: "1.4" }}>
+                Set on-chain daily outflow caps (<code>dailyUsdgOutCap</code>) and per-swap limits
+                (<code>maxUsdgOutPerSwap</code>) enforced by Uniswap v4 Hook.
+              </p>
+            </div>
+            <div className="card" style={{ padding: "14px", border: "1px solid var(--ln)" }}>
+              <b style={{ color: "#ff4d4f", fontSize: "12px", display: "block" }}>
+                ■ EMERGENCY KILL SWITCH
+              </b>
+              <p style={{ color: "var(--mut)", fontSize: "11px", margin: "4px 0 0", lineHeight: "1.4" }}>
+                Instant single-device freeze or fleet-wide emergency stop (requiring typing <code>FREEZE</code>).
+                All outgoing settlements immediately halt.
+              </p>
+            </div>
+            <div className="card" style={{ padding: "14px", border: "1px solid var(--ln)" }}>
+              <b style={{ color: "var(--hot)", fontSize: "12px", display: "block" }}>
+                ■ AUDIT &amp; MULTISIG
+              </b>
+              <p style={{ color: "var(--mut)", fontSize: "11px", margin: "4px 0 0", lineHeight: "1.4" }}>
+                RFC 4180 cryptographic CSV export for accounting, and native Safe{`{Wallet}`} multisig governance
+                for enterprise fleet signers.
+              </p>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "12px" }}>
+            <Link href="/fleet" className="btn hot" style={{ fontSize: "12px", padding: "8px 16px" }}>
+              Open Fleet Pro Dashboard &rarr;
+            </Link>
+            <Link href="/fleet/settings" className="btn ghost" style={{ fontSize: "12px", padding: "8px 16px" }}>
+              Configure Alerts &amp; Settings &rarr;
+            </Link>
+          </div>
         </div>
 
         {/* Key Security Architecture Card */}
