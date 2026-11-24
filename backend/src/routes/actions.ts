@@ -10,7 +10,7 @@ const actionsRoute = new Hono();
 const chainId = Number(process.env.CHAIN_ID ?? defaultChain.id);
 
 /**
- * Fail-closed SSOT address resolution (RDA-BCK-01).
+ * Fail-closed address resolution.
  * On public chains, a missing address throws an error at boot.
  */
 function resolveContractAddress(name: string, localFallback: Address): Address {
@@ -111,7 +111,7 @@ actionsRoute.post("/register/prepare", async (c) => {
       },
     ],
     functionName: "approve",
-    args: [defaultRegistry, 2_000_000n], // $2 USDG machine registration fee (AUDIT-BCK-05)
+    args: [defaultRegistry, 2_000_000n], // $2 USDG machine registration fee
   });
 
   return c.json({

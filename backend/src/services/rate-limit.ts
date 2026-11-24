@@ -1,4 +1,4 @@
-/** In-memory fixed-window rate limit per key (IP). Sufficient for a single replica (R-PASS-14). */
+/** In-memory fixed-window rate limit per key (IP). Sufficient for a single replica. */
 export function createRateLimiter(opts: {
   limit: number;
   windowMs: number;

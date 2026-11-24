@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "HEPH Official Token List",
+  "timestamp": "2026-11-24T00:00:00.000Z",
+  "version": {
+    "major": 1,
+    "minor": 0,
+    "patch": 0
+  },
+  "keywords": ["heph", "depin", "robinhood", "physical-ai", "erc20"],
+  "tokens": [
+    {
+      "chainId": 4663,
+      "address": "0x3B6E95B2eD4976F54Cdf551468D9c8f1E132e9a4",
+      "name": "HEPH AI",
+      "symbol": "HEPH",
+      "decimals": 18,
+      "logoURI": "https://www.hephfleet.tech/brand/heph-mark.png"
+    }
+  ]
+}

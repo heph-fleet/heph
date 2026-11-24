@@ -13,7 +13,7 @@ import {IFleetSubscription} from "./interfaces/IFleetSubscription.sol";
  *         - Forge SDK: $1/device/month
  *         - Fleet Pro: $99/fleet/month
  *         Revenue is distributed deterministically:
- *         - 20% to BurnVault (per the Developer Brief unit economics)
+ *         - 20% to BurnVault (protocol fee unit economics)
  *         - 80% to the Treasury (for audit costs, hardware dev kits, pilots)
  */
 contract FleetSubscription is IFleetSubscription, ReentrancyGuard {

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { findContractAddress } from "@heph/shared/contracts";
+import { findContractAddress, HEPH_TOKEN_ADDRESS } from "@heph/shared/contracts";
 import { getActiveChain, getExplorerBaseUrl } from "@heph/shared/chains";
 import type { Address } from "viem";
 
@@ -9,7 +9,7 @@ export function Footer() {
     (process.env.NEXT_PUBLIC_HEPH_TOKEN_ADDRESS as Address | undefined) ||
     findContractAddress(activeChain.id, "HEPH") ||
     findContractAddress(4663, "HEPH") ||
-    findContractAddress(46630, "HEPH");
+    HEPH_TOKEN_ADDRESS;
 
   const hasCA = Boolean(hephTokenAddress && hephTokenAddress.startsWith("0x"));
   const explorerBaseUrl = getExplorerBaseUrl(activeChain.id);
@@ -29,6 +29,7 @@ export function Footer() {
             />
             <span>HEPH &middot; Money for Physical AI &middot; &copy; 2026 &middot; </span>
             <Link href="/docs">Docs</Link>
+            <Link href="/token">Token</Link>
             <Link href="/pilot">Pilot</Link>
             <Link href="/stake">Stake</Link>
             <Link href="/legal">Legal</Link>
@@ -50,7 +51,9 @@ export function Footer() {
                 Contract: {hephTokenAddress.slice(0, 6)}…{hephTokenAddress.slice(-4)} ↗
               </a>
             ) : (
-              <span className="text-[var(--dim)]">Contract: TBA (launch WK 10)</span>
+              <Link href="/token" className="text-[var(--dim)] hover:text-[var(--hot)]">
+                Contract: 0x3B6E…e9a4
+              </Link>
             )}
           </div>
           <span className="text-[var(--dim)] tracking-wider">

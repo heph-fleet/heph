@@ -18,7 +18,7 @@ import {ModifyLiquidityParams} from "@uniswap/v4-core/src/types/PoolOperation.so
 /**
  * @title PoolSeeder
  * @notice Operational helper to initialize the HEPH Uniswap v4 pool and
- *         provide initial liquidity by the official treasury/LP (RDA-DEP-02).
+ *         provide initial liquidity by the official treasury/LP.
  *         Non-custodial: pulls tokens from the payer via allowance and does not
  *         hold idle funds. Ownership is recommended to be transferred to the
  *         treasury multisig once seeding is done.

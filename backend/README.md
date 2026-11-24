@@ -1,9 +1,9 @@
 # Backend — HEPH Facilitator & API
 
 HEPH backend: Hono + Bun + Drizzle ORM + PostgreSQL. The runtime is **Bun**,
-with code kept Node-compatible ([ADR-005](../docs/plans/decisions/ADR-005-backend-runtime-bun.md)).
+with code kept Node-compatible.
 Ponder runs as a separate Node.js 22 process in the same container
-([ADR-006](../docs/plans/decisions/ADR-006-deployment-topology.md)).
+with resilient clustering topology.
 
 ## Service Architecture & Endpoints
 

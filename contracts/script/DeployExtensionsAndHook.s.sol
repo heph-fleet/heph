@@ -73,7 +73,7 @@ contract DeployExtensionsAndHook is Script {
             slashingAuthority: vm.envOr("SLASHING_AUTHORITY", address(0x883A333986124fBF2A66D9a2780a8B185a370D00))
         });
 
-        // Guard Mainnet (RDA-DEP-01, AGENTS.md Aturan 2 & 7)
+        // Mainnet guard: reject zero addresses, default private keys, and unauthorized deployers
         if (block.chainid != 31337 && block.chainid != 46630) {
             require(
                 addrs.poolManager != address(0) && addrs.poolManager.code.length > 0,

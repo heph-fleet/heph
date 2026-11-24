@@ -38,7 +38,7 @@ export function isPaymentNonceSettled(machineId: Hash, nonce: bigint): boolean {
 
 /**
  * Distributed atomic nonce check (checks the local RAM cache and the persistent PostgreSQL database).
- * Prevents the distributed double-spend race condition in multi-instance environments (AUDIT-BCK-02).
+ * Prevents the distributed double-spend race condition in multi-instance environments.
  */
 export async function isPaymentNonceSettledAsync(machineId: Hash, nonce: bigint): Promise<boolean> {
   const key = `${machineId.toLowerCase()}:${nonce.toString()}`;
@@ -107,7 +107,7 @@ export async function recordSettledPaymentNonce(
     });
   }
 
-  // Persist to PostgreSQL (GAP-03 / AUDIT-BCK-02)
+  // Persist settled payment to PostgreSQL
   try {
     await pool.query(
       `insert into "${APP_SCHEMA}".facilitator_settlements
@@ -347,7 +347,7 @@ export type SettlementErrorCode =
 export type SettlementHttpStatus = 400 | 403 | 409 | 501 | 502 | 503;
 
 /**
- * Settlement error carrying a code & HTTP status (SEC-FIX-04).
+ * Settlement error carrying a code & HTTP status.
  * Facilitator is fail-closed: a payment not confirmed on-chain must not
  * produce an accessToken.
  */
@@ -371,7 +371,7 @@ const FORBIDDEN_MERCHANTS = new Set([
 ]);
 
 /**
- * Merchant validation without fallback (SEC-FIX-04). The merchant must be explicit and valid.
+ * Merchant validation without fallback. The merchant must be explicit and valid.
  */
 export function assertValidMerchant(merchant: string | undefined): Address {
   if (!merchant || !isAddress(merchant)) {
@@ -437,7 +437,7 @@ export interface PreCheckResult {
 }
 
 /**
- * Validates machine state before charge / settlement (Stage 1 / M2M Brief):
+ * Validates machine state before charge / settlement:
  * - Machine registered in MachineRegistry (NOT_REGISTERED)
  * - Machine kill-switch freeze (MACHINE_FROZEN)
  * - Fleet kill-switch freeze (FLEET_FROZEN)
@@ -790,11 +790,11 @@ export async function verifyMachinePreChecks(params: PreCheckParams): Promise<Pr
 }
 
 /**
- * Actually settles an HTTP 402 payment (SEC-BCK-01, SEC-BCK-02, GAP-BCK-01, GAP-ECO-02).
+ * Actually settles an HTTP 402 payment via on-chain UserOperation.
  * Verifies nonce uniqueness, deducts the 0.1% Facilitator fee, supports the ERC-4337 UserOp rail,
  * and executes the on-chain settlement.
  *
- * Fail-closed (SEC-FIX-04): if the bundler/RPC is unavailable or the transaction fails, the function throws
+ * Fail-closed: if the bundler/RPC is unavailable or the transaction fails, the function throws
  * `SettlementError` and does NOT record the nonce or issue an accessToken. A synthetic hash is only
  * produced in explicit mock mode outside production.
  */
@@ -878,7 +878,7 @@ export async function executePaymentSettlement(params: {
     throw err;
   }
 
-  // 5. Deduction of the 0.1% Facilitator fee per the brief (GAP-BCK-01)
+  // 5. Deduction of the 0.1% Facilitator fee
   const feeBps = 10n; // 0.10%
   const facilitatorFee = (intent.amountUsdg * feeBps) / 10_000n;
   const netMerchantAmount = intent.amountUsdg - facilitatorFee;

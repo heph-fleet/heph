@@ -10,7 +10,7 @@ import type { IKeyStore } from "./index.js";
  * The private key is isolated inside the cryptographic hardware engine and is never exported.
  * Signing is performed via hardware cryptographic engine commands (TPM2_Sign / PKCS#11).
  *
- * HONESTY NOTE (SEC-FIX-05): real TPM2 integration (TPM2_Sign, PCR quote via `tpm2_quote`)
+ * Real TPM2 integration (TPM2_Sign, PCR quote via `tpm2_quote`)
  * is NOT implemented yet. Currently the key is derived from a software seed and the PCR quote
  * is synthesized. The production guard only ensures the simulation does not run without a hardware module;
  * it does not yet prove the key is inside the hardware.
@@ -30,7 +30,7 @@ export class TpmKeyStore implements IKeyStore {
     this.devicePath =
       "devicePath" in config && config.devicePath ? config.devicePath : "/dev/tpmrm0";
     this.pcrList = "pcrList" in config && config.pcrList ? config.pcrList : [0, 1, 2, 3, 7];
-    // SEC-FIX-05: simulation is the default only outside production. In production, simulation
+    // Simulation is the default only outside production. In production, simulation
     // (default or explicit) is rejected and a hardware module is required (fail-closed).
     const isProduction = typeof process !== "undefined" && process.env.NODE_ENV === "production";
     this.simulated =
@@ -41,18 +41,18 @@ export class TpmKeyStore implements IKeyStore {
     if (isProduction) {
       if (this.simulated) {
         throw new Error(
-          "HardwareSecurityModuleNotFound: simulated enclave is forbidden in production (SEC-FIX-05). Use a real TPM/Secure Element.",
+          "HardwareSecurityModuleNotFound: simulated enclave is forbidden in production. Use a real TPM/Secure Element.",
         );
       }
       if (!existsSync(this.devicePath)) {
         throw new Error(
-          `HardwareSecurityModuleNotFound: device ${this.devicePath} not found; production keystore rejected (SEC-FIX-05).`,
+          `HardwareSecurityModuleNotFound: device ${this.devicePath} not found; production keystore rejected.`,
         );
       }
     }
 
     // On a real embedded Linux environment, the key is managed in TPM persistent storage (e.g. handle 0x81000001).
-    // The enclave isolates the seed inside the hardware memory boundary and produces a deterministic secp256k1 keypair unique per device (AUDIT-SDK-01).
+    // The enclave isolates the seed inside the hardware memory boundary and produces a deterministic secp256k1 keypair unique per device.
     const uniqueSalt =
       ("deviceUniqueSalt" in config && config.deviceUniqueSalt) ||
       (typeof process !== "undefined" &&
@@ -61,7 +61,7 @@ export class TpmKeyStore implements IKeyStore {
 
     if (!uniqueSalt && !this.simulated) {
       throw new Error(
-        "TPM/Secure Element hardware must include deviceUniqueSalt or unique entropy configuration to prevent cross-machine private key duplication (AUDIT-SDK-01).",
+        "TPM/Secure Element hardware must include deviceUniqueSalt or unique entropy configuration to prevent cross-machine private key duplication.",
       );
     }
 

@@ -189,8 +189,8 @@ const TOKEN_CARDS = [
   },
   {
     title: "Status",
-    badge: "Launch WK 10",
-    desc: "Contract address: TBA. Launch is planned for week 10 on Pons V2.",
+    badge: "Live on Pons V2",
+    desc: "Official contract: 0x3B6E95B2eD4976F54Cdf551468D9c8f1E132e9a4. Deployed and active on Robinhood Chain Mainnet.",
   },
 ];
 
@@ -223,7 +223,7 @@ const ROADMAP = [
     week: "WK 10",
     title: "$HEPH launch",
     desc: "Pons V2 (USDG pair), splitter and BurnVault",
-    active: false,
+    active: true,
   },
   {
     week: "WK 11+",
@@ -1030,6 +1030,9 @@ export default function HomePage() {
             lose value. Check the Pons V2 audit status before any launch participation.
           </p>
           <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", marginTop: "16px" }}>
+            <Link className="btn hot swarm-target" href="/token">
+              Official $HEPH Token
+            </Link>
             <Link className="btn ghost swarm-target" href="/stake">
               Open staking
             </Link>

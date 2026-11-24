@@ -436,7 +436,7 @@ export function createPassportService(opts: PassportServiceOptions) {
   }
 
   /**
-   * Public machine list (Dev Brief §3 & §4):
+   * Public machine list:
    * Returns configured reference machines and machines registered in the indexer (newest first).
    */
   async function list(limit = 20): Promise<{ data: Passport[]; missing: string[] }> {

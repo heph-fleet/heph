@@ -91,7 +91,7 @@ export async function runSurplusSweepCycle(targetMachineId?: string): Promise<Sw
     return result;
   }
 
-  // 2. Check each machine's surplus in batches via multicall to prevent DoS/429 (AUDIT-BCK-04)
+  // 2. Check each machine's surplus in batches via multicall to prevent rate-limit exhaustion
   const sweepableMachines: Hash[] = [];
 
   try {

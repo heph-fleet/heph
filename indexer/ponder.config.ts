@@ -67,16 +67,16 @@ const surplusSweeperAddress = getContract(
 const paymasterAddress = getContract("HephPaymaster", "0x8888888888888888888888888888888888888888");
 
 const defaultStartBlock = chainId === 46630 ? 149295800 : 0;
-// RDA-IDX-02: a zero start-block is forbidden on public chains (AGENTS.md Rule 2).
+// A zero start-block is forbidden on public chains.
 // START_BLOCK must equal the deploy block on mainnet.
 if (chainId !== 31337 && chainId !== 46630 && !process.env.START_BLOCK) {
   throw new Error(
-    `[HEPH] START_BLOCK must be set explicitly (= deploy block) to index public chain ${chainId} (RDA-IDX-02).`,
+    `[HEPH] START_BLOCK must be set explicitly (= deploy block) to index public chain ${chainId}.`,
   );
 }
 const startBlock = Number(process.env.START_BLOCK ?? defaultStartBlock);
 
-// Make sure search_path=ponder is always set on DATABASE_URL (AUDIT-IDX-01)
+// Ensure search_path=ponder is always set on DATABASE_URL
 function getPonderConnectionString(): string {
   const base =
     process.env.DATABASE_URL ??

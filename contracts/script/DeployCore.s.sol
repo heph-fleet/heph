@@ -53,7 +53,7 @@ contract DeployCore is Script {
             treasury: vm.envOr("TREASURY_ADDRESS", address(0x883A333986124fBF2A66D9a2780a8B185a370D00))
         });
 
-        // Guard Mainnet (RDA-DEP-01, AGENTS.md Aturan 2 & 7)
+        // Mainnet guard: reject zero addresses, default private keys, and unauthorized deployers
         if (block.chainid != 31337 && block.chainid != 46630) {
             if (addrs.usdg == address(0) || addrs.treasury == address(0) || addrs.entryPoint == address(0)) {
                 revert("Mainnet guard: zero address detected.");

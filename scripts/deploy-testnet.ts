@@ -116,7 +116,7 @@ async function resolveAuth(options: CliOptions): Promise<string[]> {
   console.log("\nHow to run the deployment:");
   console.log("  1) Using a Foundry Keystore:");
   console.log(
-    "     bun run deploy:testnet --account deployer-testnet --sender 0x<ALAMAT_DEPLOYER>",
+    "     bun run deploy:testnet --account deployer-testnet --sender 0x<DEPLOYER_ADDRESS>",
   );
   console.log("\n  2) Using the Private Key CLI flag:");
   console.log("     bun run deploy:testnet --private-key 0x<PRIVATE_KEY>");

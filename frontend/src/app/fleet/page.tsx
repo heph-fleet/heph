@@ -134,7 +134,7 @@ export default function FleetProPage() {
     return fleetMachines.every((m) => m.frozen);
   }, [fleetMachines]);
 
-  // Indexer lag evaluator (Dev Brief § State: "Data may be delayed · last updated [waktu]")
+  // Indexer lag evaluator: displays delay notice if indexing lags behind chain head
   const isIndexerDelayed = useMemo(() => {
     if (!fleetSummary?.updatedAt) return false;
     const updateAgeSec = Math.floor(
@@ -396,7 +396,7 @@ export default function FleetProPage() {
               border: "1px solid var(--ln)",
             }}
           >
-            {/* Domain Security Banner (Brief § Keamanan) */}
+            {/* Domain Security Banner */}
             <div
               style={{
                 display: "flex",
@@ -675,7 +675,7 @@ export default function FleetProPage() {
               </div>
             )}
 
-            {/* --- 4 KPI SUMMARY CARDS (FPRO-003) --- */}
+            {/* --- 4 KPI SUMMARY CARDS --- */}
             <div className="stats hardware-boot stagger-3" style={{ marginTop: "16px" }}>
               {/* 1. Total Machines */}
               <div className="card" style={{ padding: "16px 20px" }}>
@@ -776,7 +776,7 @@ export default function FleetProPage() {
               </div>
             </div>
 
-            {/* --- FLEET MACHINES TABLE SECTION (FPRO-004) --- */}
+            {/* --- FLEET MACHINES TABLE SECTION --- */}
             {isLoading ? (
               <div
                 className="card"

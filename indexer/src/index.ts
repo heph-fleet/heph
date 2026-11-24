@@ -40,7 +40,7 @@ const canonicalUsdgAddress = (
 ponder.on("MachineRegistry:MachineRegistered", async ({ event, context }) => {
   const operatorAddress = event.args.operator.toLowerCase();
 
-  // Make sure the operator record exists (idempotent against race conditions AUDIT-IDX-03)
+  // Ensure the operator record exists idempotently
   const existingOperator = await context.db.find(operators, {
     id: operatorAddress,
   });

@@ -43,7 +43,7 @@ contract HephHook is BaseHook, EIP712, IHephHook {
     // Protocol Fee (0.05%)
     uint256 public constant PROTOCOL_FEE_BPS = 500; // 0.05% in 1e6 basis
 
-    // SEC-FIX-06: Silver without attestation only applies if the machine is active within this window.
+    // Silver tier without attestation only applies if the machine is active within this window.
     uint64 public constant SILVER_ACTIVITY_WINDOW = 7 days;
 
     address public immutable router;
@@ -185,7 +185,7 @@ contract HephHook is BaseHook, EIP712, IHephHook {
     }
 
     /**
-     * @notice Effective tier used by the hook to determine the LP fee (SEC-FIX-06).
+     * @notice Effective tier used by the hook to determine the LP fee.
      *         `MachineRegistry.tierOf` grants Silver solely because age >= 30 days. The hook downgrades
      *         Silver to Bronze if a machine without valid hardware attestation has never been active
      *         (`lastActiveAt == 0`) or has been inactive for more than `SILVER_ACTIVITY_WINDOW`.
@@ -215,7 +215,7 @@ contract HephHook is BaseHook, EIP712, IHephHook {
     }
 
     /**
-     * @notice Authorizes an official liquidity provider (LP) address for the HEPH pool (SEC-ECO-02).
+     * @notice Authorizes an official liquidity provider (LP) address for the HEPH pool.
      */
     function setAuthorizedLp(address lp, bool authorized) external override {
         if (msg.sender != treasury && msg.sender != router) revert NotRouter();
@@ -224,7 +224,7 @@ contract HephHook is BaseHook, EIP712, IHephHook {
     }
 
     /**
-     * @notice Enforces anti-JIT Liquidity & MEV Fee Stealing protection (SEC-ECO-02).
+     * @notice Enforces anti-JIT Liquidity & MEV Fee Stealing protection.
      *         Only the protocol Treasury, the router, or an authorized LP may deposit liquidity.
      */
     function _beforeAddLiquidity(address sender, PoolKey calldata, ModifyLiquidityParams calldata, bytes calldata)
@@ -240,7 +240,7 @@ contract HephHook is BaseHook, EIP712, IHephHook {
     }
 
     /**
-     * @notice Prevents liquidity withdrawal by unauthorized parties (SEC-ECO-02).
+     * @notice Prevents liquidity withdrawal by unauthorized parties.
      */
     function _beforeRemoveLiquidity(address sender, PoolKey calldata, ModifyLiquidityParams calldata, bytes calldata)
         internal

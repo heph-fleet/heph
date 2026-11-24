@@ -677,7 +677,7 @@ export async function getFleetMachineDetail(
     throw new MachineNotFoundError();
   }
 
-  // Strict ownership enforcement (Dev Brief requirement: 403 if not owner)
+  // Strict ownership check: returns 403 if caller does not own the machine
   if (machineData.operator.toLowerCase() !== normOp) {
     if (isReferenceOperator(machineData.operator) && isReferenceOperator(normOp)) {
       // Authorized as cross-environment reference operator

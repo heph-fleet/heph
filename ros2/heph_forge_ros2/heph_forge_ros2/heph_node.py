@@ -7,7 +7,7 @@ Autonomous economy integration for robotics systems:
 - Swaps revenue tokens to USDG (/heph/swap_revenue) via an ERC-4337 UserOperation (requires rpc_url + bundler_url)
 - Periodically publishes machine status (/heph/status, /heph/balance)
 
-Data honesty principle (AGENTS.md rule 9):
+Data honesty principle:
 - The node NEVER reports success for a payment/swap that did not really happen.
   Simulation is only active when the ``dry_run`` parameter is explicitly enabled.
 - Balance, tier, and freeze status are read from the chain when `rpc_url` is configured; otherwise (or if RPC fails)
@@ -301,7 +301,7 @@ class HephNode(Node):
 
     def _resolve_private_key(self) -> str:
         """
-        Resolves the machine private key according to HEPH AGENTS.md hardware security standards.
+        Resolves the machine private key according to hardware security standards.
         Priority:
         1. key_file_path (if specified, reads from secure file with strict permissions)
         2. HEPH_MACHINE_PRIVATE_KEY environment variable

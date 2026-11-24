@@ -8,7 +8,7 @@ import {
 const NOW = 1_800_000_000;
 const DAY = 86_400;
 
-describe("computeEffectiveTier — aligned with HephHook.effectiveTierOf (SEC-FIX-06)", () => {
+describe("computeEffectiveTier — aligned with HephHook.effectiveTierOf", () => {
   it("keeps new machines at Bronze", () => {
     expect(computeEffectiveTier({ tier: 0, registeredAt: NOW - DAY }, NOW)).toBe(0);
   });

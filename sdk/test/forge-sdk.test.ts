@@ -48,7 +48,7 @@ describe("Forge SDK — Unit & Integration Test Suite", () => {
       expect(signature.length).toBe(132); // 65 bytes in hex
     });
 
-    it("should initialize TpmKeyStore and sign without exporting private key (SEC-SDK-03)", async () => {
+    it("should initialize TpmKeyStore and sign without exporting private key", async () => {
       const { TpmKeyStore } = await import("../src/keystore/tpm-keystore.js");
       const tpm = new TpmKeyStore({ type: "tpm", pcrList: [0, 1, 2, 7] });
       expect(tpm.type).toBe("tpm");
@@ -71,7 +71,7 @@ describe("Forge SDK — Unit & Integration Test Suite", () => {
       expect(attestation.timestamp).toBeGreaterThan(0);
     });
 
-    describe("production fail-closed (SEC-FIX-05)", () => {
+    describe("production fail-closed", () => {
       async function withProduction<T>(fn: () => Promise<T>): Promise<T> {
         const prev = process.env.NODE_ENV;
         process.env.NODE_ENV = "production";
@@ -331,7 +331,7 @@ describe("Forge SDK — Unit & Integration Test Suite", () => {
         operator: OPERATOR_ADDRESS,
       });
 
-      // Without a Facilitator, a payment must NOT have status "settled" (SEC-FIX-04, client side).
+      // Without a Facilitator, a payment must NOT have status "settled" on the client side.
       const result = await machine.pay({
         url: "https://api.merchant.com/charge",
         maxAmount: 250_000n,

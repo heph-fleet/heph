@@ -5,7 +5,7 @@ pragma solidity 0.8.34;
  * @title IFleetSubscription
  * @notice On-chain interface for recurring billing
  *         of Forge SDK licenses ($1/device/month) and Fleet Pro subscriptions ($99/fleet/month)
- *         per the Developer Brief.
+ *         per the protocol unit economics.
  */
 interface IFleetSubscription {
     struct FleetSubscriptionInfo {

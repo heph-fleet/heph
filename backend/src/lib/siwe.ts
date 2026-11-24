@@ -127,7 +127,7 @@ export async function verifySiweAuth(
     return { valid: false, error: "SIWE message has expired" };
   }
 
-  // Verify the allowed domain (SEC-BCK-06)
+  // Verify the allowed domain
   const frontendDomains = process.env.FRONTEND_URL
     ? process.env.FRONTEND_URL.split(",")
         .map((u) => {

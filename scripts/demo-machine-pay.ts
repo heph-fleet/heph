@@ -2,7 +2,7 @@
 /**
  * HEPH — Machine Pay (M2M Payments) End-to-End Demo Script
  *
- * Implements the mandatory demo execution runner per `HEPH Dev Brief — Machine Pay (M2M Payments).md`:
+ * Demo execution runner for Machine Pay (M2M Payments):
  * Runs scenarios M1–M5 sequentially:
  * - M1: Normal payment (0.80 USDG) -> HTTP 402 -> paid -> 200 settled, 0 ETH used
  * - M2: Exceeding per-tx cap (15 USDG requested vs 10 USDG cap) -> CAP_EXCEEDED_PER_TX
@@ -90,7 +90,7 @@ const backendUrl = getArg(
   process.env.BACKEND_URL ?? "http://localhost:3001",
 ).replace(/\/+$/, "");
 
-// Reference Machine Addresses (SSOT from Dev Brief)
+// Reference Machine Addresses
 const REF_001_MACHINE_ID: Hash =
   "0x3d3e122788f9ef4df923b71b39fea1b162bccc9a97386520290883feeaf4bc4e";
 const REF_001_ACCOUNT: Address = "0x5f1d9B02222b3aa48Ec81aEb32bF4109EE7f4175";
@@ -755,7 +755,7 @@ async function main() {
   const gitCommit = getGitCommit();
   const dateFormatted = new Date().toISOString().slice(0, 10);
 
-  // Markdown Report Content matching Dev Brief template (Polished English format)
+  // Markdown Report Content (Polished English format)
   const normalizedReportPath = reportPath.replace(/\\/g, "/");
   const reportContent = `## Machine Pay — Demo Execution Report
 

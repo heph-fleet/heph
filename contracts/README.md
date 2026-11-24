@@ -2,7 +2,7 @@
 
 The primary toolchain of this project is [Foundry](https://book.getfoundry.sh/). All
 HEPH contracts are written in `src/`, tested with `forge test`, and
-deployed with `forge script` ([ADR-001](../docs/plans/decisions/ADR-001-contract-toolchain.md)).
+deployed with `forge script`.
 
 ## Layout
 

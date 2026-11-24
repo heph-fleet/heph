@@ -2,7 +2,7 @@
 /**
  * HEPH — Machine Pay On-Chain Verification & Proofs Generator
  *
- * Implements the mandatory verification per `HEPH Dev Brief — Fleet Pro Dashboard.md` § Prasyarat:
+ * Verification of decentralized on-chain enforcement:
  * Closes the proof gap for Machine Pay:
  * 1. Simulates direct UserOperation validation on EntryPoint and HephPaymaster
  * 2. Proves Talos Policy cap enforcement (PerSwapCapExceeded, DailyCapExceeded, MachineFrozen)
@@ -87,9 +87,7 @@ async function main() {
 ╔══════════════════════════════════════════════════════════════════════╗
 ║     HEPH — MACHINE PAY ON-CHAIN VERIFICATION & PROOF RUNNER         ║
 ╚══════════════════════════════════════════════════════════════════════╝${c.reset}`);
-  console.log(
-    `${c.dim}Validating decentralized enforcement per Dev Brief prasyarat...${c.reset}\n`,
-  );
+  console.log(`${c.dim}Validating decentralized enforcement...${c.reset}\n`);
 
   const proofs: ProofResult[] = [];
   const client = createPublicClient({ transport: http(ROBINHOOD_MAINNET_RPC) });
@@ -305,9 +303,7 @@ async function main() {
 
 ## 1. Executive Summary & Verification Objective
 
-This report follows up and closes the verification gap identified in the Machine Pay demo report (20 Nov 2026), referencing instructions in \`HEPH Dev Brief — Fleet Pro Dashboard.md\` (§ Prerequisites).
-
-The objective of this audit is to prove mathematically and on-chain that transaction limits (**Talos Spend Policy** and **Kill Switch**) are enforced directly by **Smart Contracts**, rather than solely by facilitator server-side validation.
+This report provides mathematical and on-chain proof that transaction limits (**Talos Spend Policy** and **Kill Switch**) are enforced directly by **Smart Contracts**, rather than solely by facilitator server-side validation.
 
 ---
 
@@ -315,18 +311,18 @@ The objective of this audit is to prove mathematically and on-chain that transac
 
 | Scenario | Violation Condition | Enforcing Contract | Code Line | Custom Error Selector | Blockscout Reason Display | Execution Path (Mempool vs Block) |
 |---|---|---|---|:---:|---|---|
-| **P1: Per-Tx Cap** | \`amount > maxUsdgOutPerSwap\` ($15.00 > $10.00) | \`MachineRegistry.sol\` | [\`#L320\`](file:///D:/KERJA/Wealthy%20People/Projek%20Projek/heph/contracts/src/MachineRegistry.sol#L320) | \`0xa1670642\` | \`reverted with custom error 'PerSwapCapExceeded()'\` | Contract Revert (Uniswap Hook / Direct Execution) |
-| **P2: Daily Cap** | \`cumulativeSpent + amount > dailyUsdgOutCap\` (> $50.00) | \`MachineRegistry.sol\` | [\`#L328\`](file:///D:/KERJA/Wealthy%20People/Projek%20Projek/heph/contracts/src/MachineRegistry.sol#L328) | \`0xcc70389d\` | \`reverted with custom error 'DailyCapExceeded()'\` | Contract Revert (Uniswap Hook / Direct Execution) |
-| **P3: Kill Switch** | \`registry.isFrozen(machineId) == true\` | \`HephPaymaster.sol\` | [\`#L261\`](file:///D:/KERJA/Wealthy%20People/Projek%20Projek/heph/contracts/src/HephPaymaster.sol#L261) | \`0x0cb0897a\` | \`AA33 reverted: MachineFrozen()\` | Bundler Mempool Rejection via \`validatePaymasterUserOp\` |
-| **P4: Unregistered** | Machine not registered in Registry | \`HephPaymaster.sol\` | [\`#L260\`](file:///D:/KERJA/Wealthy%20People/Projek%20Projek/heph/contracts/src/HephPaymaster.sol#L260) | \`0x6dce5168\` | \`AA33 reverted: MachineNotRegistered()\` | Bundler Mempool Rejection via \`validatePaymasterUserOp\` |
-| **P5: Insufficient Credit** | Paymaster USDG credit balance = 0 | \`HephPaymaster.sol\` | [\`#L269\`](file:///D:/KERJA/Wealthy%20People/Projek%20Projek/heph/contracts/src/HephPaymaster.sol#L269) | \`0x8ac4bc73\` | \`AA33 reverted: InsufficientCredit()\` | Bundler Mempool Rejection via \`validatePaymasterUserOp\` |
-| **P6: Unauthorized Caller** | Paymaster caller is not EntryPoint | \`HephPaymaster.sol\` | [\`#L256\`](file:///D:/KERJA/Wealthy%20People/Projek%20Projek/heph/contracts/src/HephPaymaster.sol#L256) | \`0xd663742a\` | \`reverted with custom error 'NotEntryPoint()'\` | Direct \`eth_call\` Revert |
+| **P1: Per-Tx Cap** | \`amount > maxUsdgOutPerSwap\` ($15.00 > $10.00) | \`MachineRegistry.sol\` | [\`#L320\`](contracts/src/MachineRegistry.sol#L320) | \`0xa1670642\` | \`reverted with custom error 'PerSwapCapExceeded()'\` | Contract Revert (Uniswap Hook / Direct Execution) |
+| **P2: Daily Cap** | \`cumulativeSpent + amount > dailyUsdgOutCap\` (> $50.00) | \`MachineRegistry.sol\` | [\`#L328\`](contracts/src/MachineRegistry.sol#L328) | \`0xcc70389d\` | \`reverted with custom error 'DailyCapExceeded()'\` | Contract Revert (Uniswap Hook / Direct Execution) |
+| **P3: Kill Switch** | \`registry.isFrozen(machineId) == true\` | \`HephPaymaster.sol\` | [\`#L261\`](contracts/src/HephPaymaster.sol#L261) | \`0x0cb0897a\` | \`AA33 reverted: MachineFrozen()\` | Bundler Mempool Rejection via \`validatePaymasterUserOp\` |
+| **P4: Unregistered** | Machine not registered in Registry | \`HephPaymaster.sol\` | [\`#L260\`](contracts/src/HephPaymaster.sol#L260) | \`0x6dce5168\` | \`AA33 reverted: MachineNotRegistered()\` | Bundler Mempool Rejection via \`validatePaymasterUserOp\` |
+| **P5: Insufficient Credit** | Paymaster USDG credit balance = 0 | \`HephPaymaster.sol\` | [\`#L269\`](contracts/src/HephPaymaster.sol#L269) | \`0x8ac4bc73\` | \`AA33 reverted: InsufficientCredit()\` | Bundler Mempool Rejection via \`validatePaymasterUserOp\` |
+| **P6: Unauthorized Caller** | Paymaster caller is not EntryPoint | \`HephPaymaster.sol\` | [\`#L256\`](contracts/src/HephPaymaster.sol#L256) | \`0xd663742a\` | \`reverted with custom error 'NotEntryPoint()'\` | Direct \`eth_call\` Revert |
 
 ---
 
 ## 3. ERC-4337 Execution Path Explanation: Mempool Rejection vs On-Chain Revert
 
-As noted in the Dev Brief:
+Under the ERC-4337 Account Abstraction specification:
 > *"If validation fails at the \`validateUserOp\` stage, the bundler typically rejects the UserOp before it enters a block, so there is no tx hash. In that case, submit (a) the bundler response log showing the error, and (b) eth_call / simulation results showing the revert with the same reason, plus links to the contract lines enforcing the cap. Clarify in the report which path occurred."*
 
 ### Path A: Paymaster & Kill Switch Validation (\`validatePaymasterUserOp\`)
@@ -348,8 +344,8 @@ As noted in the Dev Brief:
 
 ### Path B: Talos Policy Cap Enforcement in Hook & Registry (\`consumeSpend\`)
 1. When a machine attempts a swap/payment exceeding limits, limits are enforced in \`MachineRegistry.sol\`:
-   - Per-swap limit: [\`contracts/src/MachineRegistry.sol#L320\`](file:///D:/KERJA/Wealthy%20People/Projek%20Projek/heph/contracts/src/MachineRegistry.sol#L320): \`if (policy.maxUsdgOutPerSwap > 0 && usdgOut > policy.maxUsdgOutPerSwap) revert PerSwapCapExceeded();\`
-   - Daily limit: [\`contracts/src/MachineRegistry.sol#L328\`](file:///D:/KERJA/Wealthy%20People/Projek%20Projek/heph/contracts/src/MachineRegistry.sol#L328): \`if (newSpent > policy.dailyUsdgOutCap) revert DailyCapExceeded();\`
+   - Per-swap limit: [\`contracts/src/MachineRegistry.sol#L320\`](contracts/src/MachineRegistry.sol#L320): \`if (policy.maxUsdgOutPerSwap > 0 && usdgOut > policy.maxUsdgOutPerSwap) revert PerSwapCapExceeded();\`
+   - Daily limit: [\`contracts/src/MachineRegistry.sol#L328\`](contracts/src/MachineRegistry.sol#L328): \`if (newSpent > policy.dailyUsdgOutCap) revert DailyCapExceeded();\`
 2. Calls routed via Uniswap v4 Router & Hook exceeding the cap will revert the transaction inside the swap callback, failing the entire execution atomically.
 
 ---

@@ -1,6 +1,6 @@
 /**
  * RPC adapter (viem) for `LiveReader`: freeze status, balance, and daily usage are read
- * directly from the chain, not from the indexer (R-PASS-06). Contract addresses come only from the `@heph/shared` SSOT.
+ * directly from the chain, not from the indexer. Contract addresses come only from the `@heph/shared` SSOT.
  */
 import { createPublicClient, erc20Abi, http, type Address, type Hex } from "viem";
 import { getActiveChain } from "@heph/shared/chains";

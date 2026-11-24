@@ -53,7 +53,7 @@ export function AdminCampaignView() {
   const [submittingAction, setSubmittingAction] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // $100 Real Machine Review Checklist (from dev brief)
+  // $100 Real Machine Review Checklist
   const [checklist, setChecklist] = useState({
     physicalMachine: false,
     machineIdVisible: false,

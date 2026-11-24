@@ -56,7 +56,7 @@ export function getActiveChainId(explicitChainId?: number): SupportedChainId {
 /**
  * True for public chains (neither local Anvil 31337 nor testnet 46630).
  * Used for fail-closed behavior: on public chains, a missing address must
- * throw an error instead of using a dummy (RDA-CFG-01).
+ * throw an error instead of using a dummy.
  */
 export function isPublicChainId(chainId: number | undefined): boolean {
   return chainId !== undefined && chainId !== 31337 && chainId !== defaultChain.id;

@@ -43,7 +43,7 @@ contract DeployExtensions is Script {
             slashingAuthority: vm.envOr("SLASHING_AUTHORITY", deployer)
         });
 
-        // --- Guard Mainnet (RDA-DEP-01, AGENTS.md Aturan 2 & 7) ---
+        // --- Mainnet guard: reject zero addresses and insecure configurations ---
         // Chains other than local Anvil (31337) and testnet (46630): reject dummy/zero.
         // Note: this script partially duplicates DeployHephEcosystem (RUN-002 uses
         // Ecosystem as the canonical path). Do not run both on mainnet

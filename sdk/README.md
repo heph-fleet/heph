@@ -51,7 +51,7 @@ const machine = await forge.machines.create({
   operator: "0xOperatorAddress...",
 });
 
-// Security note (SEC-FIX-01): when `factoryAddress` + `rpcUrl` are configured, the account address
+// When `factoryAddress` + `rpcUrl` are configured, the account address
 // is predicted with a RANDOM 256-bit salt. Keep `machine.salt` so the address can be recomputed.
 // Do not publish the account address before it is registered. Before funding the account (paymaster
 // credit deposit, USDG transfer), make sure no other operator has already claimed it:

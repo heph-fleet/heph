@@ -22,10 +22,10 @@ const app = new Hono();
  * The default "*" lets the server still start without configuration
  * (useful for local smoke tests). Do not use "*" in production when
  * allowCredentials is enabled, because browsers reject that combination.
- * RDA-BCK-02: in production, FRONTEND_URL must be explicit (fail-closed).
+ * In production, FRONTEND_URL must be explicit (fail-closed).
  */
 if (process.env.NODE_ENV === "production" && !process.env.FRONTEND_URL) {
-  throw new Error("[HEPH] FRONTEND_URL must be set explicitly in production (RDA-BCK-02).");
+  throw new Error("[HEPH] FRONTEND_URL must be set explicitly in production.");
 }
 const allowedOrigins = (process.env.FRONTEND_URL ?? "*")
   .split(",")

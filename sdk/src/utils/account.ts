@@ -1,5 +1,5 @@
 /**
- * Random 256-bit machine account salt (SEC-FIX-01).
+ * Random 256-bit machine account salt.
  *
  * Machine Account address = CREATE2(factory, salt, hash(owner, sessionKey, validUntil, validAfter)).
  * With a fixed salt (e.g. 0), anyone who knows the operator and signer addresses can compute
@@ -14,7 +14,7 @@ export function randomAccountSalt(): bigint {
   };
   if (!g.crypto?.getRandomValues) {
     throw new Error(
-      "CSPRNG (globalThis.crypto.getRandomValues) is unavailable; a random account salt cannot be generated (SEC-FIX-01).",
+      "CSPRNG (globalThis.crypto.getRandomValues) is unavailable; a random account salt cannot be generated.",
     );
   }
 
@@ -27,7 +27,7 @@ export function randomAccountSalt(): bigint {
   }
   // Probability 2^-256, but salt 0 is the old guessable default value: reject.
   if (salt === 0n) {
-    throw new Error("CSPRNG produced a zero salt; retry (SEC-FIX-01).");
+    throw new Error("CSPRNG produced a zero salt; retry.");
   }
   return salt;
 }

@@ -53,7 +53,7 @@ async function connectWithFactory(): Promise<Forge> {
   return forge;
 }
 
-describe("randomAccountSalt (SEC-FIX-01)", () => {
+describe("randomAccountSalt", () => {
   it("returns non-zero, 256-bit-range, unique values", () => {
     const seen = new Set<bigint>();
     for (let i = 0; i < 64; i++) {
@@ -77,7 +77,7 @@ describe("randomAccountSalt (SEC-FIX-01)", () => {
   });
 });
 
-describe("verifyAccountOperator (SEC-FIX-01)", () => {
+describe("verifyAccountOperator", () => {
   it("reports unregistered accounts", async () => {
     const res = await verifyAccountOperator({
       publicClient: fakeRegistryClient({ machineId: ZERO_ID }),
@@ -114,7 +114,7 @@ describe("verifyAccountOperator (SEC-FIX-01)", () => {
   });
 });
 
-describe("Forge.machines account derivation (SEC-FIX-01)", () => {
+describe("Forge.machines account derivation", () => {
   it("derives a different account on every create() by default (random salt)", async () => {
     const forge = await connectWithFactory();
     const a = await forge.machines.create({ name: "m-a", operator: OPERATOR });
@@ -156,7 +156,7 @@ describe("Forge.machines account derivation (SEC-FIX-01)", () => {
     process.env.NODE_ENV = "production";
     try {
       await expect(forge.machines.create({ name: "m", operator: OPERATOR })).rejects.toThrow(
-        /SEC-FIX-01/,
+        /unavailable/,
       );
     } finally {
       process.env.NODE_ENV = prev;

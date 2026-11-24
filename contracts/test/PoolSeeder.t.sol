@@ -21,7 +21,7 @@ contract MockSeedToken is ERC20 {
     }
 }
 
-/// @notice RDA-DEP-02: pool seeding with the real Uniswap v4 PoolManager.
+/// @notice Pool seeding with the real Uniswap v4 PoolManager.
 /// The test pool uses a static fee + hooks = address(0) to focus on the logic
 /// the seeder unlock/settle; the dynamic fee path + HephHook authorization are covered
 /// by the existing hook tests and the authorize procedure in DeployMainnetPool.

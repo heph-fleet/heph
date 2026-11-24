@@ -1,6 +1,6 @@
 # @heph/indexer
 
-On-chain event indexer workspace for the HEPH protocol, built on **Ponder** ([ADR-002](../docs/plans/decisions/ADR-002-indexer-framework.md)).
+On-chain event indexer workspace for the HEPH protocol, built on **Ponder** framework.
 
 ## Characteristics
 - **Runtime:** Node.js 22 LTS

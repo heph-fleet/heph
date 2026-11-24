@@ -104,11 +104,11 @@ describe("Backend API & Facilitator — Integration Test Suite", () => {
   });
 
   describe("HEPH Facilitator x402 Protocol (BCK-005 & BCK-006)", () => {
-    // Valid test merchant (not a forbidden address). SEC-FIX-04: no merchant fallback.
+    // Valid test merchant (not a forbidden address). No merchant fallback.
     const MERCHANT = "0x90F79bf6EB2c4f870365E785982E1f101E93b906";
 
     beforeEach(() => {
-      // Mock mode must be explicit; the facilitator is fail-closed by default (SEC-FIX-04).
+      // Mock mode must be explicit; the facilitator is fail-closed by default.
       process.env.PAYMENT_SETTLEMENT_MODE = "mock";
       process.env.FACILITATOR_MERCHANT_ADDRESS = MERCHANT;
       delete process.env.BUNDLER_RPC_URL;
@@ -202,7 +202,7 @@ describe("Backend API & Facilitator — Integration Test Suite", () => {
       expect(settleJson.facilitatorFee).toBeDefined();
       expect(settleJson.netMerchantAmount).toBeDefined();
 
-      // 3. Replay attack rejection test (SEC-BCK-01)
+      // 3. Replay attack rejection test
       const replayRes = await app.request("/v1/settle", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -275,7 +275,7 @@ describe("Backend API & Facilitator — Integration Test Suite", () => {
       expect(json.mock).toBe(true);
     });
 
-    describe("fail-closed settlement (SEC-FIX-04)", () => {
+    describe("fail-closed settlement", () => {
       async function settleRequest(
         seed: number,
         extra: Record<string, unknown> = {},
@@ -440,7 +440,7 @@ describe("Backend API & Facilitator — Integration Test Suite", () => {
         expect(json.code).toBe("MERCHANT_REQUIRED");
       });
 
-      describe("Talos Policy & Machine Pre-checks (M2M Brief / Stage 1)", () => {
+      describe("Talos Policy & Machine Pre-checks", () => {
         beforeEach(() => {
           process.env.PAYMENT_SETTLEMENT_MODE = "mock";
           process.env.FACILITATOR_MERCHANT_ADDRESS = MERCHANT;
@@ -733,7 +733,7 @@ describe("Backend API & Facilitator — Integration Test Suite", () => {
       expect(subJson.data.features).toContain("fleet_kill_switch");
     });
 
-    it("should reject authenticated operator upgrading other fleet (SEC-BCK-04)", async () => {
+    it("should reject authenticated operator upgrading other fleet", async () => {
       // 1. Authenticate as EXPECTED_ADDRESS
       const nonceRes = await app.request("/api/auth/nonce");
       const { nonce } = await nonceRes.json();

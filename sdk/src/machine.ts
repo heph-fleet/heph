@@ -60,7 +60,7 @@ function randomSeed32(): bigint {
   return BigInt(Math.floor(Math.random() * 2 ** 32));
 }
 
-// Random seed at startup (RDA-SDK-02): prevents nonce collisions if two
+// Random seed at startup: prevents nonce collisions if two
 // processes restart within the same microsecond with the counter starting at 0.
 // The on-chain `isNonceUsed` guard remains the primary anti-replay enforcer.
 monotonicNonceCounter = randomSeed32() % 1000n;
@@ -72,7 +72,7 @@ function getMonotonicNonce(): bigint {
 }
 
 /**
- * SSOT address resolution for MachineClient (RDA-SDK-01).
+ * Fail-closed address resolution for MachineClient.
  * On public chains it throws if not found (fail-closed);
  * on Anvil/testnet it uses a dummy fallback so local dev keeps working.
  */
@@ -129,7 +129,7 @@ export class MachineClient {
     this.keyStore = options.keyStore;
     this.routerAddress = options.routerAddress;
     this.registryAddress = options.registryAddress;
-    // RDA-SDK-01: fail-closed on public chains. A missing address throws
+    // Fail-closed on public chains. A missing address throws
     // an error so the robot never signs an intent with a dummy hook/USDG.
     // On Anvil/testnet, the dummy fallback is kept for local development.
     this.hookAddress = options.hookAddress ?? resolveMachineAddress(options.chainId, "HephHook");
@@ -190,7 +190,7 @@ export class MachineClient {
    */
   async prepareSwap(params: SwapParams): Promise<SwapPrepared> {
     if (params.minAmountOut <= 0n) {
-      throw new Error("minAmountOut must be greater than 0 for slippage protection (SEC-ECO-04).");
+      throw new Error("minAmountOut must be greater than 0 for slippage protection.");
     }
 
     const tokenOut = params.tokenOut ?? this.usdgAddress;
@@ -602,7 +602,7 @@ export class MachineClient {
 
     const base = { resource: params.url, amountUsdg: effectiveAmount };
 
-    // Simulation must be explicit and given a status distinct from "settled" (SEC-FIX-04, client side).
+    // Simulation must be explicit and given a status distinct from "settled" on the client side.
     if (params.dryRun) {
       return { status: "simulated", ...base, signature };
     }

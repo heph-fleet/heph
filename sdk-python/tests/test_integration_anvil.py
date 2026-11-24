@@ -1,4 +1,4 @@
-"""Integration tests of the Python SDK against REAL HEPH contracts on Anvil (SDK-FIX-07).
+"""Integration tests of the Python SDK against REAL HEPH contracts on Anvil.
 
 Skipped automatically if `anvil`/`forge` is not on PATH. See tests/anvil_harness.py for the coverage
 limits: the bundler used is a mock (EntryPoint and all HEPH/Uniswap v4 contracts are real).

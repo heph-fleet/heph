@@ -33,7 +33,7 @@ from .errors import (
 from .keystore import DevKeyStore, KeyStore, is_production
 from .userop import ENTRYPOINT_V07, UserOperation
 
-# Random seed at startup (aligned with RDA-SDK-02 in the TypeScript SDK): two processes restarting within
+# Random seed at startup: two processes restarting within
 # the same microsecond do not start from the same counter.
 _nonce_counter = secrets.randbelow(1000)
 
@@ -545,12 +545,12 @@ class _MachineManager:
             act = account
         else:
             # The signer address is publicly known: using it as the account lets others
-            # register it first in MachineRegistry (SEC-FIX-01). The Python SDK does not yet have
+            # register it first in MachineRegistry. The Python SDK does not yet have
             # address prediction via factory + random salt, so in production `account` must be explicit
             # (compute it with the TypeScript SDK: forge.machines.create with a random salt).
             if is_production():
                 raise ValueError(
-                    "In production, `account` must be provided explicitly (SEC-FIX-01). "
+                    "In production, `account` must be provided explicitly. "
                     "The Python SDK does not predict the Machine Account address."
                 )
             warnings.warn(
@@ -605,7 +605,7 @@ class Forge:
             "usdg_address": usdg_address,
         }
         if chain == "robinhood":
-            # Public chain: fail-closed, no dummy addresses (aligned with RDA-SDK-01 in the TypeScript SDK).
+            # Public chain: fail-closed, no dummy addresses.
             missing = [k for k, v in provided.items() if not v]
             if missing:
                 raise ValueError(

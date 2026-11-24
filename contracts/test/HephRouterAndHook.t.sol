@@ -442,7 +442,7 @@ contract HephRouterAndHookTest is Test {
         assertEq(_lpFee(1), hook.FEE_BRONZE());
 
         // 2. Warp 30 days: registry.tierOf = Silver, but the machine is PASSIVE (lastActiveAt == 0)
-        //    -> the hook downgrades to Bronze (SEC-FIX-06).
+        //    -> the hook downgrades to Bronze.
         vm.warp(vm.getBlockTimestamp() + 30 days);
         assertEq(uint8(registry.tierOf(machineId)), uint8(IMachineRegistry.Tier.Silver));
         assertEq(_lpFee(2), hook.FEE_BRONZE());
@@ -495,7 +495,7 @@ contract HephRouterAndHookTest is Test {
         assertEq(PoolId.unwrap(key.toId()), 0xd2cfca575c78d9a2f24e51b38125bc67c29b841184fd0000e9b58c58681a6ad4);
     }
 
-    // --- SEC-FIX-06: A passive Silver is downgraded to Bronze ---
+    // --- A passive Silver is downgraded to Bronze ---
 
     function test_SilverTier_PassiveMachine_IsBronzeInHook() public {
         vm.warp(vm.getBlockTimestamp() + 30 days);
@@ -559,7 +559,7 @@ contract HephRouterAndHookTest is Test {
         assertEq(uint8(hook.effectiveTierOf(machineId)), uint8(expected));
     }
 
-    // --- Anti-JIT Liquidity & LP Protection (SEC-ECO-02) ---
+    // --- Anti-JIT Liquidity & LP Protection ---
 
     function test_Hook_UnauthorizedLpReverted() public {
         address attacker = address(0xDEAD);
@@ -593,7 +593,7 @@ contract HephRouterAndHookTest is Test {
         assertEq(selector, hook.beforeAddLiquidity.selector);
     }
 
-    // --- Slippage Griefing Zero minAmountOut Protection (SEC-ECO-04) ---
+    // --- Slippage Griefing Zero minAmountOut Protection ---
 
     function test_Router_ZeroMinAmountOutReverts() public {
         IHephRouter.SwapRequest memory req = _buildSwapRequest(10e18, 0, 1, signerPrivateKey);

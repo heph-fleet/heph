@@ -45,7 +45,7 @@ async function runRejectionTests() {
 
   console.log("================================================================================");
   console.log("   HEPH MACHINE PASSPORT CAMPAIGN — AUTOMATED REJECTION CODE TEST SUITE");
-  console.log("   Verification against Dev Brief Requirements & Anti-Sybil Security Rails");
+  console.log("   Verification against Campaign Requirements & Anti-Sybil Security Rails");
   console.log("================================================================================\n");
 
   const validAccount = privateKeyToAccount(

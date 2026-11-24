@@ -1,9 +1,9 @@
 import type { Address } from "../types";
 import { addresses } from "./addresses";
-import { externalAddresses } from "./external";
+import { externalAddresses, HEPH_TOKEN_ADDRESS } from "./external";
 
 export * from "./abis";
-export { addresses, externalAddresses };
+export { addresses, externalAddresses, HEPH_TOKEN_ADDRESS };
 
 export interface HephPoolKey {
   currency0: Address;
@@ -17,7 +17,7 @@ export interface HephPoolKey {
  * Returns the contract address on a given chain,
  * or undefined if the contract is not deployed on that chain.
  *
- * Looks in two sources (RDA-CFG-02):
+ * Looks in two sources:
  * 1. `addresses.ts` — automatically synced from Foundry broadcasts;
  * 2. `external.ts` — external addresses (USDG, PoolManager, EntryPoint, HEPH)
  *    that are maintained manually and never overwritten by sync.
@@ -47,7 +47,7 @@ export function findContractAddress(
 /**
  * Like `findContractAddress`, but throws if the address is not found.
  * Must be used on mainnet paths so misconfiguration fails hard (fail-closed)
- * instead of silently using a dummy address (RDA-BCK-01, RDA-IDX-01, RDA-SDK-01).
+ * instead of silently using a dummy address.
  */
 export function requireContractAddress(chainId: number | undefined, name: string): Address {
   const found = findContractAddress(chainId, name);

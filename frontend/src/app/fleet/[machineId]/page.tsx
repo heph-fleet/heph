@@ -545,7 +545,7 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
                 marginBottom: "24px",
               }}
             >
-              {/* === LEFT COLUMN: SPEND POLICY & KILL SWITCH (FPRO-005) === */}
+              {/* === LEFT COLUMN: SPEND POLICY & KILL SWITCH === */}
               <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
                 {/* 1. Spend Policy Form */}
                 <div className="card hardware-boot stagger-2" style={{ padding: "24px" }}>
@@ -1109,7 +1109,7 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
                   </div>
                 </div>
 
-                {/* 2. SurplusSweeper Status Card (Read-Only for Beta per Dev Brief) */}
+                {/* 2. SurplusSweeper Status Card (Read-Only Beta) */}
                 <div className="card hardware-boot stagger-3" style={{ padding: "24px" }}>
                   <div
                     style={{
@@ -1236,7 +1236,7 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
               </div>
             </div>
 
-            {/* === ACTIVITY FEED & CSV EXPORT (FPRO-006) === */}
+            {/* === ACTIVITY FEED & CSV EXPORT === */}
             <div
               className="card hardware-boot stagger-4"
               style={{ padding: 0, overflow: "hidden", display: "flex", flexDirection: "column" }}
@@ -1292,7 +1292,7 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
                     flexWrap: "wrap",
                   }}
                 >
-                  {/* Filter Pills (Dev Brief § 3: All, Payments Out, In, Blocked, Policy, Freeze, Sweep) */}
+                  {/* Filter Pills: All, Payments Out, In, Blocked, Policy, Freeze, Sweep */}
                   <div className="pills" role="tablist">
                     <button
                       type="button"
@@ -1737,7 +1737,7 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
                 </table>
               </div>
 
-              {/* Pagination Controls (Dev Brief § 3: 25 per halaman) */}
+              {/* Pagination Controls: 25 items per page */}
               {totalActivityPages > 1 && (
                 <div
                   style={{

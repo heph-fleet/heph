@@ -38,7 +38,7 @@ describe("GAP-03: Backend Persistent Database & Queue Worker", () => {
     expect(await isPaymentNonceSettledAsync(machineId, nonce)).toBe(true);
   });
 
-  it("should enforce fail-fast security for SESSION_SECRET in production mode (AUDIT-BCK-03)", () => {
+  it("should enforce fail-fast security for SESSION_SECRET in production mode", () => {
     const origEnv = process.env.NODE_ENV;
     const origSecret = process.env.SESSION_SECRET;
 

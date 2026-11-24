@@ -48,7 +48,7 @@ PAYMENT_402_TYPES = {
 DYNAMIC_FEE_FLAG = 0x800000
 POOL_TICK_SPACING = 60
 
-# Chain ID kanonis (SSOT: shared/chains). Mainnet Robinhood = 4663.
+# Canonical Chain ID (SSOT: shared/chains). Mainnet Robinhood = 4663.
 # "anvil" (31337) is only for local development/testing and is not a public chain.
 CHAIN_IDS = {"robinhoodTestnet": 46630, "robinhood": 4663, "anvil": 31337}
 

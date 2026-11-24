@@ -91,9 +91,9 @@ async function main() {
   }
 
   // Read the reference-machines.json artifact
-  const artifactPath = join(process.cwd(), "docs/plans/machine-passport/reference-machines.json");
+  const artifactPath = join(process.cwd(), "shared/reference-machines.json");
   if (!existsSync(artifactPath)) {
-    throw new Error("Artifact docs/plans/machine-passport/reference-machines.json not found!");
+    throw new Error("Artifact reference-machines.json not found!");
   }
 
   const artifact = JSON.parse(readFileSync(artifactPath, "utf8"));

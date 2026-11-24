@@ -166,5 +166,5 @@ which `HephAccount` does not have yet.
   the RPC must match the configured chain.
 - `DevKeyStore` is rejected when `NODE_ENV`/`HEPH_ENV=production`.
 - In production, `machines.create` requires an explicit `account`; the Python SDK does not predict the address via a factory
-  (a public signer address must not be used as the account, see SEC-FIX-01).
+  (a public signer address must not be used as the account).
 - Mainnet: `HephHook` and `HephRouter` are not deployed yet (Stage 2), so mainnet swaps cannot be performed yet.

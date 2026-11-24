@@ -172,7 +172,7 @@ writeFileSync(
 
 console.log("Contract sync completed:", { abi: abiFiles, chains: Object.keys(addresses) });
 console.log(
-  "Note RDA-CFG-02: EXTERNAL addresses (USDG, PoolManager, EntryPoint, HEPH) " +
+  "Note: EXTERNAL addresses (USDG, PoolManager, EntryPoint, HEPH) " +
     "are maintained manually in shared/contracts/external.ts and never overwritten by sync. " +
     "Populate that file before deploying to mainnet.",
 );

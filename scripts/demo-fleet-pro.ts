@@ -2,7 +2,7 @@
 /**
  * HEPH — Fleet Pro Dashboard End-to-End Verification Runner
  *
- * Implements the mandatory verification runner per `HEPH Dev Brief — Fleet Pro Dashboard.md`:
+ * Verification runner for the Fleet Pro Dashboard:
  * Runs scenarios F1–F9 sequentially:
  * - F1: Login with Reference Operator wallet -> verifies 3 machines (REF-001..003), balances, KPI cards, cap meters
  * - F2: Login with non-operator stranger wallet -> zero fleet leakage, HTTP 403 Forbidden fail-closed
@@ -644,7 +644,7 @@ async function runFleetProVerification() {
           "Safe multisig contract detected, proposal workflow active, Safe App URL verified",
         actual: `Safe ${safeAddress} detected (2-of-3 threshold), Safe Web App integration verified`,
         details: `Safe App: ${safeAppUrl}`,
-        notes: "Enterprise multisig governance fully compliant with AGENTS.md §3 & FPRO-008",
+        notes: "Enterprise multisig governance fully compliant with contract policy",
       });
     } else {
       throw new Error("Safe multisig contract verification failed");
@@ -694,7 +694,7 @@ async function runFleetProVerification() {
 
 ## 1. Executive Summary
 
-This report verifies the complete functionality of the **Fleet Pro Dashboard** (\`/fleet\`, \`/fleet/[machineId]\`, \`/fleet/settings\`) based on the official specifications in \`HEPH Dev Brief — Fleet Pro Dashboard.md\` (21 Nov 2026).
+This report verifies the complete functionality of the **Fleet Pro Dashboard** (\`/fleet\`, \`/fleet/[machineId]\`, \`/fleet/settings\`).
 
 Nine automated test scenarios (**F1–F9**) were executed to ensure data integrity, anti-spill security isolation, spending limit validation (*Talos Spend Policy*), emergency controls (*Talos Kill Switch* individual and mass freeze), and multi-signature governance (*Safe Multisig*).
 

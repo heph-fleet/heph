@@ -122,13 +122,13 @@ HEPH provides the foundational machine-to-machine financial infrastructure for a
 | **Surplus Sweeper** | Auto-sweep excess machine revenue above threshold | Mainnet (4663) | ✅ **Active** |
 | **Private v4 Hook** | Machine Gate, Talos limits, kill switch, dynamic fee | Testnet (46630) | 🧪 **Rehearsed** |
 | **HephRouter** | Stateless caller verification and hookData forwarding | Testnet (46630) | 🧪 **Rehearsed** |
-| **BurnVault** | Protocol fee buyback & burn; contract active on Mainnet, v4 fee integration rehearsed | Mainnet (4663) & Testnet (46630) | ✅ **Active** |
+| **Pons V2 $HEPH Token** | Official token launched on Pons V2 (`0x3B6E...e9a4`), fixed 1B supply, 0% tax | Mainnet (4663) | ✅ **Active** |
+| **BurnVault** | Protocol fee buyback & burn; Stage 2 deployment (active on testnet 46630, mainnet pending v4 hook wiring) | Testnet (46630) | 🧪 **Rehearsed** |
 | **Fleet Pro Dashboard** | Operator SIWE authentication, policy management, on-chain kill switch (9/9 F1–F9 PASS) | `hephfleet.tech` | ✅ **Active** |
 | **The Forge Map** | 2D/3D hardware radar telemetry and node clustering | `hephfleet.tech` | ✅ **Active** |
 | **Machine Passport** | Public verifiable machine identity and transaction history | `hephfleet.tech` | ✅ **Active** |
 | **Omnichain Passport** | LayerZero V2 cross-chain authentication mirror with Multi-DVN | Robinhood Mainnet ⮂ Arbitrum One | ✅ **Active** |
 | **Forge Client SDK** | TypeScript, Python, and ROS2 client runtime | [npm: @heph/forge-sdk](https://www.npmjs.com/package/@heph/forge-sdk) · [pypi: heph-forge](https://pypi.org/project/heph-forge/) | ✅ **Active** |
-| **Pons V2 $HEPH Token** | Bonding curve liquidity graduation and creator tax split | Robinhood Chain | 🟠 **Pending WK 10** |
 
 ---
 
@@ -149,7 +149,7 @@ Contract configurations and ABIs are synchronized automatically from Foundry bro
 | **HephAccountFactory** | `0x4cbb7db97f20931cfcda5b501e156686a8106526` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0x4cbb7db97f20931cfcda5b501e156686a8106526) |
 | **HephPaymaster** | `0xa1739bc3cad77be357b687c6328801a884180973` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0xa1739bc3cad77be357b687c6328801a884180973) |
 | **SurplusSweeper** | `0xe25166baa539ee45d16b31b687e9f98881b8f909` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0xe25166baa539ee45d16b31b687e9f98881b8f909) |
-| **HephBurnVault** | `0x3b6e95b2ed4976f54cdf551468d9c8f1e132e9a4` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0x3b6e95b2ed4976f54cdf551468d9c8f1e132e9a4) |
+| **$HEPH Token (Pons V2)** | `0x3B6E95B2eD4976F54Cdf551468D9c8f1E132e9a4` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0x3B6E95B2eD4976F54Cdf551468D9c8f1E132e9a4) |
 | **PoolManager (HEPH Isolated, Stage 1)** | `0x326a62455701a78b80dd1735e6796f9ab1a0bad2` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0x326a62455701a78b80dd1735e6796f9ab1a0bad2) |
 | **Paxos USDG (Official)** | `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168) |
 | **ERC-4337 EntryPoint v0.7**| `0x0000000071727De22E5E9d8BAf0edAc6f37da032` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0x0000000071727De22E5E9d8BAf0edAc6f37da032) |

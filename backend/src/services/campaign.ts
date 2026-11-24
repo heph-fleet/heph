@@ -7,7 +7,7 @@ import { createRateLimiter } from "./rate-limit";
 
 const APP_SCHEMA = process.env.DATABASE_SCHEMA ?? "app";
 
-// Campaign Timestamps (SSOT from Dev Brief)
+// Campaign Timestamps (SSOT)
 export const CAMPAIGN_OPENS_AT = process.env.CAMPAIGN_OPENS_AT ?? "2026-11-21T00:00:00Z";
 export const CAMPAIGN_CLOSES_AT = process.env.CAMPAIGN_CLOSES_AT ?? "2026-11-25T23:59:00Z";
 export const EXTEND_REAL_MACHINE_UNTIL = process.env.EXTEND_REAL_MACHINE_UNTIL ?? "";

@@ -1,16 +1,15 @@
 #!/usr/bin/env bun
 /**
- * HEPH — Reference Machines Registration & Stage A Demo Automation (PASS-004 & PASS-005)
+ * HEPH — Reference Machines Registration & Automation
  *
- * Automates the entire reference machine setup flow in accordance with
- * `docs/plans/machine-passport/04-runbook-reference-machines.md`:
+ * Automates the reference machine setup flow:
  * 1. Connects to the RPC & detects the chain (Anvil 31337, Testnet 46630, Mainnet 4663)
  * 2. Prepares the operator wallet and session keys for 3 reference machines
  * 3. Computes & deploys deterministic smart accounts via HephAccountFactory
  * 4. Approves the USDG registration fee (if any) to MachineRegistry
  * 5. Registers 3 machines with ERC-8004 metadata (agentUri) and Talos policy
- * 6. Runs 8 Stage A pilot transaction scenarios (transfer, freeze, sweep)
- * 7. Produces the PASSPORT_REFERENCE_MACHINES configuration artifact and transaction log
+ * 6. Runs 8 pilot transaction scenarios (transfer, freeze, sweep)
+ * 7. Produces reference machines configuration artifact and transaction log
  */
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -129,7 +128,7 @@ async function main() {
     );
   } else {
     throw new Error(
-      "OPERATOR_PRIVATE_KEY not found in the environment. Required for public networks (AGENTS.md Rules 2 & 4).",
+      "OPERATOR_PRIVATE_KEY not found in the environment. Required for public networks.",
     );
   }
 
@@ -663,7 +662,7 @@ async function main() {
   console.log(mdTable);
 
   // Save JSON artifact
-  const artifactPath = join(process.cwd(), "docs/plans/machine-passport/reference-machines.json");
+  const artifactPath = join(process.cwd(), "shared/reference-machines.json");
   const artifactData = {
     executedAt: new Date().toISOString(),
     chainId,

@@ -1,5 +1,5 @@
 /**
- * Effective tier shown by the API, aligned with the `HephHook.effectiveTierOf` rule (SEC-FIX-06).
+ * Effective tier shown by the API, aligned with the `HephHook.effectiveTierOf` rule.
  *
  * `MachineRegistry.tierOf` grants Silver solely because age >= 30 days. The hook downgrades Silver
  * to Bronze when a machine WITHOUT valid hardware attestation has been inactive for more than 7 days, or has not

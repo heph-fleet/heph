@@ -160,7 +160,7 @@ export interface Payment402Params {
   facilitatorUrl?: string;
   /**
    * Recipient merchant address. Sent to the Facilitator; if empty, the Facilitator uses
-   * its own server configuration and rejects (HTTP 400) if none exists (SEC-FIX-04).
+   * its own server configuration and rejects (HTTP 400) if none exists.
    */
   merchantAddress?: Address;
   /**

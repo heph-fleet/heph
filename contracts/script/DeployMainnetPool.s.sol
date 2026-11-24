@@ -13,7 +13,7 @@ import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
 
 /**
  * @title DeployMainnetPool
- * @notice Script kanonis inisialisasi pool Uniswap v4 HEPH + seed likuiditas awal (RDA-DEP-02).
+ * @notice Canonical script to initialize Uniswap v4 HEPH pool and seed initial liquidity.
  *
  * Supported flow:
  *  1. Deploy `PoolSeeder` (owner = deployer during setup, transferred to the treasury at the end).
@@ -67,7 +67,7 @@ contract DeployMainnetPool is Script {
         require(address(key.hooks) == cfg.hook, "DeployMainnetPool: hook mismatch");
 
         vm.startBroadcast(cfg.deployer);
-        console.log("=== Inisialisasi Pool HEPH ===");
+        console.log("=== Initialize HEPH Pool ===");
         console.log("Chain ID:", block.chainid);
         console.log("PoolId:", uint256(PoolId.unwrap(key.toId())));
 

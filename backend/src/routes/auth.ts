@@ -64,7 +64,7 @@ export function getSessionUser(token?: string): string | null {
     return session.address;
   }
 
-  // Verify the cryptographic HMAC token so the session survives container restarts (AUDIT-BCK-03)
+  // Verify the cryptographic HMAC token so the session survives container restarts
   const verified = verifySignedSessionToken(token);
   if (verified) {
     sessions.set(token, verified);
@@ -90,7 +90,7 @@ authRoute.post("/verify", async (c) => {
     return c.json({ error: result.error ?? "SIWE verification failed" }, 401);
   }
 
-  // Create a secure HMAC session token that survives container restarts (SEC-BCK-05, AUDIT-BCK-03)
+  // Create a secure HMAC session token that survives container restarts
   const maxAge = 12 * 60 * 60; // 12 jam
   const token = createSignedSessionToken(result.address, maxAge);
 

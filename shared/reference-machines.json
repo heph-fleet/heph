@@ -1,0 +1,40 @@
+{
+  "executedAt": "2026-11-19T04:43:50.439Z",
+  "chainId": 4663,
+  "operator": "0x911Bf0fd05A53eC2d06952Ee2Fca8b17CBeA3Bad",
+  "contracts": {
+    "MachineRegistry": "0x45a173603b6b71b307ccf709bd0fb0723f715b31",
+    "HephAccountFactory": "0x4cbb7db97f20931cfcda5b501e156686a8106526",
+    "SurplusSweeper": "0xe25166baa539ee45d16b31b687e9f98881b8f909",
+    "USDG": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"
+  },
+  "machines": [
+    {
+      "alias": "heph-ref-001",
+      "label": "Reference Device · Delivery Robot",
+      "name": "HEPH-REF-001",
+      "machineId": "0x3d3e122788f9ef4df923b71b39fea1b162bccc9a97386520290883feeaf4bc4e",
+      "account": "0x5f1d9B02222b3aa48Ec81aEb32bF4109EE7f4175",
+      "sessionKey": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "agentUri": "https://heph.xyz/agents/ref-001.json"
+    },
+    {
+      "alias": "heph-ref-002",
+      "label": "Reference Device · EV Charger",
+      "name": "HEPH-REF-002",
+      "machineId": "0x4af66fd69d3953f6e8c829f0c2d4e3f01dc5ad8c4c359297aa2dc6f2be9e6d4e",
+      "account": "0x8E358e4b9135B99e501bA38391076293E7f2457D",
+      "sessionKey": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+      "agentUri": "https://heph.xyz/agents/ref-002.json"
+    },
+    {
+      "alias": "heph-ref-003",
+      "label": "Reference Device · Drone",
+      "name": "HEPH-REF-003",
+      "machineId": "0x03335fa3fc66d354bb2a96cb77212b43ad5e8cdd00106c9ab6bfe2118304cf1e",
+      "account": "0xCbD0eDdE71Ef8Ba2D04C34d212aF863b8a02616d",
+      "sessionKey": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+      "agentUri": "https://heph.xyz/agents/ref-003.json"
+    }
+  ]
+}

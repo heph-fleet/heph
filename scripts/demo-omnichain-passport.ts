@@ -2,7 +2,7 @@
 /**
  * HEPH — Omnichain Machine Passport (LayerZero V2) End-to-End Demo Script
  *
- * Implements the mandatory demo execution runner per `HEPH Dev Brief — Omnichain Machine Passport (LayerZero).md`:
+ * Demo execution runner for Omnichain Machine Passport (LayerZero):
  * Runs scenarios O1–O6 sequentially:
  * - O1: Initial sync of HEPH-REF-001, 002, 003 to destination chain -> isActive = true
  * - O2: Freeze REF-003 in Robinhood Chain -> isActive(REF-003) on mirror becomes false (latency measured in seconds)

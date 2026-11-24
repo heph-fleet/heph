@@ -233,7 +233,7 @@ function displaySummary(): void {
     console.log("Next Steps:");
     console.log("1. Tell your Team Lead to launch the $HEPH token on Pons V2.");
     console.log("2. Once the CA is received, run Stage 2:");
-    console.log("   bun run deploy:mainnet:stage2 --token 0x<CA_DARI_TEAM_LEAD>");
+    console.log("   bun run deploy:mainnet:stage2 --token 0x<TEAM_LEAD_CA>");
     console.log("=======================================================\n");
   } catch {
     // Ignore if display parsing fails

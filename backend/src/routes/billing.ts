@@ -192,7 +192,7 @@ billingRoute.post("/upgrade", async (c) => {
 
     const normalized = operator.toLowerCase();
 
-    // Verify the operator session authorization (SEC-BCK-04)
+    // Verify the operator session authorization
     const sessionToken =
       getCookie(c, "heph_session") ?? c.req.header("Authorization")?.replace("Bearer ", "");
     const sessionUser = getSessionUser(sessionToken);

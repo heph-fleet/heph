@@ -18,16 +18,16 @@ const facilitatorRoute = new Hono();
 
 const activeChainId = (() => {
   const explicit = process.env.CHAIN_ID;
-  // RDA-BCK-02: in production, CHAIN_ID must be explicit so it does not
+  // In production, CHAIN_ID must be explicit so it does not
   // silently fall back to testnet.
   if (process.env.NODE_ENV === "production" && !explicit) {
-    throw new Error("[HEPH] CHAIN_ID must be set explicitly in production (RDA-BCK-02).");
+    throw new Error("[HEPH] CHAIN_ID must be set explicitly in production.");
   }
   return Number(explicit ?? defaultChain.id);
 })();
 
 /**
- * Fail-closed SSOT address resolution (RDA-BCK-01).
+ * Fail-closed address resolution.
  * On public chains (mainnet), a missing address throws an error at boot
  * so the Facilitator never serves quotes with a dummy token/router.
  * On Anvil/testnet, the dummy fallback is kept for local development.
@@ -75,7 +75,7 @@ facilitatorRoute.get("/capability", async (c) => {
 facilitatorRoute.get("/charge/:id", (c) => {
   const id = c.req.param("id");
   const amount = c.req.query("amount") ?? "100000"; // $0.10 USDG (6 decimals)
-  // SEC-FIX-04: no test fallback; the merchant must be explicit (query) or come from server configuration.
+  // No test fallback; the merchant must be explicit (query) or come from server configuration.
   let payTo: Address;
   try {
     payTo = assertValidMerchant(c.req.query("payTo") ?? process.env.FACILITATOR_MERCHANT_ADDRESS);

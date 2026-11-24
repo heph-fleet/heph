@@ -847,7 +847,7 @@ export function MachinePassportView({ initialId }: { initialId?: string }) {
     }
   };
 
-  // SEC-FIX-09: Gold is locked until the $HEPH CA is recorded in the SSOT.
+  // Gold tier is locked until the $HEPH contract address is recorded in the configuration SSOT.
   const hephLaunched = Boolean(
     findContractAddress(chainId, "HEPH") ?? findContractAddress(activeChain.id, "HEPH"),
   );

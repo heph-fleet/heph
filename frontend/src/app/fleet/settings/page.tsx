@@ -552,7 +552,7 @@ export default function FleetSettingsPage() {
     },
   });
 
-  // Safe Multisig Detection (FPRO-008)
+  // Safe Multisig Detection
   const [isSafeMultisig, setIsSafeMultisig] = useState<boolean>(false);
   const [checkingBytecode, setCheckingBytecode] = useState<boolean>(false);
 
@@ -732,7 +732,7 @@ export default function FleetSettingsPage() {
           </h2>
         </div>
 
-        {/* --- BILLING TRANSPARENCY BANNER (DEV BRIEF) --- */}
+        {/* --- BILLING TRANSPARENCY BANNER --- */}
         <div
           className="card hardware-boot"
           style={{

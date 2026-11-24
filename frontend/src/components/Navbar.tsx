@@ -45,7 +45,7 @@ export function Navbar() {
   const navLinks = [
     { href: "/#rules", label: "Protocol" },
     { href: "/#tiers", label: "Tiers" },
-    { href: "/#token", label: "$HEPH" },
+    { href: "/token", label: "$HEPH" },
     { href: "/map", label: "Map" },
     { href: "/passport", label: "Passport" },
     { href: "/campaign", label: "Campaign" },

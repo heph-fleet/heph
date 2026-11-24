@@ -101,7 +101,7 @@ export class Forge {
 
         // Determine the machine account address:
         // If not given explicitly, use the account predicted from the factory.
-        // SEC-FIX-01: the default salt is RANDOM 256-bit (not 0) so the address cannot be guessed and
+        // Default salt is RANDOM 256-bit (not 0) so the address cannot be guessed and
         // registered first by someone else. Keep `machine.salt` if the address needs to be recomputed.
         let accountAddress = params.account;
         let usedSalt: bigint | undefined;
@@ -129,7 +129,7 @@ export class Forge {
             if (typeof process !== "undefined" && process.env.NODE_ENV === "production") {
               throw new Error(
                 "The Machine Account address cannot be predicted from the factory (factoryAddress/RPC unavailable). " +
-                  "In production, provide an explicit `account` or configure factoryAddress and rpcUrl (SEC-FIX-01).",
+                  "In production, provide an explicit `account` or configure factoryAddress and rpcUrl.",
               );
             }
             accountAddress = signerAddress;
@@ -155,7 +155,7 @@ export class Forge {
       },
 
       /**
-       * Verifies that `account` is not claimed by another operator in MachineRegistry (SEC-FIX-01).
+       * Verifies that `account` is not claimed by another operator in MachineRegistry.
        * Call BEFORE funding the account (paymaster credit deposit, USDG transfer).
        * Throws `AccountClaimedError` if registered by another operator.
        */

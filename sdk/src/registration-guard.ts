@@ -4,7 +4,7 @@ import { machineRegistryAbi } from "@heph/shared/contracts";
 const ZERO_BYTES32 = "0x0000000000000000000000000000000000000000000000000000000000000000";
 
 /**
- * The account is already registered by another operator (SEC-FIX-01).
+ * The account is already registered by another operator.
  * Do not fund (paymaster credit deposit, USDG transfer) this account: the registered operator is the one who
  * is authorized to withdraw its paymaster credit.
  */

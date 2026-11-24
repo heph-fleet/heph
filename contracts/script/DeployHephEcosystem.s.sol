@@ -69,7 +69,7 @@ contract DeployHephEcosystem is Script {
         if (block.chainid != 31337 && deployer == DEFAULT_FOUNDRY_SENDER) {
             console.log("CRITICAL ERROR: Broadcaster address detected as DefaultSender (0x1804...).");
             console.log("When using the keystore '--account <name>', also pass the parameter:");
-            console.log("  --sender <alamat_wallet_anda>");
+            console.log("  --sender <your_wallet_address>");
             console.log("or set the environment variable 'DEPLOYER_ADDRESS=<your_wallet_address>'");
             revert("Broadcaster mismatch: pass --sender <address> or set DEPLOYER_ADDRESS");
         }
@@ -84,7 +84,7 @@ contract DeployHephEcosystem is Script {
             slashingAuthority: vm.envOr("SLASHING_AUTHORITY", deployer)
         });
 
-        // --- Guard Mainnet (RDA-DEP-01, AGENTS.md Aturan 2 & 7) ---
+        // --- Mainnet guard: reject zero addresses and insecure configurations ---
         // Chains other than local Anvil (31337) and testnet (46630) are treated
         // as public chains: dummy/mock addresses, a deployer EOA treasury,
         // and a DefaultSender broadcaster are strictly forbidden.

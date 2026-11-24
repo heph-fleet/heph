@@ -86,12 +86,12 @@ const PROPOSED_PARAMS = [
   {
     title: "Who decides",
     badge: "Guardian multisig (TBD)",
-    desc: "The brief says “proven” but not by whom. Proposal: attestation mismatch is automatic, other cases go to a guardian multisig with operator appeal.",
+    desc: "Attestation mismatch is automatic; dispute cases are reviewed by guardian multisig governance with operator appeal.",
   },
   {
     title: "Unstake",
     badge: `${HEPH_DATA.stake.cooldownDays}-day cooldown`,
-    desc: "Stake stays slashable during the cooldown and while a dispute is open (Sec-CTR-03 aligned).",
+    desc: "Stake stays slashable during the cooldown and while a dispute is open.",
   },
   {
     title: "Falling short",
@@ -121,7 +121,7 @@ export default function StakePage() {
     findContractAddress(chainId, "HephStake") ?? findContractAddress(targetChain?.id, "HephStake");
   const hephTokenAddress =
     findContractAddress(chainId, "HEPH") ?? findContractAddress(targetChain?.id, "HEPH");
-  // SEC-FIX-09: Gold tier is locked until the $HEPH token (Pons V2) is issued and the CA is recorded in the SSOT.
+  // Gold tier is locked until the $HEPH token contract is issued and recorded in the configuration SSOT.
   const goldLocked = !hephTokenAddress;
 
   // Read on-chain when a live wallet is connected; fall back to demo state.
@@ -446,9 +446,8 @@ export default function StakePage() {
           Stake <span className="hot">$HEPH</span>
         </h2>
         <p className="lead">
-          The brief says staking $HEPH unlocks Gold for a whole fleet and that the stake can be
-          slashed, but gives no numbers. The values below are a proposal aligned with contract
-          timelocks.
+          Staking $HEPH unlocks Gold tier for a connected fleet with slash protection. The
+          parameters below reflect protocol timelock and dispute bounds.
         </p>
 
         {!isConnected ? (
