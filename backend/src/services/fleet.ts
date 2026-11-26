@@ -3,6 +3,7 @@ import { findContractAddress, machineRegistryAbi } from "@heph/shared/contracts"
 import { defaultChain } from "@heph/shared/chains";
 import { APP_SCHEMA, pool } from "../db/connection";
 import { computeEffectiveTier } from "./effective-tier";
+import { isSentinelHeld } from "./sentinel-detector";
 
 export interface FleetSummary {
   operator?: string;
@@ -35,8 +36,10 @@ export interface FleetMachineItem {
   account: string;
   operator: string;
   signer: string;
-  status: "ACTIVE" | "FROZEN";
+  status: "ACTIVE" | "FROZEN" | "SENTINEL_HOLD";
   frozen: boolean;
+  sentinelHeld?: boolean;
+  sentinelReason?: string | null;
   tier: string;
   balanceUsdg: string; // raw 6 decimals string
   spentTodayUsdg: string; // raw 6 decimals string
@@ -460,8 +463,10 @@ export async function getFleetMachines(operator: string): Promise<FleetMachineIt
 
     if (rows.length > 0) {
       return rows.map((r) => {
+        const hold = isSentinelHeld(r.machineId);
+        const isHeld = hold.held;
         const dynFreeze = getDynamicMachineFreeze(r.machineId);
-        const isFrozen = dynFreeze !== undefined ? dynFreeze : Boolean(r.frozen);
+        const isFrozen = dynFreeze !== undefined ? dynFreeze : Boolean(r.frozen) || isHeld;
         const dynPolicy = getDynamicMachinePolicy(r.machineId);
         const dailyCap = dynPolicy ? dynPolicy.dailyCap : String(r.dailyUsdgOutCap);
         const perTxCap = dynPolicy ? dynPolicy.maxPerSwap : String(r.maxUsdgOutPerSwap);
@@ -486,8 +491,10 @@ export async function getFleetMachines(operator: string): Promise<FleetMachineIt
           account: r.account,
           operator: r.operator,
           signer: r.signer,
-          status: isFrozen ? "FROZEN" : "ACTIVE",
+          status: isHeld ? "SENTINEL_HOLD" : isFrozen ? "FROZEN" : "ACTIVE",
           frozen: isFrozen,
+          sentinelHeld: isHeld,
+          sentinelReason: hold.reasonCode ?? null,
           tier: ["BRONZE", "SILVER", "GOLD"][computeEffectiveTier(r)] ?? "BRONZE",
           balanceUsdg: "25000000", // 25.00 USDG default balance
           spentTodayUsdg: spentToday,
@@ -498,7 +505,7 @@ export async function getFleetMachines(operator: string): Promise<FleetMachineIt
             time: r.lastActiveAt
               ? new Date(Number(r.lastActiveAt) * 1000).toISOString()
               : new Date().toISOString(),
-            type: isFrozen ? "KILL_SWITCH_FREEZE" : "PAYMENT_SETTLED",
+            type: isHeld ? "SENTINEL_HOLD" : isFrozen ? "KILL_SWITCH_FREEZE" : "PAYMENT_SETTLED",
           },
         };
       });
@@ -507,8 +514,10 @@ export async function getFleetMachines(operator: string): Promise<FleetMachineIt
     // Fallback: If operator is reference operator, return the 3 reference machines
     if (isReferenceOperator(normOp)) {
       return REFERENCE_MACHINES_STATIC.map((ref) => {
+        const hold = isSentinelHeld(ref.machineId);
+        const isHeld = hold.held;
         const dynFreeze = getDynamicMachineFreeze(ref.machineId);
-        const isFrozen = dynFreeze !== undefined ? dynFreeze : false;
+        const isFrozen = dynFreeze !== undefined ? dynFreeze : isHeld;
         const dynPolicy = getDynamicMachinePolicy(ref.machineId);
         const dailyCap = dynPolicy ? dynPolicy.dailyCap : ref.dailyCap;
         const perTxCap = dynPolicy ? dynPolicy.maxPerSwap : ref.maxPerSwap;
@@ -525,8 +534,10 @@ export async function getFleetMachines(operator: string): Promise<FleetMachineIt
           account: ref.account,
           operator: normOp,
           signer: ref.account,
-          status: isFrozen ? "FROZEN" : "ACTIVE",
+          status: isHeld ? "SENTINEL_HOLD" : isFrozen ? "FROZEN" : "ACTIVE",
           frozen: isFrozen,
+          sentinelHeld: isHeld,
+          sentinelReason: hold.reasonCode ?? null,
           tier: "SILVER",
           balanceUsdg: "25000000",
           spentTodayUsdg: spentToday,
@@ -535,7 +546,7 @@ export async function getFleetMachines(operator: string): Promise<FleetMachineIt
           percentUsed,
           lastActivity: {
             time: new Date().toISOString(),
-            type: isFrozen ? "KILL_SWITCH_FREEZE" : "X402_PAYMENT",
+            type: isHeld ? "SENTINEL_HOLD" : isFrozen ? "KILL_SWITCH_FREEZE" : "X402_PAYMENT",
           },
         };
       });

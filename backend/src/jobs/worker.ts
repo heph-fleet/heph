@@ -2,13 +2,16 @@ import { PgBoss, type Job } from "pg-boss";
 import { APP_SCHEMA } from "../db/connection";
 import { runBillingQuotaResetCycle, runSurplusSweepCycle } from "../services/keeper";
 import { processPassportSyncJob, type PassportSyncJobPayload } from "../services/omnichain-keeper";
+import { runSentinelPeriodicCheck } from "../services/sentinel-detector";
 
 export const QUEUE_SURPLUS_SWEEP = "heph_surplus_sweep";
 export const QUEUE_BILLING_RESET = "heph_billing_reset";
 export const QUEUE_PASSPORT_SYNC = "heph_passport_sync";
 export const QUEUE_FLEET_EMAIL_ALERT = "heph_fleet_email_alert";
+export const QUEUE_SENTINEL_WATCHDOG = "heph_sentinel_watchdog";
 
 let bossInstance: PgBoss | null = null;
+let sentinelWatchdogTimer: NodeJS.Timeout | null = null;
 
 export interface SurplusSweepJobPayload {
   machineId?: string;
@@ -60,6 +63,17 @@ export async function startQueueWorker(): Promise<PgBoss | null> {
     await boss.createQueue(QUEUE_BILLING_RESET);
     await boss.createQueue(QUEUE_PASSPORT_SYNC);
     await boss.createQueue(QUEUE_FLEET_EMAIL_ALERT);
+    await boss.createQueue(QUEUE_SENTINEL_WATCHDOG);
+
+    // Register Sentinel autonomous watchdog handler
+    await boss.work(QUEUE_SENTINEL_WATCHDOG, { batchSize: 1 }, async () => {
+      try {
+        await runSentinelPeriodicCheck();
+      } catch (err) {
+        console.error("[Worker] Error during Sentinel watchdog periodic check:", err);
+      }
+      return "ok";
+    });
 
     // Register the fleet email alert queue handler (FPRO-002)
     await boss.work<FleetEmailAlertPayload>(
@@ -139,6 +153,16 @@ export async function startQueueWorker(): Promise<PgBoss | null> {
       // Schedule is already registered, or skipped in dev environments
     }
 
+    // Start recurring 30-second background watchdog interval for Sentinel (Dev Brief line 45)
+    sentinelWatchdogTimer = setInterval(async () => {
+      try {
+        await runSentinelPeriodicCheck();
+      } catch (err) {
+        console.error("[Worker] Error in recurring Sentinel watchdog sweep:", err);
+      }
+    }, 30_000);
+    sentinelWatchdogTimer.unref();
+
     bossInstance = boss;
     return boss;
   } catch (error) {
@@ -207,6 +231,10 @@ export async function triggerFleetEmailAlert(
  * Stops the pg-boss background worker on graceful shutdown.
  */
 export async function stopQueueWorker(): Promise<void> {
+  if (sentinelWatchdogTimer) {
+    clearInterval(sentinelWatchdogTimer);
+    sentinelWatchdogTimer = null;
+  }
   if (bossInstance) {
     console.log("[Worker] Stopping pg-boss queue worker...");
     await bossInstance.stop({ timeout: 5000 });

@@ -130,5 +130,7 @@ interface IMachineRegistry is IERC8004 {
 
     function machineIdOf(address account) external view returns (bytes32);
 
+    function guardianOf(address operator) external view returns (address);
+
     function dailySpent(bytes32 machineId, uint64 day) external view returns (uint256);
 }

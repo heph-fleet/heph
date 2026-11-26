@@ -8,7 +8,8 @@
     ".": "./index.ts",
     "./chains": "./chains/index.ts",
     "./contracts": "./contracts/index.ts",
-    "./types": "./types/index.ts"
+    "./types": "./types/index.ts",
+    "./config/partners": "./config/partners.ts"
   },
   "dependencies": {
     "viem": "^2.56.9"

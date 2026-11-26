@@ -63,7 +63,14 @@ export interface PassportData {
     declared: boolean;
     enforcement: "enforced" | "not_enforced" | "unknown";
   };
-  status: { machineFrozen: boolean; fleetFrozen: boolean; source: "rpc" | "indexer" };
+  status: {
+    machineFrozen: boolean;
+    fleetFrozen: boolean;
+    source: "rpc" | "indexer";
+    sentinelHeld?: boolean;
+    frozenBySentinel?: boolean;
+    sentinelReasonCode?: string | null;
+  };
   balances: { usdg: string | null; gasPrepaidUsdg: string | null };
   tier: string;
   violations: number;

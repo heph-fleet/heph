@@ -15,6 +15,7 @@ import {
   simulateDynamicPolicy,
   type FleetProActivityItem,
 } from "@/lib/api";
+import SentinelWatchdogSection from "@/components/SentinelWatchdogSection";
 
 function formatUsdg(raw: string | number | undefined): string {
   const n = Number(raw ?? 0) / 1_000_000;
@@ -1235,6 +1236,26 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
                 </div>
               </div>
             </div>
+
+            {/* === SENTINEL AUTONOMOUS WATCHDOG SECTION (HEPH v1.5) === */}
+            <SentinelWatchdogSection
+              machineId={machine.machineId || rawMachineId}
+              operator={machine.operator}
+              isOperator={Boolean(
+                address &&
+                (address.toLowerCase() === machine.operator.toLowerCase() ||
+                  (machine.badge === "Reference" &&
+                    [
+                      "0x3b113d111672f8cc2e060f028ef4ff0b886de63e",
+                      "0x911bf0fd05a53ec2d06952ee2fca8b17cbea3bad",
+                    ].includes(address.toLowerCase()))),
+              )}
+              onMachineUnfreezed={() => {
+                void refetchDetail();
+                void refetchActivity();
+              }}
+              showToast={showToast}
+            />
 
             {/* === ACTIVITY FEED & CSV EXPORT === */}
             <div

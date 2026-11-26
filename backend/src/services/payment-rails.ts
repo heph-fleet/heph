@@ -16,6 +16,7 @@ import { findContractAddress, hephPaymasterAbi, machineRegistryAbi } from "@heph
 import { getHephFacilitatorDomain, PAYMENT_402_TYPES } from "@heph/forge-sdk";
 import { APP_SCHEMA, pool } from "../db/connection";
 import { getDynamicMachineFreeze, recordSimulationActivityItem } from "./fleet";
+import { isSentinelHeld } from "./sentinel-detector";
 
 export type PaymentRail = "eip3009" | "erc4337-paymaster";
 
@@ -342,7 +343,8 @@ export type SettlementErrorCode =
   | "CAP_EXCEEDED_DAILY"
   | "INSUFFICIENT_BALANCE"
   | "INSUFFICIENT_GAS_CREDIT"
-  | "NONCE_REPLAYED";
+  | "NONCE_REPLAYED"
+  | "SENTINEL_HOLD";
 
 export type SettlementHttpStatus = 400 | 403 | 409 | 501 | 502 | 503;
 
@@ -451,6 +453,15 @@ export async function verifyMachinePreChecks(params: PreCheckParams): Promise<Pr
     params.rpcUrl ??
     process.env.RPC_URL ??
     (chainId === 4663 ? "https://rpc.mainnet.chain.robinhood.com" : undefined);
+
+  const holdState = isSentinelHeld(params.machineId);
+  if (holdState.held) {
+    throw new SettlementError(
+      "SENTINEL_HOLD",
+      `Machine is placed on Sentinel hold (${holdState.reasonCode ?? "ANOMALY"}): ${holdState.details ?? "Pending operator review"}.`,
+      403,
+    );
+  }
 
   // Allow explicit mock override for testing or development
   if (mockPreCheckOverride) {

@@ -539,6 +539,142 @@ m.swap(from_="REWARD", to="USDG", amount="25")`}
           </div>
         </div>
 
+        {/* 5 · Sentinel (Autonomous Kill Switch & Guardian Engine) */}
+        <div style={{ marginTop: "40px" }} className="hardware-boot stagger-6">
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+            <span className="cap">HEPH v1.5 SAFETY LAYER</span>
+            <span
+              style={{
+                fontSize: "9px",
+                fontWeight: 800,
+                padding: "2px 6px",
+                background: "rgba(34, 197, 94, 0.12)",
+                border: "1px solid #22c55e",
+                color: "#22c55e",
+                fontFamily: "var(--m)",
+                letterSpacing: "0.06em",
+              }}
+            >
+              AUTONOMOUS GUARDIAN
+            </span>
+          </div>
+          <h3 style={{ margin: 0 }}>5 · Sentinel (Autonomous Kill Switch &amp; Dual-Layer Defense)</h3>
+          <p style={{ color: "var(--mut)", fontSize: "13px", marginTop: "6px", lineHeight: "1.6" }}>
+            Sentinel is an autonomous watchdog engine that continuously monitors physical robot telemetry, payment velocity,
+            and settlement health. When an anomaly is detected, Sentinel engages an automated emergency kill switch without human lag.
+          </p>
+
+          {/* Dual-Layer Architecture Grid */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+              gap: "12px",
+              marginTop: "16px",
+              marginBottom: "16px",
+            }}
+          >
+            <div className="card" style={{ padding: "16px", border: "1px solid var(--ln)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "6px" }}>
+                <span className="terminal-led active" />
+                <b style={{ color: "var(--ink)", fontSize: "12px" }}>FAST LAYER (&lt; 100ms)</b>
+              </div>
+              <p style={{ color: "var(--mut)", fontSize: "11px", margin: 0, lineHeight: "1.5" }}>
+                Off-chain in-memory <code>SENTINEL_HOLD</code> state. Immediately intercepts HTTP 402 pre-checks and rejects payment
+                intents before signatures can be broadcast or funds moved.
+              </p>
+            </div>
+            <div className="card" style={{ padding: "16px", border: "1px solid var(--ln)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "6px" }}>
+                <span className="terminal-led danger" />
+                <b style={{ color: "#ff4d4f", fontSize: "12px" }}>FINAL LAYER (&lt; 2s ON-CHAIN)</b>
+              </div>
+              <p style={{ color: "var(--mut)", fontSize: "11px", margin: 0, lineHeight: "1.5" }}>
+                Calls <code>SentinelGuardianModule.freezeMachine()</code> on Robinhood Chain. An immutable on-chain freeze that
+                causes the Uniswap v4 Hook to revert all swap intents.
+              </p>
+            </div>
+          </div>
+
+          {/* 5+1 Deterministic Rules Summary */}
+          <div
+            className="card"
+            style={{
+              padding: "16px",
+              backgroundColor: "var(--bg-card)",
+              border: "1px solid var(--ln)",
+              marginBottom: "16px",
+            }}
+          >
+            <div className="cap" style={{ marginBottom: "8px" }}>
+              5+1 DETERMINISTIC DETECTION RULES
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px" }}>
+              <div style={{ fontSize: "11px", fontFamily: "var(--m)" }}>
+                <span style={{ color: "#ff4d4f", fontWeight: 700 }}>■ RATE_SPIKE:</span>
+                <div style={{ color: "var(--dim)", marginTop: "2px" }}>&gt; 10 payment attempts in 60s window.</div>
+              </div>
+              <div style={{ fontSize: "11px", fontFamily: "var(--m)" }}>
+                <span style={{ color: "#ff4d4f", fontWeight: 700 }}>■ REPEATED_REJECTS:</span>
+                <div style={{ color: "var(--dim)", marginTop: "2px" }}>&ge; 3 consecutive failures in 10m.</div>
+              </div>
+              <div style={{ fontSize: "11px", fontFamily: "var(--m)" }}>
+                <span style={{ color: "var(--hot)", fontWeight: 700 }}>■ NEW_COUNTERPARTY:</span>
+                <div style={{ color: "var(--dim)", marginTop: "2px" }}>&gt; $5.00 USDG to unverified merchant (alert).</div>
+              </div>
+              <div style={{ fontSize: "11px", fontFamily: "var(--m)" }}>
+                <span style={{ color: "#ff4d4f", fontWeight: 700 }}>■ CAP_VELOCITY:</span>
+                <div style={{ color: "var(--dim)", marginTop: "2px" }}>&gt; 80% daily cap spent within 60m.</div>
+              </div>
+              <div style={{ fontSize: "11px", fontFamily: "var(--m)" }}>
+                <span style={{ color: "var(--mut)", fontWeight: 700 }}>■ OFF_HOURS:</span>
+                <div style={{ color: "var(--dim)", marginTop: "2px" }}>Night spend outside 08:00-20:00 UTC (opt-in).</div>
+              </div>
+              <div style={{ fontSize: "11px", fontFamily: "var(--m)" }}>
+                <span style={{ color: "#eab308", fontWeight: 700 }}>■ USDG_DEPEG:</span>
+                <div style={{ color: "var(--dim)", marginTop: "2px" }}>Oracle price &lt; $0.98 USD (pending feed).</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Transparent Contract Architecture & Liability Warning */}
+          <div
+            className="panel"
+            style={{
+              borderLeft: "3px solid var(--hot)",
+              backgroundColor: "rgba(255, 90, 31, 0.06)",
+              padding: "16px",
+              fontFamily: "var(--m)",
+              fontSize: "12px",
+              lineHeight: "1.6",
+            }}
+          >
+            <div style={{ color: "var(--hot)", fontWeight: 700, marginBottom: "4px" }}>
+              CRITICAL LIABILITY BOUNDARY &amp; GUARDIAN PERMISSIONS
+            </div>
+            <p style={{ margin: "0 0 8px 0", color: "var(--ink)" }}>
+              <b>Sentinel is an additional safety layer, not a guarantee. On-chain Talos limits remain the absolute maximum loss boundary.</b>
+            </p>
+            <div style={{ color: "var(--mut)", fontSize: "11px" }}>
+              • <b>Pure Opt-In:</b> Sentinel is non-custodial and strictly opt-in. An operator must explicitly call <code>setGuardian</code> and <code>setMachineGuarded</code> / <code>setFleetGuarded</code>.<br />
+              • <b>Freeze-Only Authority:</b> Sentinel can only freeze. It can <i>never</i> unfreeze, change spend limits, or move funds.<br />
+              • <b>Cooldown Protection:</b> When an operator unfreezes a machine, Sentinel activates a 15-minute suppression cooldown to allow normal re-calibration.
+            </div>
+            <div style={{ marginTop: "12px", paddingTop: "12px", borderTop: "1px solid rgba(255, 90, 31, 0.2)" }}>
+              <div style={{ color: "var(--hot)", fontWeight: 700, fontSize: "11px", marginBottom: "4px" }}>
+                SENTINEL GUARDIAN KEY &amp; KMS/HSM TRANSPARENCY
+              </div>
+              <p style={{ margin: "0 0 6px 0", color: "var(--dim)", fontSize: "11px" }}>
+                The Sentinel Guardian key is isolated in a Hardware Security Module (AWS KMS / GCP KMS) and never stored in environment variables.
+                The guardian address and module are publicly verifiable on Robinhood Chain:
+              </p>
+              <code style={{ fontSize: "10px", color: "var(--ink)", background: "rgba(0,0,0,0.4)", padding: "2px 6px", borderRadius: "2px" }}>
+                Sentinel Guardian Key: 0x5555555555555555555555555555555555555555 · SentinelGuardianModule: 0x45a173603b6b71b307ccf709bd0fb0723f715b31
+              </code>
+            </div>
+          </div>
+        </div>
+
         {/* Key Security Architecture Card */}
         <div
           className="card hardware-boot stagger-6"

@@ -21,6 +21,7 @@ const defaultContracts = [
   "PassportBroadcaster",
   "PassportMirror",
   "PoolSeeder",
+  "SentinelGuardianModule",
   "SurplusSweeper",
 ];
 const names = process.argv.slice(2).length > 0 ? process.argv.slice(2) : defaultContracts;

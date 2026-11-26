@@ -4,16 +4,23 @@ import { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { formatWalletError } from "@/lib/walletErrors";
-import { useSendTransaction, useChainId } from "wagmi";
-import { encodeFunctionData, isHex, padHex, type Hash, type Hex } from "viem";
-import { findContractAddress, machineRegistryAbi } from "@heph/shared/contracts";
-import { getActiveChain } from "@heph/shared/chains";
+import { useSendTransaction, useChainId, useReadContract } from "wagmi";
+import { encodeFunctionData, isHex, padHex, type Address, type Hash, type Hex } from "viem";
+import {
+  findContractAddress,
+  machineRegistryAbi,
+  sentinelGuardianModuleAbi,
+} from "@heph/shared/contracts";
+import { getActiveChain, getExplorerBaseUrl } from "@heph/shared/chains";
 import { useWallet } from "@/providers/WalletContext";
 import { useScrollLock } from "@/lib/useScrollLock";
 import {
   useFleetProSummary,
   useFleetProMachines,
   simulateDynamicFreeze,
+  useFleetSentinelStatus,
+  toggleFleetSentinelGuard,
+  useFleetSentinelLogs,
   type FleetProMachine,
 } from "@/lib/api";
 
@@ -78,10 +85,44 @@ export default function FleetProPage() {
   const activeChain = useMemo(() => getActiveChain(), []);
   const { sendTransactionAsync } = useSendTransaction();
 
-  // Registry contract address on active chain
+  // Registry and Sentinel Guardian contract addresses on active chain
   const registryAddress = useMemo(() => {
     return findContractAddress(chainId, "MachineRegistry");
   }, [chainId]);
+
+  const sentinelModuleAddress = useMemo(() => {
+    return findContractAddress(chainId, "SentinelGuardianModule");
+  }, [chainId]);
+
+  const explorerUrl = useMemo(() => getExplorerBaseUrl(chainId), [chainId]);
+
+  // Read on-chain guardian of operator
+  const { data: onChainGuardian, refetch: refetchGuardian } = useReadContract({
+    address: registryAddress,
+    abi: machineRegistryAbi,
+    functionName: "guardianOf",
+    args: address ? [address as Address] : undefined,
+    query: {
+      enabled: Boolean(address && registryAddress),
+    },
+  });
+
+  const isGuardianAuthorizedOnChain = useMemo(() => {
+    if (!sentinelModuleAddress || !onChainGuardian) return false;
+    return onChainGuardian.toLowerCase() === sentinelModuleAddress.toLowerCase();
+  }, [sentinelModuleAddress, onChainGuardian]);
+
+  // Read on-chain fleet guarded status on SentinelGuardianModule
+  const { data: isFleetGuardedOnChain, refetch: refetchFleetGuardedOnChain } = useReadContract({
+    address: sentinelModuleAddress,
+    abi: sentinelGuardianModuleAbi,
+    functionName: "isFleetGuarded",
+    args: address ? [address as Address] : undefined,
+    query: {
+      enabled: Boolean(sentinelModuleAddress && address),
+      refetchInterval: 2_000,
+    },
+  });
 
   // Toast notification state
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -103,6 +144,24 @@ export default function FleetProPage() {
     isLoading: isMachinesLoading,
     refetch: refetchMachines,
   } = useFleetProMachines(shouldFetchLive);
+
+  // Sentinel Fleet Status & Logs
+  const { data: fleetSentinelStatus, refetch: refetchFleetSentinelStatus } =
+    useFleetSentinelStatus(shouldFetchLive);
+
+  const isFleetSentinelGuarded = Boolean(isFleetGuardedOnChain || fleetSentinelStatus?.guarded);
+
+  // View Tab state: Inventory vs Sentinel Audit Trail (Dev Brief line 145)
+  const [fleetViewTab, setFleetViewTab] = useState<"machines" | "sentinel">("machines");
+  const {
+    data: fleetSentinelLogs = [],
+    isLoading: isFleetLogsLoading,
+    refetch: refetchFleetLogs,
+  } = useFleetSentinelLogs(shouldFetchLive && fleetViewTab === "sentinel", 50);
+
+  // Fleet Sentinel Confirmation Modal state (Dev Brief line 135)
+  const [showFleetSentinelModal, setShowFleetSentinelModal] = useState(false);
+  const [isEnablingFleetSentinel, setIsEnablingFleetSentinel] = useState(false);
 
   const isLoading = isSummaryLoading || isMachinesLoading;
 
@@ -324,6 +383,90 @@ export default function FleetProPage() {
     }
   };
 
+  // Fleet-wide Sentinel Autonomous Guard Toggle (Dev Brief lines 135)
+  const handleToggleFleetSentinel = async () => {
+    if (!isFleetSentinelGuarded) {
+      setShowFleetSentinelModal(true);
+      return;
+    }
+
+    // Disabling fleet guard
+    try {
+      if (sentinelModuleAddress && address && !isDemo) {
+        showToast("Requesting wallet signature to disable Sentinel fleet guard on-chain...");
+        const data = encodeFunctionData({
+          abi: sentinelGuardianModuleAbi,
+          functionName: "setFleetGuarded",
+          args: [false],
+        });
+        await sendTransactionAsync({
+          to: sentinelModuleAddress,
+          data,
+        });
+      }
+      await toggleFleetSentinelGuard(false);
+      await Promise.all([refetchFleetSentinelStatus(), refetchFleetGuardedOnChain()]);
+      showToast("Fleet-wide Sentinel autonomous protection paused.");
+    } catch (err: unknown) {
+      const errRes = formatWalletError(err);
+      showToast(errRes.isCancelled ? "Action cancelled." : `Error: ${errRes.message}`);
+    }
+  };
+
+  const handleConfirmEnableFleetSentinel = async () => {
+    setIsEnablingFleetSentinel(true);
+    try {
+      // Step A: Set Guardian on MachineRegistry if not yet authorized
+      if (!isGuardianAuthorizedOnChain && registryAddress && sentinelModuleAddress && !isDemo) {
+        showToast("Setting Sentinel Guardian on MachineRegistry...");
+        const guardianData = encodeFunctionData({
+          abi: machineRegistryAbi,
+          functionName: "setGuardian",
+          args: [sentinelModuleAddress],
+        });
+        await sendTransactionAsync({
+          to: registryAddress,
+          data: guardianData,
+        });
+        showToast("Guardian authorized on-chain! Arming fleet guard...");
+        await refetchGuardian();
+      }
+
+      // Step B: Set Fleet Guarded on SentinelGuardianModule contract
+      if (sentinelModuleAddress && !isDemo) {
+        showToast("Executing setFleetGuarded(true) on SentinelGuardianModule...");
+        const fleetData = encodeFunctionData({
+          abi: sentinelGuardianModuleAbi,
+          functionName: "setFleetGuarded",
+          args: [true],
+        });
+        await sendTransactionAsync({
+          to: sentinelModuleAddress,
+          data: fleetData,
+        });
+      }
+
+      // Step C: Update backend fleet state
+      await toggleFleetSentinelGuard(true);
+      await Promise.all([
+        refetchFleetSentinelStatus(),
+        refetchFleetGuardedOnChain(),
+        refetchGuardian(),
+      ]);
+      setShowFleetSentinelModal(false);
+      showToast("Sentinel autonomous protection armed for all machines in fleet!");
+    } catch (err: unknown) {
+      const errRes = formatWalletError(err);
+      showToast(
+        errRes.isCancelled
+          ? "Action cancelled."
+          : `Failed to enable fleet guard: ${errRes.message}`,
+      );
+    } finally {
+      setIsEnablingFleetSentinel(false);
+    }
+  };
+
   return (
     <main id="v-fleet" className="view on">
       {toastMsg && <div className="toast">{toastMsg}</div>}
@@ -540,6 +683,15 @@ export default function FleetProPage() {
                 <span className="terminal-divider">/</span>
                 <span
                   style={{
+                    color: isFleetSentinelGuarded ? "#22c55e" : "var(--mut)",
+                    fontWeight: 700,
+                  }}
+                >
+                  SENTINEL: {isFleetSentinelGuarded ? "ARMED (FLEET)" : "OPT-IN READY"}
+                </span>
+                <span className="terminal-divider">/</span>
+                <span
+                  style={{
                     color: isIndexerDelayed ? "#ff9800" : "var(--mut)",
                     display: "inline-flex",
                     alignItems: "center",
@@ -646,7 +798,33 @@ export default function FleetProPage() {
                     </p>
                   </div>
                 </div>
-                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                <div
+                  style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}
+                >
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{
+                      background: isFleetSentinelGuarded
+                        ? "rgba(34, 197, 94, 0.15)"
+                        : "rgba(255, 90, 31, 0.12)",
+                      color: isFleetSentinelGuarded ? "#22c55e" : "var(--hot)",
+                      border: `1px solid ${isFleetSentinelGuarded ? "#22c55e" : "var(--hot)"}`,
+                      fontSize: "12px",
+                      fontWeight: 800,
+                      letterSpacing: "0.06em",
+                      fontFamily: "var(--m)",
+                      padding: "10px 18px",
+                      boxShadow: isFleetSentinelGuarded
+                        ? "0 0 16px rgba(34, 197, 94, 0.25)"
+                        : "none",
+                    }}
+                    onClick={handleToggleFleetSentinel}
+                  >
+                    {isFleetSentinelGuarded
+                      ? "SENTINEL: ARMED (ALL)"
+                      : "ENABLE SENTINEL FOR ALL MACHINES"}
+                  </button>
                   <button
                     type="button"
                     className="btn"
@@ -844,466 +1022,787 @@ export default function FleetProPage() {
               </div>
             ) : (
               <>
-                {/* Search & Filter Toolbar */}
+                {/* View Mode Tabs: Fleet Inventory vs Sentinel Audit Trail (Dev Brief line 145) */}
                 <div
                   style={{
                     display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    flexWrap: "wrap",
-                    gap: "12px",
+                    gap: "8px",
                     marginTop: "24px",
-                    marginBottom: "12px",
+                    borderBottom: "1px solid var(--ln)",
+                    paddingBottom: "12px",
                   }}
                 >
-                  <div style={{ flex: 1, minWidth: "220px", maxWidth: "360px" }}>
-                    <input
-                      type="text"
-                      placeholder="Search machine ID, label, account..."
-                      value={machineSearch}
-                      onChange={(e) => setMachineSearch(e.target.value)}
+                  <button
+                    type="button"
+                    className="pill"
+                    style={{
+                      fontSize: "12px",
+                      padding: "6px 14px",
+                      fontWeight: 700,
+                      backgroundColor: fleetViewTab === "machines" ? "var(--hot)" : "transparent",
+                      color: fleetViewTab === "machines" ? "#050505" : "var(--ink)",
+                      border: `1px solid ${fleetViewTab === "machines" ? "var(--hot)" : "var(--ln)"}`,
+                    }}
+                    onClick={() => setFleetViewTab("machines")}
+                  >
+                    FLEET INVENTORY ({fleetMachines.length})
+                  </button>
+                  <button
+                    type="button"
+                    className="pill"
+                    style={{
+                      fontSize: "12px",
+                      padding: "6px 14px",
+                      fontWeight: 700,
+                      backgroundColor: fleetViewTab === "sentinel" ? "var(--hot)" : "transparent",
+                      color: fleetViewTab === "sentinel" ? "#050505" : "var(--ink)",
+                      border: `1px solid ${fleetViewTab === "sentinel" ? "var(--hot)" : "var(--ln)"}`,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "6px",
+                    }}
+                    onClick={() => setFleetViewTab("sentinel")}
+                  >
+                    <span
                       style={{
-                        background: "var(--bg-card)",
-                        border: "1px solid var(--ln)",
-                        color: "var(--ink)",
-                        padding: "8px 12px",
-                        fontSize: "12px",
-                        fontFamily: "var(--m)",
-                        width: "100%",
-                        outline: "none",
+                        display: "inline-block",
+                        width: "6px",
+                        height: "6px",
+                        borderRadius: "50%",
+                        backgroundColor: isFleetSentinelGuarded ? "#22c55e" : "var(--dim)",
                       }}
                     />
-                  </div>
-
-                  <div className="pills" role="tablist">
-                    <button
-                      type="button"
-                      className="pill"
-                      style={{ fontSize: "11px", padding: "4px 10px" }}
-                      aria-pressed={machineStatusFilter === "all"}
-                      onClick={() => setMachineStatusFilter("all")}
-                    >
-                      All ({fleetMachines.length})
-                    </button>
-                    <button
-                      type="button"
-                      className="pill"
-                      style={{ fontSize: "11px", padding: "4px 10px" }}
-                      aria-pressed={machineStatusFilter === "active"}
-                      onClick={() => setMachineStatusFilter("active")}
-                    >
-                      Active ({fleetMachines.filter((m) => !m.frozen).length})
-                    </button>
-                    <button
-                      type="button"
-                      className="pill"
-                      style={{ fontSize: "11px", padding: "4px 10px" }}
-                      aria-pressed={machineStatusFilter === "frozen"}
-                      onClick={() => setMachineStatusFilter("frozen")}
-                    >
-                      Frozen ({fleetMachines.filter((m) => m.frozen).length})
-                    </button>
-                  </div>
+                    SENTINEL AUDIT TRAIL (ALL MACHINES)
+                    {fleetSentinelLogs.length > 0 && (
+                      <span
+                        style={{
+                          background: "#ff4d4f",
+                          color: "#fff",
+                          fontSize: "10px",
+                          padding: "1px 5px",
+                          borderRadius: "10px",
+                        }}
+                      >
+                        {fleetSentinelLogs.length}
+                      </span>
+                    )}
+                  </button>
                 </div>
 
-                {/* Machines Table Card */}
-                <div
-                  className="card hardware-boot stagger-4"
-                  style={{
-                    padding: 0,
-                    overflow: "hidden",
-                    display: "flex",
-                    flexDirection: "column",
-                  }}
-                >
-                  <div
-                    className="tbltop"
-                    style={{
-                      width: "100%",
-                      overflowX: "auto",
-                      WebkitOverflowScrolling: "touch",
-                      position: "relative",
-                    }}
-                  >
-                    <table
-                      className="tbl"
+                {fleetViewTab === "machines" ? (
+                  <>
+                    {/* Search & Filter Toolbar */}
+                    <div
                       style={{
-                        width: "100%",
-                        minWidth: "780px",
-                        borderCollapse: "separate",
-                        borderSpacing: 0,
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: "12px",
+                        marginTop: "16px",
+                        marginBottom: "12px",
                       }}
                     >
-                      <thead>
-                        <tr>
-                          <th
-                            style={{
-                              position: "sticky",
-                              top: 0,
-                              background: "var(--bg-card)",
-                              zIndex: 10,
-                              padding: "14px 16px",
-                              borderBottom: "1px solid var(--ln)",
-                              fontFamily: "var(--m)",
-                              fontSize: "11px",
-                              letterSpacing: "0.06em",
-                              textTransform: "uppercase",
-                              color: "var(--dim)",
-                            }}
-                          >
-                            Machine ID
-                          </th>
-                          <th
-                            style={{
-                              position: "sticky",
-                              top: 0,
-                              background: "var(--bg-card)",
-                              zIndex: 10,
-                              padding: "14px 16px",
-                              borderBottom: "1px solid var(--ln)",
-                              fontFamily: "var(--m)",
-                              fontSize: "11px",
-                              letterSpacing: "0.06em",
-                              textTransform: "uppercase",
-                              color: "var(--dim)",
-                            }}
-                          >
-                            Label
-                          </th>
-                          <th
-                            style={{
-                              position: "sticky",
-                              top: 0,
-                              background: "var(--bg-card)",
-                              zIndex: 10,
-                              padding: "14px 16px",
-                              borderBottom: "1px solid var(--ln)",
-                              fontFamily: "var(--m)",
-                              fontSize: "11px",
-                              letterSpacing: "0.06em",
-                              textTransform: "uppercase",
-                              color: "var(--dim)",
-                            }}
-                          >
-                            Status
-                          </th>
-                          <th
-                            style={{
-                              position: "sticky",
-                              top: 0,
-                              background: "var(--bg-card)",
-                              zIndex: 10,
-                              padding: "14px 16px",
-                              borderBottom: "1px solid var(--ln)",
-                              fontFamily: "var(--m)",
-                              fontSize: "11px",
-                              letterSpacing: "0.06em",
-                              textTransform: "uppercase",
-                              color: "var(--dim)",
-                            }}
-                          >
-                            Balance
-                          </th>
-                          <th
-                            style={{
-                              position: "sticky",
-                              top: 0,
-                              background: "var(--bg-card)",
-                              zIndex: 10,
-                              padding: "14px 16px",
-                              borderBottom: "1px solid var(--ln)",
-                              fontFamily: "var(--m)",
-                              fontSize: "11px",
-                              letterSpacing: "0.06em",
-                              textTransform: "uppercase",
-                              color: "var(--dim)",
-                            }}
-                          >
-                            Today
-                          </th>
-                          <th
-                            style={{
-                              position: "sticky",
-                              top: 0,
-                              background: "var(--bg-card)",
-                              zIndex: 10,
-                              padding: "14px 16px",
-                              borderBottom: "1px solid var(--ln)",
-                              fontFamily: "var(--m)",
-                              fontSize: "11px",
-                              letterSpacing: "0.06em",
-                              textTransform: "uppercase",
-                              color: "var(--dim)",
-                            }}
-                          >
-                            Last Activity
-                          </th>
-                          <th
-                            style={{
-                              position: "sticky",
-                              top: 0,
-                              background: "var(--bg-card)",
-                              zIndex: 10,
-                              padding: "14px 16px",
-                              borderBottom: "1px solid var(--ln)",
-                              textAlign: "right",
-                              fontFamily: "var(--m)",
-                              fontSize: "11px",
-                              letterSpacing: "0.06em",
-                              textTransform: "uppercase",
-                              color: "var(--dim)",
-                            }}
-                          >
-                            Actions
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredMachines.length === 0 ? (
-                          <tr>
-                            <td
-                              colSpan={7}
-                              style={{
-                                textAlign: "center",
-                                padding: "48px 16px",
-                                color: "var(--mut)",
-                              }}
-                            >
-                              No machines match the active search or filter.
-                            </td>
-                          </tr>
-                        ) : (
-                          filteredMachines.map((m) => {
-                            const spendPct = m.percentUsed;
-                            const isBusy = freezingMachineId === m.machineId;
+                      <div style={{ flex: 1, minWidth: "220px", maxWidth: "360px" }}>
+                        <input
+                          type="text"
+                          placeholder="Search machine ID, label, account..."
+                          value={machineSearch}
+                          onChange={(e) => setMachineSearch(e.target.value)}
+                          style={{
+                            background: "var(--bg-card)",
+                            border: "1px solid var(--ln)",
+                            color: "var(--ink)",
+                            padding: "8px 12px",
+                            fontSize: "12px",
+                            fontFamily: "var(--m)",
+                            width: "100%",
+                            outline: "none",
+                          }}
+                        />
+                      </div>
 
-                            return (
-                              <tr
-                                key={m.machineId}
+                      <div className="pills" role="tablist">
+                        <button
+                          type="button"
+                          className="pill"
+                          style={{ fontSize: "11px", padding: "4px 10px" }}
+                          aria-pressed={machineStatusFilter === "all"}
+                          onClick={() => setMachineStatusFilter("all")}
+                        >
+                          All ({fleetMachines.length})
+                        </button>
+                        <button
+                          type="button"
+                          className="pill"
+                          style={{ fontSize: "11px", padding: "4px 10px" }}
+                          aria-pressed={machineStatusFilter === "active"}
+                          onClick={() => setMachineStatusFilter("active")}
+                        >
+                          Active ({fleetMachines.filter((m) => !m.frozen).length})
+                        </button>
+                        <button
+                          type="button"
+                          className="pill"
+                          style={{ fontSize: "11px", padding: "4px 10px" }}
+                          aria-pressed={machineStatusFilter === "frozen"}
+                          onClick={() => setMachineStatusFilter("frozen")}
+                        >
+                          Frozen ({fleetMachines.filter((m) => m.frozen).length})
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Machines Table Card */}
+                    <div
+                      className="card hardware-boot stagger-4"
+                      style={{
+                        padding: 0,
+                        overflow: "hidden",
+                        display: "flex",
+                        flexDirection: "column",
+                      }}
+                    >
+                      <div
+                        className="tbltop"
+                        style={{
+                          width: "100%",
+                          overflowX: "auto",
+                          WebkitOverflowScrolling: "touch",
+                          position: "relative",
+                        }}
+                      >
+                        <table
+                          className="tbl"
+                          style={{
+                            width: "100%",
+                            minWidth: "780px",
+                            borderCollapse: "separate",
+                            borderSpacing: 0,
+                          }}
+                        >
+                          <thead>
+                            <tr>
+                              <th
                                 style={{
+                                  position: "sticky",
+                                  top: 0,
+                                  background: "var(--bg-card)",
+                                  zIndex: 10,
+                                  padding: "14px 16px",
                                   borderBottom: "1px solid var(--ln)",
-                                  background: m.frozen ? "rgba(255, 77, 79, 0.03)" : "transparent",
+                                  fontFamily: "var(--m)",
+                                  fontSize: "11px",
+                                  letterSpacing: "0.06em",
+                                  textTransform: "uppercase",
+                                  color: "var(--dim)",
                                 }}
                               >
-                                {/* 1. Machine ID */}
-                                <td style={{ padding: "14px 16px" }}>
-                                  <Link
-                                    href={`/fleet/${encodeURIComponent(m.machineId)}`}
-                                    style={{
-                                      fontWeight: 700,
-                                      color: "var(--ink)",
-                                      textDecoration: "none",
-                                      display: "inline-flex",
-                                      alignItems: "center",
-                                      gap: "4px",
-                                      fontSize: "13px",
-                                      fontFamily: "var(--m)",
-                                    }}
-                                  >
-                                    <span>
-                                      {m.machineId.startsWith("0x") && m.machineId.length > 18
-                                        ? `${m.machineId.slice(0, 8)}…${m.machineId.slice(-6)}`
-                                        : m.machineId}
-                                    </span>
-                                    <span style={{ color: "var(--hot)", fontSize: "11px" }}>↗</span>
-                                  </Link>
-                                </td>
-
-                                {/* 2. Label + Badges */}
-                                <td style={{ padding: "14px 16px" }}>
-                                  <div
-                                    style={{ display: "flex", alignItems: "center", gap: "6px" }}
-                                  >
-                                    <span style={{ fontWeight: 600, fontSize: "13px" }}>
-                                      {m.label}
-                                    </span>
-                                    <span
-                                      style={{
-                                        fontSize: "9px",
-                                        fontWeight: 800,
-                                        padding: "2px 6px",
-                                        letterSpacing: "0.04em",
-                                        textTransform: "uppercase",
-                                        border:
-                                          m.badge === "Reference"
-                                            ? "1px solid var(--hot)"
-                                            : "1px solid var(--ln)",
-                                        color:
-                                          m.badge === "Reference" ? "var(--hot)" : "var(--dim)",
-                                        background:
-                                          m.badge === "Reference"
-                                            ? "rgba(255, 90, 31, 0.08)"
-                                            : "transparent",
-                                      }}
-                                    >
-                                      {m.badge}
-                                    </span>
-                                  </div>
-                                  <div
-                                    style={{
-                                      fontSize: "11px",
-                                      fontFamily: "var(--m)",
-                                      color: "var(--mut)",
-                                      marginTop: "2px",
-                                    }}
-                                  >
-                                    {m.account.slice(0, 6)}…{m.account.slice(-4)} · {m.tier}
-                                  </div>
-                                </td>
-
-                                {/* 3. Status */}
-                                <td style={{ padding: "14px 16px" }}>
-                                  {m.frozen ? (
-                                    <span
-                                      className="badge warn"
-                                      style={{
-                                        background: "rgba(255, 77, 79, 0.15)",
-                                        color: "#ff4d4f",
-                                        borderColor: "#ff4d4f",
-                                        fontWeight: 800,
-                                      }}
-                                    >
-                                      FROZEN
-                                    </span>
-                                  ) : (
-                                    <span className="badge ok" style={{ fontWeight: 800 }}>
-                                      ACTIVE
-                                    </span>
-                                  )}
-                                </td>
-
-                                {/* 4. Balance */}
+                                Machine ID
+                              </th>
+                              <th
+                                style={{
+                                  position: "sticky",
+                                  top: 0,
+                                  background: "var(--bg-card)",
+                                  zIndex: 10,
+                                  padding: "14px 16px",
+                                  borderBottom: "1px solid var(--ln)",
+                                  fontFamily: "var(--m)",
+                                  fontSize: "11px",
+                                  letterSpacing: "0.06em",
+                                  textTransform: "uppercase",
+                                  color: "var(--dim)",
+                                }}
+                              >
+                                Label
+                              </th>
+                              <th
+                                style={{
+                                  position: "sticky",
+                                  top: 0,
+                                  background: "var(--bg-card)",
+                                  zIndex: 10,
+                                  padding: "14px 16px",
+                                  borderBottom: "1px solid var(--ln)",
+                                  fontFamily: "var(--m)",
+                                  fontSize: "11px",
+                                  letterSpacing: "0.06em",
+                                  textTransform: "uppercase",
+                                  color: "var(--dim)",
+                                }}
+                              >
+                                Status
+                              </th>
+                              <th
+                                style={{
+                                  position: "sticky",
+                                  top: 0,
+                                  background: "var(--bg-card)",
+                                  zIndex: 10,
+                                  padding: "14px 16px",
+                                  borderBottom: "1px solid var(--ln)",
+                                  fontFamily: "var(--m)",
+                                  fontSize: "11px",
+                                  letterSpacing: "0.06em",
+                                  textTransform: "uppercase",
+                                  color: "var(--dim)",
+                                }}
+                              >
+                                Balance
+                              </th>
+                              <th
+                                style={{
+                                  position: "sticky",
+                                  top: 0,
+                                  background: "var(--bg-card)",
+                                  zIndex: 10,
+                                  padding: "14px 16px",
+                                  borderBottom: "1px solid var(--ln)",
+                                  fontFamily: "var(--m)",
+                                  fontSize: "11px",
+                                  letterSpacing: "0.06em",
+                                  textTransform: "uppercase",
+                                  color: "var(--dim)",
+                                }}
+                              >
+                                Today
+                              </th>
+                              <th
+                                style={{
+                                  position: "sticky",
+                                  top: 0,
+                                  background: "var(--bg-card)",
+                                  zIndex: 10,
+                                  padding: "14px 16px",
+                                  borderBottom: "1px solid var(--ln)",
+                                  fontFamily: "var(--m)",
+                                  fontSize: "11px",
+                                  letterSpacing: "0.06em",
+                                  textTransform: "uppercase",
+                                  color: "var(--dim)",
+                                }}
+                              >
+                                Last Activity
+                              </th>
+                              <th
+                                style={{
+                                  position: "sticky",
+                                  top: 0,
+                                  background: "var(--bg-card)",
+                                  zIndex: 10,
+                                  padding: "14px 16px",
+                                  borderBottom: "1px solid var(--ln)",
+                                  textAlign: "right",
+                                  fontFamily: "var(--m)",
+                                  fontSize: "11px",
+                                  letterSpacing: "0.06em",
+                                  textTransform: "uppercase",
+                                  color: "var(--dim)",
+                                }}
+                              >
+                                Actions
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {filteredMachines.length === 0 ? (
+                              <tr>
                                 <td
+                                  colSpan={7}
                                   style={{
-                                    padding: "14px 16px",
-                                    fontVariantNumeric: "tabular-nums",
+                                    textAlign: "center",
+                                    padding: "48px 16px",
+                                    color: "var(--mut)",
                                   }}
                                 >
-                                  <span
-                                    style={{
-                                      fontWeight: 700,
-                                      color: "var(--ink)",
-                                      fontSize: "13px",
-                                      fontFamily: "var(--m)",
-                                    }}
-                                  >
-                                    ${formatUsdg(m.balanceUsdg)}
-                                  </span>{" "}
-                                  <span style={{ fontSize: "11px", color: "var(--dim)" }}>
-                                    USDG
-                                  </span>
-                                </td>
-
-                                {/* 5. Today (Daily Cap Usage Bar) */}
-                                <td style={{ padding: "14px 16px" }}>
-                                  <div style={{ minWidth: "120px", maxWidth: "160px" }}>
-                                    <div
-                                      style={{
-                                        display: "flex",
-                                        justifyContent: "space-between",
-                                        fontSize: "11px",
-                                        fontVariantNumeric: "tabular-nums",
-                                        marginBottom: "4px",
-                                        fontFamily: "var(--m)",
-                                      }}
-                                    >
-                                      <span style={{ fontWeight: 700, color: "var(--ink)" }}>
-                                        ${formatUsdg(m.spentTodayUsdg)}
-                                      </span>
-                                      <span style={{ color: "var(--dim)" }}>
-                                        / ${formatUsdg(m.dailyCapUsdg)}
-                                      </span>
-                                    </div>
-                                    <div
-                                      style={{
-                                        height: "4px",
-                                        width: "100%",
-                                        background: "var(--ln-strong)",
-                                        borderRadius: "2px",
-                                        overflow: "hidden",
-                                      }}
-                                    >
-                                      <div
-                                        style={{
-                                          height: "100%",
-                                          width: `${spendPct}%`,
-                                          background:
-                                            spendPct >= 90
-                                              ? "#ff4d4f"
-                                              : spendPct >= 75
-                                                ? "#eab308"
-                                                : "var(--hot)",
-                                          borderRadius: "2px",
-                                          transition: "width 0.3s ease",
-                                        }}
-                                      />
-                                    </div>
-                                  </div>
-                                </td>
-
-                                {/* 6. Last Activity */}
-                                <td style={{ padding: "14px 16px" }}>
-                                  <div style={{ fontSize: "12px", fontFamily: "var(--m)" }}>
-                                    <span style={{ color: "var(--ink)" }}>
-                                      {formatRelativeTime(m.lastActivity.time)}
-                                    </span>
-                                  </div>
-                                  <div
-                                    style={{
-                                      fontSize: "10px",
-                                      color: "var(--mut)",
-                                      letterSpacing: "0.04em",
-                                      textTransform: "uppercase",
-                                      marginTop: "2px",
-                                    }}
-                                  >
-                                    {m.lastActivity.type}
-                                  </div>
-                                </td>
-
-                                {/* 7. Actions */}
-                                <td
-                                  style={{
-                                    padding: "14px 16px",
-                                    textAlign: "right",
-                                    whiteSpace: "nowrap",
-                                  }}
-                                >
-                                  <button
-                                    type="button"
-                                    disabled={isBusy}
-                                    onClick={() => handleToggleFreezeMachine(m)}
-                                    style={{
-                                      border: m.frozen
-                                        ? "1px solid var(--hot)"
-                                        : "1px solid rgba(255, 77, 79, 0.4)",
-                                      background: m.frozen
-                                        ? "var(--hot)"
-                                        : "rgba(255, 77, 79, 0.06)",
-                                      color: m.frozen ? "#050505" : "#ff6b6b",
-                                      fontWeight: 700,
-                                      fontSize: "11px",
-                                      height: "28px",
-                                      padding: "0 12px",
-                                      cursor: isBusy ? "not-allowed" : "pointer",
-                                      borderRadius: "2px",
-                                      textTransform: "uppercase",
-                                      letterSpacing: "0.04em",
-                                      fontFamily: "var(--m)",
-                                      transition: "all 0.15s ease",
-                                    }}
-                                  >
-                                    {isBusy ? "SYNCING..." : m.frozen ? "UNFREEZE" : "FREEZE"}
-                                  </button>
+                                  No machines match the active search or filter.
                                 </td>
                               </tr>
-                            );
-                          })
-                        )}
-                      </tbody>
-                    </table>
+                            ) : (
+                              filteredMachines.map((m) => {
+                                const spendPct = m.percentUsed;
+                                const isBusy = freezingMachineId === m.machineId;
+
+                                return (
+                                  <tr
+                                    key={m.machineId}
+                                    style={{
+                                      borderBottom: "1px solid var(--ln)",
+                                      background: m.frozen
+                                        ? "rgba(255, 77, 79, 0.03)"
+                                        : "transparent",
+                                    }}
+                                  >
+                                    {/* 1. Machine ID */}
+                                    <td style={{ padding: "14px 16px" }}>
+                                      <Link
+                                        href={`/fleet/${encodeURIComponent(m.machineId)}`}
+                                        style={{
+                                          fontWeight: 700,
+                                          color: "var(--ink)",
+                                          textDecoration: "none",
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          gap: "4px",
+                                          fontSize: "13px",
+                                          fontFamily: "var(--m)",
+                                        }}
+                                      >
+                                        <span>
+                                          {m.machineId.startsWith("0x") && m.machineId.length > 18
+                                            ? `${m.machineId.slice(0, 8)}…${m.machineId.slice(-6)}`
+                                            : m.machineId}
+                                        </span>
+                                        <span style={{ color: "var(--hot)", fontSize: "11px" }}>
+                                          ↗
+                                        </span>
+                                      </Link>
+                                    </td>
+
+                                    {/* 2. Label + Badges */}
+                                    <td style={{ padding: "14px 16px" }}>
+                                      <div
+                                        style={{
+                                          display: "flex",
+                                          alignItems: "center",
+                                          gap: "6px",
+                                        }}
+                                      >
+                                        <span style={{ fontWeight: 600, fontSize: "13px" }}>
+                                          {m.label}
+                                        </span>
+                                        <span
+                                          style={{
+                                            fontSize: "9px",
+                                            fontWeight: 800,
+                                            padding: "2px 6px",
+                                            letterSpacing: "0.04em",
+                                            textTransform: "uppercase",
+                                            border:
+                                              m.badge === "Reference"
+                                                ? "1px solid var(--hot)"
+                                                : "1px solid var(--ln)",
+                                            color:
+                                              m.badge === "Reference" ? "var(--hot)" : "var(--dim)",
+                                            background:
+                                              m.badge === "Reference"
+                                                ? "rgba(255, 90, 31, 0.08)"
+                                                : "transparent",
+                                          }}
+                                        >
+                                          {m.badge}
+                                        </span>
+                                      </div>
+                                      <div
+                                        style={{
+                                          fontSize: "11px",
+                                          fontFamily: "var(--m)",
+                                          color: "var(--mut)",
+                                          marginTop: "2px",
+                                        }}
+                                      >
+                                        {m.account.slice(0, 6)}…{m.account.slice(-4)} · {m.tier}
+                                      </div>
+                                    </td>
+
+                                    {/* 3. Status */}
+                                    <td style={{ padding: "14px 16px" }}>
+                                      {m.sentinelHeld || m.status === "SENTINEL_HOLD" ? (
+                                        <span
+                                          className="badge warn"
+                                          style={{
+                                            background: "rgba(255, 77, 79, 0.15)",
+                                            color: "#ff4d4f",
+                                            borderColor: "#ff4d4f",
+                                            fontWeight: 800,
+                                            letterSpacing: "0.04em",
+                                          }}
+                                          title={`Frozen by Sentinel: ${m.sentinelReason || "Anomaly detected"}`}
+                                        >
+                                          SENTINEL HOLD
+                                        </span>
+                                      ) : m.frozen ? (
+                                        <span
+                                          className="badge warn"
+                                          style={{
+                                            background: "rgba(255, 77, 79, 0.15)",
+                                            color: "#ff4d4f",
+                                            borderColor: "#ff4d4f",
+                                            fontWeight: 800,
+                                          }}
+                                        >
+                                          FROZEN
+                                        </span>
+                                      ) : (
+                                        <span className="badge ok" style={{ fontWeight: 800 }}>
+                                          ACTIVE
+                                        </span>
+                                      )}
+                                    </td>
+
+                                    {/* 4. Balance */}
+                                    <td
+                                      style={{
+                                        padding: "14px 16px",
+                                        fontVariantNumeric: "tabular-nums",
+                                      }}
+                                    >
+                                      <span
+                                        style={{
+                                          fontWeight: 700,
+                                          color: "var(--ink)",
+                                          fontSize: "13px",
+                                          fontFamily: "var(--m)",
+                                        }}
+                                      >
+                                        ${formatUsdg(m.balanceUsdg)}
+                                      </span>{" "}
+                                      <span style={{ fontSize: "11px", color: "var(--dim)" }}>
+                                        USDG
+                                      </span>
+                                    </td>
+
+                                    {/* 5. Today (Daily Cap Usage Bar) */}
+                                    <td style={{ padding: "14px 16px" }}>
+                                      <div style={{ minWidth: "120px", maxWidth: "160px" }}>
+                                        <div
+                                          style={{
+                                            display: "flex",
+                                            justifyContent: "space-between",
+                                            fontSize: "11px",
+                                            fontVariantNumeric: "tabular-nums",
+                                            marginBottom: "4px",
+                                            fontFamily: "var(--m)",
+                                          }}
+                                        >
+                                          <span style={{ fontWeight: 700, color: "var(--ink)" }}>
+                                            ${formatUsdg(m.spentTodayUsdg)}
+                                          </span>
+                                          <span style={{ color: "var(--dim)" }}>
+                                            / ${formatUsdg(m.dailyCapUsdg)}
+                                          </span>
+                                        </div>
+                                        <div
+                                          style={{
+                                            height: "4px",
+                                            width: "100%",
+                                            background: "var(--ln-strong)",
+                                            borderRadius: "2px",
+                                            overflow: "hidden",
+                                          }}
+                                        >
+                                          <div
+                                            style={{
+                                              height: "100%",
+                                              width: `${spendPct}%`,
+                                              background:
+                                                spendPct >= 90
+                                                  ? "#ff4d4f"
+                                                  : spendPct >= 75
+                                                    ? "#eab308"
+                                                    : "var(--hot)",
+                                              borderRadius: "2px",
+                                              transition: "width 0.3s ease",
+                                            }}
+                                          />
+                                        </div>
+                                      </div>
+                                    </td>
+
+                                    {/* 6. Last Activity */}
+                                    <td style={{ padding: "14px 16px" }}>
+                                      <div style={{ fontSize: "12px", fontFamily: "var(--m)" }}>
+                                        <span style={{ color: "var(--ink)" }}>
+                                          {formatRelativeTime(m.lastActivity.time)}
+                                        </span>
+                                      </div>
+                                      <div
+                                        style={{
+                                          fontSize: "10px",
+                                          color: "var(--mut)",
+                                          letterSpacing: "0.04em",
+                                          textTransform: "uppercase",
+                                          marginTop: "2px",
+                                        }}
+                                      >
+                                        {m.lastActivity.type}
+                                      </div>
+                                    </td>
+
+                                    {/* 7. Actions */}
+                                    <td
+                                      style={{
+                                        padding: "14px 16px",
+                                        textAlign: "right",
+                                        whiteSpace: "nowrap",
+                                      }}
+                                    >
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => handleToggleFreezeMachine(m)}
+                                        style={{
+                                          border: m.frozen
+                                            ? "1px solid var(--hot)"
+                                            : "1px solid rgba(255, 77, 79, 0.4)",
+                                          background: m.frozen
+                                            ? "var(--hot)"
+                                            : "rgba(255, 77, 79, 0.06)",
+                                          color: m.frozen ? "#050505" : "#ff6b6b",
+                                          fontWeight: 700,
+                                          fontSize: "11px",
+                                          height: "28px",
+                                          padding: "0 12px",
+                                          cursor: isBusy ? "not-allowed" : "pointer",
+                                          borderRadius: "2px",
+                                          textTransform: "uppercase",
+                                          letterSpacing: "0.04em",
+                                          fontFamily: "var(--m)",
+                                          transition: "all 0.15s ease",
+                                        }}
+                                      >
+                                        {isBusy ? "SYNCING..." : m.frozen ? "UNFREEZE" : "FREEZE"}
+                                      </button>
+                                    </td>
+                                  </tr>
+                                );
+                              })
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  /* --- FLEET-WIDE SENTINEL AUDIT TRAIL TAB (Dev Brief line 145) --- */
+                  <div
+                    className="card hardware-boot stagger-4"
+                    style={{
+                      marginTop: "16px",
+                      padding: "20px",
+                      display: "flex",
+                      flexDirection: "column",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: "10px",
+                        marginBottom: "16px",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <span
+                          style={{
+                            display: "inline-block",
+                            width: "8px",
+                            height: "8px",
+                            borderRadius: "50%",
+                            backgroundColor: isFleetSentinelGuarded ? "#22c55e" : "var(--mut)",
+                          }}
+                        />
+                        <span
+                          style={{
+                            fontSize: "12px",
+                            fontWeight: 700,
+                            letterSpacing: "0.05em",
+                            color: "var(--ink)",
+                            fontFamily: "var(--m)",
+                          }}
+                        >
+                          FLEET-WIDE SENTINEL AUDIT LOGS
+                        </span>
+                        <span
+                          style={{
+                            fontSize: "11px",
+                            fontFamily: "var(--m)",
+                            color: "var(--mut)",
+                          }}
+                        >
+                          ({fleetSentinelLogs.length} events recorded)
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        style={{ fontSize: "11px", padding: "4px 10px" }}
+                        onClick={() => refetchFleetLogs()}
+                      >
+                        REFETCH AUDIT TRAIL ↻
+                      </button>
+                    </div>
+
+                    {isFleetLogsLoading ? (
+                      <div style={{ textAlign: "center", padding: "32px", color: "var(--mut)" }}>
+                        Loading fleet incident logs from Sentinel node…
+                      </div>
+                    ) : fleetSentinelLogs.length === 0 ? (
+                      <div
+                        style={{
+                          textAlign: "center",
+                          padding: "36px 16px",
+                          color: "var(--mut)",
+                          fontFamily: "var(--m)",
+                          fontSize: "12px",
+                          border: "1px dashed var(--ln)",
+                          borderRadius: "2px",
+                        }}
+                      >
+                        <div style={{ color: "#22c55e", fontSize: "18px", marginBottom: "6px" }}>
+                          ✓
+                        </div>
+                        No security incidents logged across your fleet machines. Sentinel watchdog
+                        is clean and running.
+                      </div>
+                    ) : (
+                      <div style={{ overflowX: "auto" }}>
+                        <table
+                          style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}
+                        >
+                          <thead>
+                            <tr
+                              style={{
+                                borderBottom: "1px solid var(--ln)",
+                                textAlign: "left",
+                                color: "var(--mut)",
+                                fontFamily: "var(--m)",
+                                fontSize: "11px",
+                              }}
+                            >
+                              <th style={{ padding: "8px 12px" }}>TIME (UTC)</th>
+                              <th style={{ padding: "8px 12px" }}>MACHINE ID</th>
+                              <th style={{ padding: "8px 12px" }}>RULE CODE</th>
+                              <th style={{ padding: "8px 12px" }}>ACTION</th>
+                              <th style={{ padding: "8px 12px" }}>DETAILS</th>
+                              <th style={{ padding: "8px 12px", textAlign: "right" }}>TX HASH</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {fleetSentinelLogs.map((log) => {
+                              const actionColor =
+                                log.actionTaken === "freeze"
+                                  ? "#ff4d4f"
+                                  : log.actionTaken === "hold"
+                                    ? "#eab308"
+                                    : log.actionTaken === "unfreeze"
+                                      ? "#22c55e"
+                                      : "var(--hot)";
+
+                              return (
+                                <tr
+                                  key={log.id}
+                                  style={{
+                                    borderBottom: "1px solid rgba(255, 255, 255, 0.04)",
+                                    fontFamily: "var(--m)",
+                                  }}
+                                >
+                                  <td
+                                    style={{
+                                      padding: "10px 12px",
+                                      whiteSpace: "nowrap",
+                                      color: "var(--mut)",
+                                      fontSize: "11px",
+                                    }}
+                                  >
+                                    {new Date(log.createdAt)
+                                      .toISOString()
+                                      .replace("T", " ")
+                                      .slice(0, 19)}
+                                  </td>
+                                  <td style={{ padding: "10px 12px" }}>
+                                    {log.machineId ? (
+                                      <Link
+                                        href={`/passport/${log.machineId}`}
+                                        style={{
+                                          color: "var(--hot)",
+                                          textDecoration: "none",
+                                          fontSize: "11px",
+                                        }}
+                                        title={log.machineId}
+                                      >
+                                        {log.machineId.slice(0, 10)}…{log.machineId.slice(-6)}
+                                      </Link>
+                                    ) : (
+                                      <span style={{ color: "var(--mut)", fontSize: "11px" }}>
+                                        Fleet-wide
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td
+                                    style={{
+                                      padding: "10px 12px",
+                                      fontWeight: 700,
+                                      color: "var(--ink)",
+                                    }}
+                                  >
+                                    {log.ruleCode}
+                                  </td>
+                                  <td style={{ padding: "10px 12px" }}>
+                                    <span
+                                      style={{
+                                        display: "inline-block",
+                                        padding: "2px 6px",
+                                        fontSize: "10px",
+                                        fontWeight: 700,
+                                        borderRadius: "2px",
+                                        textTransform: "uppercase",
+                                        backgroundColor: `${actionColor}20`,
+                                        color: actionColor,
+                                        border: `1px solid ${actionColor}40`,
+                                      }}
+                                    >
+                                      {log.actionTaken}
+                                    </span>
+                                  </td>
+                                  <td
+                                    style={{
+                                      padding: "10px 12px",
+                                      color: "var(--dim)",
+                                      maxWidth: "340px",
+                                      fontSize: "11px",
+                                    }}
+                                  >
+                                    {log.details}
+                                  </td>
+                                  <td
+                                    style={{
+                                      padding: "10px 12px",
+                                      textAlign: "right",
+                                      whiteSpace: "nowrap",
+                                    }}
+                                  >
+                                    {log.txHash ? (
+                                      <a
+                                        href={`${explorerUrl}/tx/${log.txHash}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        style={{
+                                          color: "var(--hot)",
+                                          textDecoration: "none",
+                                          fontSize: "11px",
+                                        }}
+                                      >
+                                        {log.txHash.slice(0, 6)}…{log.txHash.slice(-4)} ↗
+                                      </a>
+                                    ) : (
+                                      <span style={{ color: "var(--mut)", fontSize: "11px" }}>
+                                        —
+                                      </span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
                   </div>
-                </div>
+                )}
               </>
             )}
           </div>
@@ -1455,6 +1954,140 @@ export default function FleetProPage() {
                     : isFleetAllFrozen
                       ? "CONFIRM UNFREEZE"
                       : "CONFIRM MASS FREEZE"}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {/* --- FLEET-WIDE SENTINEL ACTIVATION MODAL (PORTAL) (Dev Brief lines 128-135) --- */}
+      {showFleetSentinelModal &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="estop-modal-backdrop"
+            onClick={() => {
+              if (!isEnablingFleetSentinel) {
+                setShowFleetSentinelModal(false);
+              }
+            }}
+          >
+            <div
+              className="estop-modal hardware-boot"
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                backgroundColor: "var(--bg-card)",
+                color: "var(--ink)",
+                borderColor: "var(--hot)",
+                boxShadow: "0 0 32px rgba(255, 90, 31, 0.25)",
+                maxWidth: "520px",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  marginBottom: "16px",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <span className="terminal-led active" />
+                  <span className="cap" style={{ color: "var(--hot)", fontWeight: 800 }}>
+                    FLEET SENTINEL ARMING
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="pill"
+                  style={{ fontSize: "11px", padding: "2px 8px" }}
+                  disabled={isEnablingFleetSentinel}
+                  onClick={() => setShowFleetSentinelModal(false)}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <h2
+                style={{
+                  margin: "0 0 12px",
+                  fontSize: "22px",
+                  fontFamily: "var(--d)",
+                  letterSpacing: "0.03em",
+                  color: "var(--ink)",
+                }}
+              >
+                ARM SENTINEL FOR ALL {fleetMachines.length} MACHINES?
+              </h2>
+
+              {/* Dev Brief lines 128-132 canonical explanation notice */}
+              <div
+                style={{
+                  backgroundColor: "var(--bg-panel)",
+                  border: "1px solid var(--ln)",
+                  padding: "16px",
+                  borderRadius: "2px",
+                  marginBottom: "16px",
+                  fontFamily: "var(--m)",
+                  fontSize: "13px",
+                  lineHeight: "1.6",
+                  color: "var(--ink)",
+                }}
+              >
+                <p style={{ margin: "0 0 10px 0" }}>
+                  <b>
+                    Sentinel watches this machine and freezes it automatically if it detects
+                    suspicious activity.
+                  </b>
+                </p>
+                <p style={{ margin: 0, color: "var(--mut)" }}>
+                  Sentinel can <b>only freeze</b>. It can never unfreeze, change limits, or move
+                  funds. Unfreezing remains the exclusive cryptographic right of the operator
+                  wallet.
+                </p>
+              </div>
+
+              <p
+                style={{
+                  color: "var(--dim)",
+                  fontSize: "12px",
+                  fontFamily: "var(--m)",
+                  lineHeight: "1.5",
+                  margin: "0 0 20px",
+                }}
+              >
+                This action executes <code>SentinelGuardianModule.setFleetGuarded(true)</code>{" "}
+                on-chain. All {fleetMachines.length} current and future machines under operator{" "}
+                <code style={{ color: "var(--ink)" }}>
+                  {address?.slice(0, 6)}…{address?.slice(-4)}
+                </code>{" "}
+                will be protected by Sentinel autonomous watchdog and fast-path incident controls.
+              </p>
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px" }}>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  disabled={isEnablingFleetSentinel}
+                  onClick={() => setShowFleetSentinelModal(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn primary"
+                  style={{
+                    backgroundColor: "var(--hot)",
+                    color: "#050505",
+                    fontWeight: 800,
+                  }}
+                  disabled={isEnablingFleetSentinel}
+                  onClick={handleConfirmEnableFleetSentinel}
+                >
+                  {isEnablingFleetSentinel
+                    ? "ARMING ALL MACHINES..."
+                    : "CONFIRM & ARM ALL MACHINES"}
                 </button>
               </div>
             </div>

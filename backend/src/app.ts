@@ -14,6 +14,8 @@ import pilotRoute from "./routes/pilot";
 import chargerRoute from "./routes/charger";
 import campaignRoute from "./routes/campaign";
 import fleetRoute from "./routes/fleet";
+import sentinelRoute from "./routes/sentinel";
+import partnersRoute from "./routes/partners";
 
 const app = new Hono();
 
@@ -139,5 +141,9 @@ app.route("/api/billing", billingRoute);
 app.route("/demo/charger", chargerRoute);
 app.route("/v1/campaign", campaignRoute);
 app.route("/v1/fleet", fleetRoute);
+app.route("/v1/fleet/sentinel", sentinelRoute);
+app.route("/api/sentinel", sentinelRoute);
+app.route("/v1/partners", partnersRoute);
+app.route("/api/partners", partnersRoute);
 
 export default app;

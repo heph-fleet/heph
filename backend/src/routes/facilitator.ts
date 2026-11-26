@@ -13,6 +13,11 @@ import {
   verifyMachinePreChecks,
   verifyPayment402Intent,
 } from "../services/payment-rails";
+import {
+  clearPaymentRejections,
+  evaluatePaymentAttempt,
+  recordPaymentRejection,
+} from "../services/sentinel-detector";
 
 const facilitatorRoute = new Hono();
 
@@ -174,6 +179,32 @@ facilitatorRoute.post("/charge", async (c) => {
       machineAccount: body.machineAccount,
     });
 
+    // Sentinel Autonomous Watchdog evaluation
+    const sentinelEval = await evaluatePaymentAttempt({
+      machineId: body.intent.machineId,
+      machineAccount: preCheck.account,
+      operator: preCheck.operator,
+      amountUsdg: BigInt(body.intent.amountUsdg),
+      recipient: body.merchantAddress ?? "0x0000000000000000000000000000000000000000",
+      dailyCap: preCheck.dailyCap,
+      dailySpent: preCheck.dailySpent,
+    });
+
+    if (sentinelEval.action === "freeze" || sentinelEval.action === "hold") {
+      recordPaymentRejection(body.intent.machineId, sentinelEval.ruleCode ?? "SENTINEL_HOLD");
+      return c.json(
+        {
+          valid: false,
+          error: `Blocked by Sentinel autonomous watchdog (${sentinelEval.ruleCode}): ${sentinelEval.details}`,
+          code: "SENTINEL_HOLD",
+          sentinel: sentinelEval,
+        },
+        403,
+      );
+    }
+
+    clearPaymentRejections(body.intent.machineId);
+
     // Log the valid charge intent (audit logging in app schema)
     await recordSettledPaymentNonce(body.intent.machineId, nonceBigInt, {
       recipient: body.merchantAddress,
@@ -196,6 +227,7 @@ facilitatorRoute.post("/charge", async (c) => {
     });
   } catch (err) {
     if (err instanceof SettlementError) {
+      recordPaymentRejection(body.intent.machineId, err.code);
       if (err.code === "CAP_EXCEEDED_PER_TX" || err.code === "CAP_EXCEEDED_DAILY") {
         await recordSettledPaymentNonce(body.intent.machineId, nonceBigInt, {
           recipient: body.merchantAddress,
@@ -340,7 +372,45 @@ facilitatorRoute.post("/settle", async (c) => {
     return c.json({ status: "failed", error: verifyResult.error }, 400);
   }
 
-  // 3. Execute the settlement & record the nonce
+  // 3. Pre-checks and Sentinel Autonomous Watchdog evaluation
+  let preCheck: Awaited<ReturnType<typeof verifyMachinePreChecks>> | undefined;
+  try {
+    preCheck = await verifyMachinePreChecks({
+      machineId: body.intent.machineId,
+      amountUsdg: BigInt(body.intent.amountUsdg),
+      machineAccount: body.machineAccount,
+    });
+  } catch (err) {
+    if (err instanceof SettlementError) {
+      recordPaymentRejection(body.intent.machineId, err.code);
+      return c.json({ status: "failed", error: err.message, code: err.code }, err.httpStatus);
+    }
+  }
+
+  const sentinelEval = await evaluatePaymentAttempt({
+    machineId: body.intent.machineId,
+    machineAccount: preCheck?.account ?? body.machineAccount,
+    operator: preCheck?.operator,
+    amountUsdg: BigInt(body.intent.amountUsdg),
+    recipient: body.merchantAddress ?? "0x0000000000000000000000000000000000000000",
+    dailyCap: preCheck?.dailyCap,
+    dailySpent: preCheck?.dailySpent,
+  });
+
+  if (sentinelEval.action === "freeze" || sentinelEval.action === "hold") {
+    recordPaymentRejection(body.intent.machineId, sentinelEval.ruleCode ?? "SENTINEL_HOLD");
+    return c.json(
+      {
+        status: "failed",
+        error: `Blocked by Sentinel autonomous watchdog (${sentinelEval.ruleCode}): ${sentinelEval.details}`,
+        code: "SENTINEL_HOLD",
+        sentinel: sentinelEval,
+      },
+      403,
+    );
+  }
+
+  // 4. Execute the settlement & record the nonce
   try {
     const settlement = await executePaymentSettlement({
       intent: {
@@ -359,6 +429,8 @@ facilitatorRoute.post("/settle", async (c) => {
         body.merchantAddress ?? (process.env.FACILITATOR_MERCHANT_ADDRESS as Address),
       txHash: body.txHash,
     });
+
+    clearPaymentRejections(body.intent.machineId);
 
     return c.json({
       status: settlement.status,

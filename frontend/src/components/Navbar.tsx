@@ -48,7 +48,7 @@ export function Navbar() {
     { href: "/token", label: "$HEPH" },
     { href: "/map", label: "Map" },
     { href: "/passport", label: "Passport" },
-    { href: "/campaign", label: "Campaign" },
+    { href: "/partners", label: "Partners" },
     { href: "/fleet", label: "Fleet Pro" },
     { href: "/stake", label: "Stake" },
     { href: "/burn", label: "Burn" },

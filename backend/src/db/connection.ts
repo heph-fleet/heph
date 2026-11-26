@@ -142,6 +142,91 @@ export async function ensureSchemas(): Promise<void> {
       created_at timestamptz not null default now(),
       updated_at timestamptz not null default now()
     );
+
+    create table if not exists "${APP_SCHEMA}".sentinel_rules (
+      id text primary key,
+      machine_id text not null,
+      operator text not null,
+      rule_code text not null,
+      enabled boolean not null default true,
+      mode text not null default 'freeze',
+      threshold jsonb not null default '{}'::jsonb,
+      cooldown_until timestamptz,
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now()
+    );
+    create index if not exists sentinel_rules_machine_idx
+      on "${APP_SCHEMA}".sentinel_rules (lower(machine_id));
+
+    create table if not exists "${APP_SCHEMA}".sentinel_logs (
+      id text primary key,
+      machine_id text not null,
+      operator text not null,
+      rule_code text not null,
+      action_taken text not null,
+      details text not null,
+      evidence_payload jsonb not null default '{}'::jsonb,
+      tx_hash text,
+      created_at timestamptz not null default now()
+    );
+    create index if not exists sentinel_logs_machine_idx
+      on "${APP_SCHEMA}".sentinel_logs (lower(machine_id), created_at desc);
+
+    create table if not exists "${APP_SCHEMA}".partner_submissions (
+      id serial primary key,
+      submission_number text not null unique,
+      project_name text not null,
+      category text not null,
+      hardware_or_simulator text not null,
+      machine_id text not null,
+      tx_hash_freeze text not null,
+      tx_hash_unfreeze text not null,
+      tx_hash_payment_pre text not null,
+      tx_hash_payment_post text not null,
+      video_url text not null,
+      payout_wallet text not null,
+      contact text not null,
+      show_public boolean not null default false,
+      agreed_rules boolean not null default true,
+      temp_code text not null,
+      status text not null default 'received',
+      auto_check_passed boolean not null default false,
+      auto_check_details jsonb not null default '{}'::jsonb,
+      rejection_reason text,
+      reward_amount_usdg numeric(10, 2) not null default 0,
+      payout_tx_hash text,
+      submitted_at timestamptz not null default now(),
+      reviewed_at timestamptz,
+      paid_at timestamptz
+    );
+    create unique index if not exists partner_machine_idx
+      on "${APP_SCHEMA}".partner_submissions (lower(machine_id));
+    create unique index if not exists partner_tx_freeze_idx
+      on "${APP_SCHEMA}".partner_submissions (lower(tx_hash_freeze));
+    create unique index if not exists partner_tx_unfreeze_idx
+      on "${APP_SCHEMA}".partner_submissions (lower(tx_hash_unfreeze));
+    create unique index if not exists partner_tx_pay_pre_idx
+      on "${APP_SCHEMA}".partner_submissions (lower(tx_hash_payment_pre));
+    create unique index if not exists partner_tx_pay_post_idx
+      on "${APP_SCHEMA}".partner_submissions (lower(tx_hash_payment_post));
+    create index if not exists partner_status_idx
+      on "${APP_SCHEMA}".partner_submissions (status, submitted_at);
+
+    create table if not exists "${APP_SCHEMA}".partner_temp_codes (
+      code text primary key,
+      wallet text not null,
+      created_at timestamptz not null default now(),
+      expires_at timestamptz not null,
+      used boolean not null default false
+    );
+    create index if not exists partner_temp_wallet_idx
+      on "${APP_SCHEMA}".partner_temp_codes (lower(wallet), expires_at);
+
+    create table if not exists "${APP_SCHEMA}".partner_notify_subscribers (
+      id serial primary key,
+      email text not null unique,
+      created_at timestamptz not null default now()
+    );
   `);
 }
 

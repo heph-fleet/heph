@@ -133,7 +133,7 @@ describe("Backend API & Facilitator — Integration Test Suite", () => {
 
       const json = await res.json();
       expect(json.rail).toBeDefined();
-      expect(json.chainId).toBe(46630);
+      expect(json.chainId).toBe(Number(process.env.CHAIN_ID ?? 46630));
     });
 
     it("should verify and settle valid Payment402Intent signed by machine keystore", async () => {
@@ -152,8 +152,9 @@ describe("Backend API & Facilitator — Integration Test Suite", () => {
         deadline,
       };
 
+      const testChainId = BigInt(process.env.CHAIN_ID ?? 46630);
       const signature = await keystore.signTypedData({
-        domain: getHephFacilitatorDomain(ROUTER_ADDRESS, 46630n),
+        domain: getHephFacilitatorDomain(ROUTER_ADDRESS, testChainId),
         types: PAYMENT_402_TYPES,
         primaryType: "Payment402Intent",
         message: intent,

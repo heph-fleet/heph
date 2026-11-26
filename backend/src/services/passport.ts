@@ -13,6 +13,7 @@
 import { computeEffectiveTier } from "./effective-tier";
 import { buildOmnichainStatus, recordSyncEvent } from "./omnichain-keeper";
 import { LAYERZERO_EIDS } from "@heph/shared/chains";
+import { getMachineSentinelFreezeStatus } from "./sentinel-detector";
 
 export const BYTES32_RE = /^0x[0-9a-fA-F]{64}$/;
 export const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
@@ -216,7 +217,14 @@ export interface Passport {
     /** "enforced" only when the hook is active; "not_enforced" in Stage 1. */
     enforcement: "enforced" | "not_enforced" | "unknown";
   };
-  status: { machineFrozen: boolean; fleetFrozen: boolean; source: "rpc" | "indexer" };
+  status: {
+    machineFrozen: boolean;
+    fleetFrozen: boolean;
+    source: "rpc" | "indexer";
+    sentinelHeld?: boolean;
+    frozenBySentinel?: boolean;
+    sentinelReasonCode?: string | null;
+  };
   balances: { usdg: string | null; gasPrepaidUsdg: string | null };
   tier: string;
   violations: number;
@@ -384,6 +392,8 @@ export function createPassportService(opts: PassportServiceOptions) {
           ? live.machineFrozen
           : m.frozen;
 
+    const sentinelStatus = await getMachineSentinelFreezeStatus(machineId);
+
     return {
       machineId: ref?.alias ?? machineId,
       machineIdOnchain: machineId,
@@ -417,9 +427,12 @@ export function createPassportService(opts: PassportServiceOptions) {
         enforcement: live ? (live.hookActive ? "enforced" : "not_enforced") : "unknown",
       },
       status: {
-        machineFrozen: isMachineFrozen,
+        machineFrozen: isMachineFrozen || Boolean(sentinelStatus.frozenBySentinel),
         fleetFrozen: live ? live.fleetFrozen : false,
         source: live ? "rpc" : "indexer",
+        sentinelHeld: sentinelStatus.frozenBySentinel,
+        frozenBySentinel: sentinelStatus.frozenBySentinel,
+        sentinelReasonCode: sentinelStatus.reasonCode,
       },
       balances: {
         usdg: live ? live.usdgBalance : null,

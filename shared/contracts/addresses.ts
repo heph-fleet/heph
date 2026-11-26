@@ -7,6 +7,7 @@ export const addresses = {
     SurplusSweeper: "0xe25166baa539ee45d16b31b687e9f98881b8f909",
     PoolManager: "0x326a62455701a78b80dd1735e6796f9ab1a0bad2",
     PassportBroadcaster: "0xeb4de8502ff34a150c966f9a9bbee5dee1e0cd29",
+    SentinelGuardianModule: "0xcce3e5f1b86dfed753a7dd9f5d98214524ad4c14",
   },
   "31337": {
     Counter: "0x5FbDB2315678afecb367f032d93F642f64180aa3",

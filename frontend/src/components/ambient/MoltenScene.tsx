@@ -93,12 +93,22 @@ export function MoltenScene() {
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     // ---------- renderer, camera, light ----------
-    const renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true,
-      alpha: true,
-      preserveDrawingBuffer: true,
-    });
+    // Some environments (headless browsers, no-GPU VMs, crawlers) have no WebGL.
+    // Without this guard the thrown error unmounts the whole homepage.
+    const renderer = (() => {
+      try {
+        return new THREE.WebGLRenderer({
+          canvas,
+          antialias: true,
+          alpha: true,
+          preserveDrawingBuffer: true,
+        });
+      } catch (err) {
+        console.warn("[HEPH] WebGL unavailable, skipping 3D background", err);
+        return null;
+      }
+    })();
+    if (!renderer) return;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.shadowMap.enabled = true;

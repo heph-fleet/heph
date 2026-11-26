@@ -2103,7 +2103,7 @@ footer {
   transform: none;
 }
 
-/* Swarm Progressive Construction: Hidden at first, appears sharply once drawn by the cursor */
+/* Swarm Progressive Construction: Hidden at first for below-the-fold sections, appears cleanly once drawn */
 .swarm-target {
   opacity: 0 !important;
   transform: translateY(14px) scale(0.98) !important;
@@ -2113,6 +2113,16 @@ footer {
     transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Guarantee non-JS / instant crawler accessibility: never hide text when scripting is disabled */
+@media (scripting: none) {
+  .swarm-target,
+  .swarm-bg-target {
+    opacity: 1 !important;
+    transform: none !important;
+    pointer-events: auto !important;
+  }
+}
+
 .swarm-target.swarm-revealed {
   opacity: 1 !important;
   transform: translateY(0) scale(1) !important;
@@ -2120,10 +2130,14 @@ footer {
   animation: swarm-lock-flash 0.35s ease-out;
 }
 
-/* Header container frame */
-header.heph-header.swarm-target {
-  opacity: 0 !important;
-  transform: translateY(-6px) !important;
+/* Above-the-fold Header & Hero remain immediately visible at 0ms for instant paint & headless crawlers */
+header.heph-header.swarm-target,
+header.heph-header .swarm-target,
+section#top.swarm-target,
+section#top .swarm-target {
+  opacity: 1 !important;
+  transform: none !important;
+  pointer-events: auto !important;
 }
 
 header.heph-header.swarm-target.swarm-revealed {
@@ -2132,19 +2146,8 @@ header.heph-header.swarm-target.swarm-revealed {
   animation: swarm-lock-flash 0.35s ease-out;
 }
 
-/* Header items specifics */
-header.heph-header .swarm-target {
-  transform: translateY(4px) scale(0.98) !important;
-}
-
 header.heph-header .swarm-target.swarm-revealed {
   transform: translateY(0) scale(1) !important;
-}
-
-/* Hero Section frame */
-section#top.swarm-target {
-  opacity: 0 !important;
-  transform: translateY(6px) !important;
 }
 
 section#top.swarm-target.swarm-revealed {
@@ -4864,4 +4867,18 @@ pre {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+/* Partners 2x2 Grid (Strict 2 cards on top, 2 cards on bottom on desktop/tablet) */
+.partners-cards-2x2 {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 20px !important;
+}
+
+@media (max-width: 640px) {
+  .partners-cards-2x2 {
+    grid-template-columns: 1fr !important;
+    gap: 16px !important;
+  }
 }

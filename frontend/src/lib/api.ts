@@ -698,7 +698,7 @@ export interface FleetProMachine {
   account: string;
   operator: string;
   signer: string;
-  status: "ACTIVE" | "FROZEN";
+  status: "ACTIVE" | "FROZEN" | "SENTINEL_HOLD";
   frozen: boolean;
   tier: string;
   balanceUsdg: string; // raw 6 decimals
@@ -711,6 +711,8 @@ export interface FleetProMachine {
     type: string;
     txHash?: string;
   };
+  sentinelHeld?: boolean;
+  sentinelReason?: string | null;
 }
 
 export async function fetchFleetProSummary(): Promise<FleetProSummary> {
@@ -951,8 +953,8 @@ export function useFleetProMachineDetail(machineId: string | undefined, enabled 
     queryKey: ["fleetProMachineDetail", machineId],
     queryFn: () => fetchFleetProMachineDetail(machineId!),
     enabled: isApiReachable() && Boolean(machineId) && enabled,
-    staleTime: 5_000,
-    refetchInterval: 10_000,
+    staleTime: 1_000,
+    refetchInterval: 1_500, // Fast 1.5s refresh for real-time video demo
   });
 }
 
@@ -1033,4 +1035,260 @@ export function getFleetProExportCsvUrl(from?: string, to?: string, machineIds?:
   if (to) params.set("to", to);
   if (machineIds && machineIds.length > 0) params.set("machines", machineIds.join(","));
   return `${API_BASE_URL}/v1/fleet/export.csv?${params.toString()}`;
+}
+
+// --- Sentinel Autonomous Watchdog (HEPH v1.5) API ---
+
+export type SentinelRuleCode =
+  | "RATE_SPIKE"
+  | "REPEATED_REJECTS"
+  | "NEW_COUNTERPARTY"
+  | "CAP_VELOCITY"
+  | "OFF_HOURS"
+  | "USDG_DEPEG";
+
+export type SentinelRuleMode = "freeze" | "alert_only" | "disabled";
+
+export interface SentinelRuleItem {
+  ruleCode: SentinelRuleCode;
+  enabled: boolean;
+  mode: SentinelRuleMode;
+  threshold: Record<string, unknown>;
+  cooldownUntil?: string | null;
+}
+
+export interface SentinelLogItem {
+  id: string;
+  machineId?: string;
+  ruleCode: string;
+  actionTaken: "freeze" | "hold" | "alert" | "cooldown_skipped" | "unfreeze";
+  details: string;
+  evidencePayload: Record<string, unknown>;
+  txHash: string | null;
+  createdAt: string;
+}
+
+export interface SentinelStatusData {
+  machineId: string;
+  operator: string;
+  guarded: boolean;
+  held: boolean;
+  holdReason: string | null;
+  holdDetails: string | null;
+  holdTimestamp: number | null;
+  frozenOnChain: boolean;
+  rules: SentinelRuleItem[];
+}
+
+export async function fetchSentinelStatus(machineId: string): Promise<SentinelStatusData> {
+  const res = await fetch(
+    `${API_BASE_URL}/v1/fleet/sentinel/status/${encodeURIComponent(machineId)}`,
+    {
+      headers: getAuthHeaders(),
+      credentials: "include",
+    },
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export function useSentinelStatus(machineId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["sentinelStatus", machineId],
+    queryFn: () => fetchSentinelStatus(machineId!),
+    enabled: isApiReachable() && Boolean(machineId) && enabled,
+    staleTime: 1_000,
+    refetchInterval: 1_200, // Fast 1.2s polling so hold state reflects instantly
+  });
+}
+
+export async function fetchSentinelRules(machineId: string): Promise<SentinelRuleItem[]> {
+  const res = await fetch(
+    `${API_BASE_URL}/v1/fleet/sentinel/rules/${encodeURIComponent(machineId)}`,
+    {
+      headers: getAuthHeaders(),
+      credentials: "include",
+    },
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export function useSentinelRules(machineId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["sentinelRules", machineId],
+    queryFn: () => fetchSentinelRules(machineId!),
+    enabled: isApiReachable() && Boolean(machineId) && enabled,
+    staleTime: 10_000,
+  });
+}
+
+export async function updateSentinelRules(
+  machineId: string,
+  rules: SentinelRuleItem[],
+): Promise<boolean> {
+  const res = await fetch(
+    `${API_BASE_URL}/v1/fleet/sentinel/rules/${encodeURIComponent(machineId)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      credentials: "include",
+      body: JSON.stringify({ rules }),
+    },
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  return true;
+}
+
+export async function fetchSentinelLogs(machineId: string, limit = 20): Promise<SentinelLogItem[]> {
+  const res = await fetch(
+    `${API_BASE_URL}/v1/fleet/sentinel/logs/${encodeURIComponent(machineId)}?limit=${limit}`,
+    {
+      headers: getAuthHeaders(),
+      credentials: "include",
+    },
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  return json.data ?? [];
+}
+
+export function useSentinelLogs(machineId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["sentinelLogs", machineId],
+    queryFn: () => fetchSentinelLogs(machineId!),
+    enabled: isApiReachable() && Boolean(machineId) && enabled,
+    staleTime: 5_000,
+    refetchInterval: 8_000,
+  });
+}
+
+export async function unfreezeSentinelMachine(
+  machineId: string,
+): Promise<{ success: boolean; message: string; cooldownUntil: string }> {
+  const res = await fetch(
+    `${API_BASE_URL}/v1/fleet/sentinel/unfreeze/${encodeURIComponent(machineId)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      credentials: "include",
+    },
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function toggleSentinelGuard(
+  machineId: string,
+  enabled: boolean,
+): Promise<{ success: boolean; machineId: string; guarded: boolean }> {
+  const res = await fetch(
+    `${API_BASE_URL}/v1/fleet/sentinel/toggle/${encodeURIComponent(machineId)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      credentials: "include",
+      body: JSON.stringify({ enabled }),
+    },
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function resetSentinelRules(machineId: string): Promise<SentinelRuleItem[]> {
+  const res = await fetch(
+    `${API_BASE_URL}/v1/fleet/sentinel/reset/${encodeURIComponent(machineId)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      credentials: "include",
+    },
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export async function fetchFleetSentinelLogs(limit = 50): Promise<SentinelLogItem[]> {
+  const res = await fetch(`${API_BASE_URL}/v1/fleet/sentinel/fleet-logs?limit=${limit}`, {
+    headers: getAuthHeaders(),
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  return json.data ?? [];
+}
+
+export function useFleetSentinelLogs(enabled = true, limit = 50) {
+  return useQuery({
+    queryKey: ["fleetSentinelLogs", limit],
+    queryFn: () => fetchFleetSentinelLogs(limit),
+    enabled: isApiReachable() && enabled,
+    staleTime: 5_000,
+    refetchInterval: 8_000,
+  });
+}
+
+export async function fetchFleetSentinelStatus(): Promise<{ operator: string; guarded: boolean }> {
+  const res = await fetch(`${API_BASE_URL}/v1/fleet/sentinel/fleet-status`, {
+    headers: getAuthHeaders(),
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export function useFleetSentinelStatus(enabled = true) {
+  return useQuery({
+    queryKey: ["fleetSentinelStatus"],
+    queryFn: fetchFleetSentinelStatus,
+    enabled: isApiReachable() && enabled,
+    staleTime: 5_000,
+  });
+}
+
+export async function toggleFleetSentinelGuard(
+  enabled: boolean,
+): Promise<{ success: boolean; guarded: boolean }> {
+  const res = await fetch(`${API_BASE_URL}/v1/fleet/sentinel/fleet-toggle`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+    credentials: "include",
+    body: JSON.stringify({ enabled }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  return res.json();
 }

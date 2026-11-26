@@ -101,7 +101,12 @@ export function PassportDetailView({
     setTimeout(() => setCopiedTarget(null), 2000);
   };
 
-  const isFrozen = p.status.machineFrozen || p.status.fleetFrozen;
+  const isFrozen = Boolean(
+    p.status.machineFrozen ||
+    p.status.fleetFrozen ||
+    p.status.frozenBySentinel ||
+    p.status.sentinelHeld,
+  );
   const isHardware = p.keyType === "hardware-attested";
 
   // Spend Policy calculations
@@ -114,9 +119,11 @@ export function PassportDetailView({
   // Status text and LED color
   const statusColor = isFrozen ? "var(--bad)" : "var(--ok)";
   const statusText = isFrozen
-    ? p.status.fleetFrozen
-      ? "FLEET FROZEN"
-      : "MACHINE FROZEN"
+    ? p.status.frozenBySentinel || p.status.sentinelHeld
+      ? `FROZEN BY SENTINEL · ${p.status.sentinelReasonCode ?? "ANOMALY_DETECTED"}`
+      : p.status.fleetFrozen
+        ? "FLEET FROZEN"
+        : "MACHINE FROZEN"
     : "ACTIVE SENTINEL";
 
   return (
@@ -166,7 +173,17 @@ export function PassportDetailView({
               </span>
             )}
             <span className={`badge ${isFrozen ? "bad" : "ok"}`}>
-              {isFrozen ? "● FROZEN" : "● ACTIVE"}
+              {isFrozen ? (
+                p.status.frozenBySentinel || p.status.sentinelHeld ? (
+                  <span style={{ fontWeight: 800 }}>
+                    ● FROZEN BY SENTINEL · {p.status.sentinelReasonCode ?? "SECURITY_HOLD"}
+                  </span>
+                ) : (
+                  "● FROZEN"
+                )
+              ) : (
+                "● ACTIVE"
+              )}
             </span>
             <span
               className="badge"
@@ -288,13 +305,23 @@ export function PassportDetailView({
                 />
                 <path d="M12.5 6L8.5 12.5H12L11.5 18L15.5 11.5H12L12.5 6Z" fill="currentColor" />
               </svg>
-              SYSTEM KILL SWITCH ARMED: FROZEN
+              {p.status.frozenBySentinel || p.status.sentinelHeld
+                ? `FROZEN BY SENTINEL · ${p.status.sentinelReasonCode ?? "RULE_VIOLATION"}`
+                : "SYSTEM KILL SWITCH ARMED: FROZEN"}
             </strong>
             <span style={{ marginTop: "4px", display: "block" }}>
-              {p.status.fleetFrozen
-                ? "The whole operator fleet is frozen in MachineRegistry."
-                : "This individual machine is frozen in MachineRegistry."}{" "}
-              Autonomous transfers and swaps are blocked onchain. Read live via RPC.
+              {p.status.frozenBySentinel || p.status.sentinelHeld ? (
+                <>
+                  Autonomous kill switch engaged by Sentinel watchdog (
+                  <code>{p.status.sentinelReasonCode ?? "ANOMALY_DETECTED"}</code>). All automated
+                  swaps and facilitator settlements are blocked on-chain. Operator review &amp;
+                  unfreeze required.
+                </>
+              ) : p.status.fleetFrozen ? (
+                "The whole operator fleet is frozen in MachineRegistry. Autonomous transfers and swaps are blocked onchain. Read live via RPC."
+              ) : (
+                "This individual machine is frozen in MachineRegistry. Autonomous transfers and swaps are blocked onchain. Read live via RPC."
+              )}
             </span>
           </div>
         ) : (
