@@ -60,6 +60,8 @@ export function AdminPartnersView() {
   const [rejectionReason, setRejectionReason] = useState("");
   const [rewardCategory, setRewardCategory] = useState<"hardware" | "simulation">("hardware");
   const [payoutTxHash, setPayoutTxHash] = useState("");
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
 
   // Manual Review Checklist state
@@ -150,12 +152,13 @@ export function AdminPartnersView() {
       if (json.ok) {
         setReviewAction(null);
         setSelectedSubmission(null);
+        setModalError(null);
         fetchSubmissions();
       } else {
-        alert(json.error || "Action failed.");
+        setModalError(json.error || "Action failed.");
       }
     } catch {
-      alert("Network error.");
+      setModalError("Network error.");
     } finally {
       setActionLoading(false);
     }
@@ -165,6 +168,7 @@ export function AdminPartnersView() {
   const handlePaySubmit = async () => {
     if (!selectedSubmission) return;
     setActionLoading(true);
+    setModalError(null);
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (address) headers["x-admin-wallet"] = address;
@@ -184,12 +188,13 @@ export function AdminPartnersView() {
         setReviewAction(null);
         setSelectedSubmission(null);
         setPayoutTxHash("");
+        setModalError(null);
         fetchSubmissions();
       } else {
-        alert(json.error || "Payout recording failed.");
+        setModalError(json.error || "Payout recording failed.");
       }
     } catch {
-      alert("Network error.");
+      setModalError("Network error.");
     } finally {
       setActionLoading(false);
     }
@@ -198,14 +203,12 @@ export function AdminPartnersView() {
   // Handle Delete / Clean Demo Submission Action
   const handleDeleteSubmit = async () => {
     if (!selectedSubmission) return;
-    if (
-      !confirm(
-        `Are you sure you want to permanently delete submission #${selectedSubmission.id} (${selectedSubmission.submission_number})? This is useful for removing demo/test entries.`,
-      )
-    ) {
+    if (!confirmDelete) {
+      setConfirmDelete(true);
       return;
     }
     setActionLoading(true);
+    setModalError(null);
     try {
       const headers: Record<string, string> = {};
       if (address) headers["x-admin-wallet"] = address;
@@ -223,12 +226,14 @@ export function AdminPartnersView() {
       if (json.ok) {
         setReviewAction(null);
         setSelectedSubmission(null);
+        setConfirmDelete(false);
+        setModalError(null);
         fetchSubmissions();
       } else {
-        alert(json.error || "Delete failed.");
+        setModalError(json.error || "Delete failed.");
       }
     } catch {
-      alert("Network error.");
+      setModalError("Network error.");
     } finally {
       setActionLoading(false);
     }
@@ -303,7 +308,7 @@ export function AdminPartnersView() {
 
         <div className="py-2">
           {!authenticated ? (
-            /* Authentication Gate — Clean, compact, strictly contained card */
+            /* Authentication Gate - Clean, compact, strictly contained card */
             <div
               className="panel"
               style={{
@@ -639,7 +644,7 @@ export function AdminPartnersView() {
           )}
         </div>
 
-        {/* REVIEW / AUDIT MODAL — Standard, Clean, Well-Spaced Dialog */}
+        {/* REVIEW / AUDIT MODAL - Standard, Clean, Well-Spaced Dialog */}
         {selectedSubmission && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center"
@@ -711,7 +716,11 @@ export function AdminPartnersView() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setSelectedSubmission(null)}
+                  onClick={() => {
+                    setSelectedSubmission(null);
+                    setModalError(null);
+                    setConfirmDelete(false);
+                  }}
                   style={{
                     background: "transparent",
                     border: "1px solid var(--ln)",
@@ -727,7 +736,22 @@ export function AdminPartnersView() {
                 </button>
               </div>
 
-              {/* Video Proof Section — Clean English metadata without iframe */}
+              {modalError && (
+                <div
+                  style={{
+                    color: "var(--hot)",
+                    fontSize: "12px",
+                    padding: "8px 12px",
+                    border: "1px solid var(--hot)",
+                    background: "rgba(255, 90, 31, 0.08)",
+                    fontFamily: "var(--m)",
+                  }}
+                >
+                  {modalError}
+                </div>
+              )}
+
+              {/* Video Proof Section - Clean English metadata without iframe */}
               <div
                 style={{
                   border: "1px solid var(--ln)",
@@ -820,7 +844,7 @@ export function AdminPartnersView() {
                 </div>
               </div>
 
-              {/* Auto Check Details — Clean 2-column grid */}
+              {/* Auto Check Details - Clean 2-column grid */}
               <div
                 style={{
                   border: "1px solid var(--ln)",
@@ -1060,9 +1084,9 @@ export function AdminPartnersView() {
                       fontSize: "11px",
                       fontFamily: "var(--m)",
                       fontWeight: 700,
-                      background: "#1e1c1a",
-                      border: "1px solid #525252",
-                      color: "#e5e5e5",
+                      background: confirmDelete ? "rgba(255, 90, 31, 0.2)" : "#1e1c1a",
+                      border: confirmDelete ? "1px solid var(--hot)" : "1px solid #525252",
+                      color: confirmDelete ? "var(--hot)" : "#e5e5e5",
                       cursor: "pointer",
                       display: "inline-flex",
                       alignItems: "center",
@@ -1070,7 +1094,7 @@ export function AdminPartnersView() {
                     }}
                     title="Permanently remove demo/test submission"
                   >
-                    🗑 DELETE ENTRY
+                    {confirmDelete ? "⚠️ CONFIRM DELETE (CLICK AGAIN)" : "🗑 DELETE ENTRY"}
                   </button>
                 </div>
 

@@ -53,6 +53,10 @@ type Query {
   machineAgentss(where: machineAgentsFilter, orderBy: String, orderDirection: String, before: String, after: String, limit: Int): machineAgentsPage!
   accountActivity(id: String!): accountActivity
   accountActivitys(where: accountActivityFilter, orderBy: String, orderDirection: String, before: String, after: String, limit: Int): accountActivityPage!
+  sentinelEvents(id: String!): sentinelEvents
+  sentinelEventss(where: sentinelEventsFilter, orderBy: String, orderDirection: String, before: String, after: String, limit: Int): sentinelEventsPage!
+  passportBroadcasts(id: String!): passportBroadcasts
+  passportBroadcastss(where: passportBroadcastsFilter, orderBy: String, orderDirection: String, before: String, after: String, limit: Int): passportBroadcastsPage!
   _meta: Meta
 }
 
@@ -1645,6 +1649,244 @@ input accountActivityFilter {
   selector_ends_with: String
   selector_not_starts_with: String
   selector_not_ends_with: String
+  txHash: String
+  txHash_not: String
+  txHash_in: [String]
+  txHash_not_in: [String]
+  txHash_contains: String
+  txHash_not_contains: String
+  txHash_starts_with: String
+  txHash_ends_with: String
+  txHash_not_starts_with: String
+  txHash_not_ends_with: String
+  blockNumber: BigInt
+  blockNumber_not: BigInt
+  blockNumber_in: [BigInt]
+  blockNumber_not_in: [BigInt]
+  blockNumber_gt: BigInt
+  blockNumber_lt: BigInt
+  blockNumber_gte: BigInt
+  blockNumber_lte: BigInt
+  blockTimestamp: BigInt
+  blockTimestamp_not: BigInt
+  blockTimestamp_in: [BigInt]
+  blockTimestamp_not_in: [BigInt]
+  blockTimestamp_gt: BigInt
+  blockTimestamp_lt: BigInt
+  blockTimestamp_gte: BigInt
+  blockTimestamp_lte: BigInt
+}
+
+type sentinelEvents {
+  id: String!
+  kind: String!
+  machineId: String
+  operator: String
+  triggeredBy: String!
+  reasonCode: String
+  enabled: Boolean
+  txHash: String!
+  blockNumber: BigInt!
+  blockTimestamp: BigInt!
+}
+
+type sentinelEventsPage {
+  items: [sentinelEvents!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+input sentinelEventsFilter {
+  AND: [sentinelEventsFilter]
+  OR: [sentinelEventsFilter]
+  id: String
+  id_not: String
+  id_in: [String]
+  id_not_in: [String]
+  id_contains: String
+  id_not_contains: String
+  id_starts_with: String
+  id_ends_with: String
+  id_not_starts_with: String
+  id_not_ends_with: String
+  kind: String
+  kind_not: String
+  kind_in: [String]
+  kind_not_in: [String]
+  kind_contains: String
+  kind_not_contains: String
+  kind_starts_with: String
+  kind_ends_with: String
+  kind_not_starts_with: String
+  kind_not_ends_with: String
+  machineId: String
+  machineId_not: String
+  machineId_in: [String]
+  machineId_not_in: [String]
+  machineId_contains: String
+  machineId_not_contains: String
+  machineId_starts_with: String
+  machineId_ends_with: String
+  machineId_not_starts_with: String
+  machineId_not_ends_with: String
+  operator: String
+  operator_not: String
+  operator_in: [String]
+  operator_not_in: [String]
+  operator_contains: String
+  operator_not_contains: String
+  operator_starts_with: String
+  operator_ends_with: String
+  operator_not_starts_with: String
+  operator_not_ends_with: String
+  triggeredBy: String
+  triggeredBy_not: String
+  triggeredBy_in: [String]
+  triggeredBy_not_in: [String]
+  triggeredBy_contains: String
+  triggeredBy_not_contains: String
+  triggeredBy_starts_with: String
+  triggeredBy_ends_with: String
+  triggeredBy_not_starts_with: String
+  triggeredBy_not_ends_with: String
+  reasonCode: String
+  reasonCode_not: String
+  reasonCode_in: [String]
+  reasonCode_not_in: [String]
+  reasonCode_contains: String
+  reasonCode_not_contains: String
+  reasonCode_starts_with: String
+  reasonCode_ends_with: String
+  reasonCode_not_starts_with: String
+  reasonCode_not_ends_with: String
+  enabled: Boolean
+  enabled_not: Boolean
+  enabled_in: [Boolean]
+  enabled_not_in: [Boolean]
+  txHash: String
+  txHash_not: String
+  txHash_in: [String]
+  txHash_not_in: [String]
+  txHash_contains: String
+  txHash_not_contains: String
+  txHash_starts_with: String
+  txHash_ends_with: String
+  txHash_not_starts_with: String
+  txHash_not_ends_with: String
+  blockNumber: BigInt
+  blockNumber_not: BigInt
+  blockNumber_in: [BigInt]
+  blockNumber_not_in: [BigInt]
+  blockNumber_gt: BigInt
+  blockNumber_lt: BigInt
+  blockNumber_gte: BigInt
+  blockNumber_lte: BigInt
+  blockTimestamp: BigInt
+  blockTimestamp_not: BigInt
+  blockTimestamp_in: [BigInt]
+  blockTimestamp_not_in: [BigInt]
+  blockTimestamp_gt: BigInt
+  blockTimestamp_lt: BigInt
+  blockTimestamp_gte: BigInt
+  blockTimestamp_lte: BigInt
+}
+
+type passportBroadcasts {
+  id: String!
+  machineId: String!
+  dstEid: Int!
+  version: BigInt!
+  operator: String!
+  smartAccount: String!
+  tier: Int!
+  machineFrozen: Boolean!
+  fleetFrozen: Boolean!
+  txHash: String!
+  blockNumber: BigInt!
+  blockTimestamp: BigInt!
+}
+
+type passportBroadcastsPage {
+  items: [passportBroadcasts!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+input passportBroadcastsFilter {
+  AND: [passportBroadcastsFilter]
+  OR: [passportBroadcastsFilter]
+  id: String
+  id_not: String
+  id_in: [String]
+  id_not_in: [String]
+  id_contains: String
+  id_not_contains: String
+  id_starts_with: String
+  id_ends_with: String
+  id_not_starts_with: String
+  id_not_ends_with: String
+  machineId: String
+  machineId_not: String
+  machineId_in: [String]
+  machineId_not_in: [String]
+  machineId_contains: String
+  machineId_not_contains: String
+  machineId_starts_with: String
+  machineId_ends_with: String
+  machineId_not_starts_with: String
+  machineId_not_ends_with: String
+  dstEid: Int
+  dstEid_not: Int
+  dstEid_in: [Int]
+  dstEid_not_in: [Int]
+  dstEid_gt: Int
+  dstEid_lt: Int
+  dstEid_gte: Int
+  dstEid_lte: Int
+  version: BigInt
+  version_not: BigInt
+  version_in: [BigInt]
+  version_not_in: [BigInt]
+  version_gt: BigInt
+  version_lt: BigInt
+  version_gte: BigInt
+  version_lte: BigInt
+  operator: String
+  operator_not: String
+  operator_in: [String]
+  operator_not_in: [String]
+  operator_contains: String
+  operator_not_contains: String
+  operator_starts_with: String
+  operator_ends_with: String
+  operator_not_starts_with: String
+  operator_not_ends_with: String
+  smartAccount: String
+  smartAccount_not: String
+  smartAccount_in: [String]
+  smartAccount_not_in: [String]
+  smartAccount_contains: String
+  smartAccount_not_contains: String
+  smartAccount_starts_with: String
+  smartAccount_ends_with: String
+  smartAccount_not_starts_with: String
+  smartAccount_not_ends_with: String
+  tier: Int
+  tier_not: Int
+  tier_in: [Int]
+  tier_not_in: [Int]
+  tier_gt: Int
+  tier_lt: Int
+  tier_gte: Int
+  tier_lte: Int
+  machineFrozen: Boolean
+  machineFrozen_not: Boolean
+  machineFrozen_in: [Boolean]
+  machineFrozen_not_in: [Boolean]
+  fleetFrozen: Boolean
+  fleetFrozen_not: Boolean
+  fleetFrozen_in: [Boolean]
+  fleetFrozen_not_in: [Boolean]
   txHash: String
   txHash_not: String
   txHash_in: [String]

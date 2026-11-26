@@ -1497,7 +1497,7 @@ export function MachinePassportView({ initialId }: { initialId?: string }) {
                         </span>
                         <span style={{ font: "11.5px var(--m)", color: "var(--mut)" }}>
                           {m.frozen
-                            ? "Talos emergency freeze active — swaps blocked"
+                            ? "Talos emergency freeze active: swaps blocked"
                             : m.revoked
                               ? "Physical session key revoked permanently"
                               : "Hardware account online & attestation valid"}

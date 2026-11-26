@@ -12,15 +12,17 @@ RUN apt-get update && apt-get install -y curl && \
 # Copy the workspace configuration
 COPY package.json bun.lock tsconfig.json tsconfig.base.json ./
 COPY shared ./shared
+COPY packages ./packages
 COPY backend ./backend
 COPY indexer ./indexer
 COPY sdk ./sdk
 
 # Adjust the monorepo workspace for the backend container (without frontend & contracts)
-RUN bun -e "const fs = require('fs'); const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')); pkg.workspaces = ['shared', 'backend', 'indexer', 'sdk']; fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2));"
+RUN bun -e "const fs = require('fs'); const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')); pkg.workspaces = ['shared', 'packages/*', 'backend', 'indexer', 'sdk']; fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2));"
 
 # Install dependencies & build
 RUN bun install
+RUN bun run build:anamnesis
 RUN bun run build:sdk
 RUN bun run build:backend
 RUN cd indexer && bun run codegen

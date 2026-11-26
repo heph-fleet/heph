@@ -6,6 +6,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const contractsDir = join(root, "contracts");
 const outDir = join(root, "shared", "contracts");
 const defaultContracts = [
+  "AnamnesisAnchor",
   "BurnVault",
   "Counter",
   "CreatorFeeSplitter",

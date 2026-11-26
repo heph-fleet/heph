@@ -6,13 +6,13 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Light the forge · HEPH Machine Passport Campaign",
   description: "Register your machine on HEPH and earn up to $100 USDG. Closes Nov 25, 23:59 UTC.",
-  alternates: { canonical: "/campaign" },
+  alternates: { canonical: "https://www.hephfleet.tech/campaign" },
   openGraph: {
     title: "Light the forge · HEPH Machine Passport Campaign",
     description:
       "Register your machine on HEPH and earn up to $100 USDG. Closes Nov 25, 23:59 UTC.",
     type: "website",
-    url: "https://hephfleet.tech/campaign",
+    url: "https://www.hephfleet.tech/campaign",
   },
   twitter: {
     card: "summary_large_image",

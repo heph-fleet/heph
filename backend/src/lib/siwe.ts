@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { type Address, type Hex, verifyMessage } from "viem";
+import { getActiveChainId } from "@heph/shared/chains";
 
 export interface SiweParsedMessage {
   domain: string;
@@ -67,7 +68,7 @@ export function parseSiweMessage(message: string): SiweParsedMessage | null {
     let statement: string | undefined;
     let uri = "";
     let version = "1";
-    let chainId = 46630;
+    let chainId: number = getActiveChainId();
     let nonce = "";
     let issuedAt = "";
     let expirationTime: string | undefined;

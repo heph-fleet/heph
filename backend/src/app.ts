@@ -16,6 +16,7 @@ import campaignRoute from "./routes/campaign";
 import fleetRoute from "./routes/fleet";
 import sentinelRoute from "./routes/sentinel";
 import partnersRoute from "./routes/partners";
+import memoryRoute from "./routes/memory";
 
 const app = new Hono();
 
@@ -145,5 +146,6 @@ app.route("/v1/fleet/sentinel", sentinelRoute);
 app.route("/api/sentinel", sentinelRoute);
 app.route("/v1/partners", partnersRoute);
 app.route("/api/partners", partnersRoute);
+app.route("/v1/memory", memoryRoute);
 
 export default app;

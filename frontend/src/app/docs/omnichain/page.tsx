@@ -6,11 +6,22 @@ export const metadata: Metadata = {
   description:
     "Developer guide for verifying HEPH Machine Passports cross-chain on Arbitrum One and Base via LayerZero V2 messaging.",
   alternates: {
-    canonical: "/docs/omnichain",
+    canonical: "https://www.hephfleet.tech/docs/omnichain",
   },
   openGraph: {
     title: "Omnichain Machine Passport Guide · HEPH",
     description: "Verify physical hardware agent status from Arbitrum and Base without moving funds.",
+    url: "https://www.hephfleet.tech/docs/omnichain",
+    siteName: "HEPH Protocol",
+    images: [{ url: "/brand/heph-logo.png", width: 1254, height: 1254, alt: "HEPH Omnichain" }],
+    type: "article",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Omnichain Machine Passport Guide · HEPH",
+    description: "Verify physical hardware agent status from Arbitrum and Base without moving funds.",
+    images: ["/brand/heph-logo.png"],
+    creator: "@heph_ai",
   },
 };
 

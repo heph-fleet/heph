@@ -13,8 +13,10 @@ import {
   machines,
   operators,
   paymasterCharges,
+  passportBroadcasts,
   policyViolations,
   protocolFees,
+  sentinelEvents,
   stakes,
   subscriptions,
   swaps,
@@ -572,4 +574,85 @@ ponder.on("HephAccount:Executed", async ({ event, context }) => {
     }
   }
   await context.db.insert(accountActivity).values({ ...base, kind: "call", selector });
+});
+
+// --- SentinelGuardianModule Event Handlers ---
+
+ponder.on("SentinelGuardianModule:SentinelMachineFrozen", async ({ event, context }) => {
+  await context.db.insert(sentinelEvents).values({
+    id: `${event.transaction.hash}:${event.log.logIndex}`,
+    kind: "machine_frozen",
+    machineId: event.args.machineId,
+    operator: null,
+    triggeredBy: event.args.triggeredBy.toLowerCase(),
+    reasonCode: event.args.reasonCode,
+    enabled: null,
+    txHash: event.transaction.hash,
+    blockNumber: event.block.number,
+    blockTimestamp: event.block.timestamp,
+  });
+});
+
+ponder.on("SentinelGuardianModule:SentinelFleetFrozen", async ({ event, context }) => {
+  await context.db.insert(sentinelEvents).values({
+    id: `${event.transaction.hash}:${event.log.logIndex}`,
+    kind: "fleet_frozen",
+    machineId: null,
+    operator: event.args.operator.toLowerCase(),
+    triggeredBy: event.args.triggeredBy.toLowerCase(),
+    reasonCode: event.args.reasonCode,
+    enabled: null,
+    txHash: event.transaction.hash,
+    blockNumber: event.block.number,
+    blockTimestamp: event.block.timestamp,
+  });
+});
+
+ponder.on("SentinelGuardianModule:SentinelGuardedUpdated", async ({ event, context }) => {
+  await context.db.insert(sentinelEvents).values({
+    id: `${event.transaction.hash}:${event.log.logIndex}`,
+    kind: "machine_guarded",
+    machineId: event.args.machineId,
+    operator: event.args.operator.toLowerCase(),
+    triggeredBy: event.args.operator.toLowerCase(),
+    reasonCode: null,
+    enabled: event.args.enabled,
+    txHash: event.transaction.hash,
+    blockNumber: event.block.number,
+    blockTimestamp: event.block.timestamp,
+  });
+});
+
+ponder.on("SentinelGuardianModule:SentinelFleetGuardedUpdated", async ({ event, context }) => {
+  await context.db.insert(sentinelEvents).values({
+    id: `${event.transaction.hash}:${event.log.logIndex}`,
+    kind: "fleet_guarded",
+    machineId: null,
+    operator: event.args.operator.toLowerCase(),
+    triggeredBy: event.args.operator.toLowerCase(),
+    reasonCode: null,
+    enabled: event.args.enabled,
+    txHash: event.transaction.hash,
+    blockNumber: event.block.number,
+    blockTimestamp: event.block.timestamp,
+  });
+});
+
+// --- PassportBroadcaster Event Handlers ---
+
+ponder.on("PassportBroadcaster:PassportBroadcasted", async ({ event, context }) => {
+  await context.db.insert(passportBroadcasts).values({
+    id: `${event.transaction.hash}:${event.log.logIndex}`,
+    machineId: event.args.machineId,
+    dstEid: Number(event.args.dstEid),
+    version: event.args.version,
+    operator: event.args.state.operator.toLowerCase(),
+    smartAccount: event.args.state.smartAccount.toLowerCase(),
+    tier: Number(event.args.state.tier),
+    machineFrozen: event.args.state.machineFrozen,
+    fleetFrozen: event.args.state.fleetFrozen,
+    txHash: event.transaction.hash,
+    blockNumber: event.block.number,
+    blockTimestamp: event.block.timestamp,
+  });
 });

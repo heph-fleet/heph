@@ -334,16 +334,21 @@ describe("Backend API & Facilitator — Integration Test Suite", () => {
       it("rejects ERC-4337 settlement with HTTP 502 when the bundler is unreachable", async () => {
         delete process.env.PAYMENT_SETTLEMENT_MODE;
         process.env.BUNDLER_RPC_URL = "http://127.0.0.1:1";
-        const res = await settleRequest(9002, {
-          rail: "erc4337-paymaster",
-          machineAccount: EXPECTED_ADDRESS,
-        });
-        expect(res.status).toBe(502);
-        const json = await res.json();
-        expect(json.code).toBe("BUNDLER_REJECTED");
-        expect(json.accessToken).toBeUndefined();
-        expect(json.txHash).toBeUndefined();
-      });
+        process.env.BUNDLER_TIMEOUT_MS = "1000";
+        try {
+          const res = await settleRequest(9002, {
+            rail: "erc4337-paymaster",
+            machineAccount: EXPECTED_ADDRESS,
+          });
+          expect(res.status).toBe(502);
+          const json = await res.json();
+          expect(json.code).toBe("BUNDLER_REJECTED");
+          expect(json.accessToken).toBeUndefined();
+          expect(json.txHash).toBeUndefined();
+        } finally {
+          delete process.env.BUNDLER_TIMEOUT_MS;
+        }
+      }, 10000);
 
       it("does not consume the nonce when settlement fails, so a retry can succeed", async () => {
         delete process.env.PAYMENT_SETTLEMENT_MODE;

@@ -18,6 +18,7 @@ import {
   evaluatePaymentAttempt,
   recordPaymentRejection,
 } from "../services/sentinel-detector";
+import { recordFacilitatorRejectionToMemory } from "../services/memory-outbox";
 
 const facilitatorRoute = new Hono();
 
@@ -122,6 +123,7 @@ facilitatorRoute.get("/charge/:id", (c) => {
  * freeze status, and Talos spending caps.
  */
 facilitatorRoute.post("/charge", async (c) => {
+  const facilitatorRequestId = `req_${crypto.randomUUID()}`;
   const body = await c.req.json<{
     intent: {
       machineId: Hash;
@@ -192,11 +194,20 @@ facilitatorRoute.post("/charge", async (c) => {
 
     if (sentinelEval.action === "freeze" || sentinelEval.action === "hold") {
       recordPaymentRejection(body.intent.machineId, sentinelEval.ruleCode ?? "SENTINEL_HOLD");
+      await recordFacilitatorRejectionToMemory({
+        machineId: body.intent.machineId,
+        requestId: facilitatorRequestId,
+        rawCode: "SENTINEL_HOLD",
+        amountUsdg: body.intent.amountUsdg,
+        merchantAddress: body.merchantAddress,
+        endpoint: "/v1/charge",
+      });
       return c.json(
         {
           valid: false,
           error: `Blocked by Sentinel autonomous watchdog (${sentinelEval.ruleCode}): ${sentinelEval.details}`,
           code: "SENTINEL_HOLD",
+          requestId: facilitatorRequestId,
           sentinel: sentinelEval,
         },
         403,
@@ -215,6 +226,7 @@ facilitatorRoute.post("/charge", async (c) => {
     return c.json({
       valid: true,
       status: "authorized",
+      requestId: facilitatorRequestId,
       machineId: body.intent.machineId,
       amountUsdg: body.intent.amountUsdg,
       signer: verifyResult.recoveredAddress,
@@ -228,6 +240,22 @@ facilitatorRoute.post("/charge", async (c) => {
   } catch (err) {
     if (err instanceof SettlementError) {
       recordPaymentRejection(body.intent.machineId, err.code);
+      if (
+        err.code === "CAP_EXCEEDED_PER_TX" ||
+        err.code === "CAP_EXCEEDED_DAILY" ||
+        err.code === "MACHINE_FROZEN" ||
+        err.code === "FLEET_FROZEN" ||
+        err.code === "SENTINEL_HOLD"
+      ) {
+        await recordFacilitatorRejectionToMemory({
+          machineId: body.intent.machineId,
+          requestId: facilitatorRequestId,
+          rawCode: err.code,
+          amountUsdg: body.intent.amountUsdg,
+          merchantAddress: body.merchantAddress,
+          endpoint: "/v1/charge",
+        });
+      }
       if (err.code === "CAP_EXCEEDED_PER_TX" || err.code === "CAP_EXCEEDED_DAILY") {
         await recordSettledPaymentNonce(body.intent.machineId, nonceBigInt, {
           recipient: body.merchantAddress,
@@ -235,7 +263,10 @@ facilitatorRoute.post("/charge", async (c) => {
           status: "blocked_by_cap",
         });
       }
-      return c.json({ valid: false, error: err.message, code: err.code }, err.httpStatus);
+      return c.json(
+        { valid: false, error: err.message, code: err.code, requestId: facilitatorRequestId },
+        err.httpStatus,
+      );
     }
     const msg = err instanceof Error ? err.message : String(err);
     return c.json({ valid: false, error: msg, code: "PRECHECK_FAILED" }, 500);
@@ -322,6 +353,7 @@ facilitatorRoute.post("/verify", async (c) => {
  * x402 payment settlement and access token issuance
  */
 facilitatorRoute.post("/settle", async (c) => {
+  const facilitatorRequestId = `req_${crypto.randomUUID()}`;
   const body = await c.req.json<{
     intent: {
       machineId: Hash;
@@ -383,7 +415,26 @@ facilitatorRoute.post("/settle", async (c) => {
   } catch (err) {
     if (err instanceof SettlementError) {
       recordPaymentRejection(body.intent.machineId, err.code);
-      return c.json({ status: "failed", error: err.message, code: err.code }, err.httpStatus);
+      if (
+        err.code === "CAP_EXCEEDED_PER_TX" ||
+        err.code === "CAP_EXCEEDED_DAILY" ||
+        err.code === "MACHINE_FROZEN" ||
+        err.code === "FLEET_FROZEN" ||
+        err.code === "SENTINEL_HOLD"
+      ) {
+        await recordFacilitatorRejectionToMemory({
+          machineId: body.intent.machineId,
+          requestId: facilitatorRequestId,
+          rawCode: err.code,
+          amountUsdg: body.intent.amountUsdg,
+          merchantAddress: body.merchantAddress,
+          endpoint: "/v1/settle",
+        });
+      }
+      return c.json(
+        { status: "failed", error: err.message, code: err.code, requestId: facilitatorRequestId },
+        err.httpStatus,
+      );
     }
   }
 
@@ -399,11 +450,20 @@ facilitatorRoute.post("/settle", async (c) => {
 
   if (sentinelEval.action === "freeze" || sentinelEval.action === "hold") {
     recordPaymentRejection(body.intent.machineId, sentinelEval.ruleCode ?? "SENTINEL_HOLD");
+    await recordFacilitatorRejectionToMemory({
+      machineId: body.intent.machineId,
+      requestId: facilitatorRequestId,
+      rawCode: "SENTINEL_HOLD",
+      amountUsdg: body.intent.amountUsdg,
+      merchantAddress: body.merchantAddress,
+      endpoint: "/v1/settle",
+    });
     return c.json(
       {
         status: "failed",
         error: `Blocked by Sentinel autonomous watchdog (${sentinelEval.ruleCode}): ${sentinelEval.details}`,
         code: "SENTINEL_HOLD",
+        requestId: facilitatorRequestId,
         sentinel: sentinelEval,
       },
       403,
@@ -448,6 +508,25 @@ facilitatorRoute.post("/settle", async (c) => {
     });
   } catch (err) {
     if (err instanceof SettlementError) {
+      if (
+        err.code === "CAP_EXCEEDED_PER_TX" ||
+        err.code === "CAP_EXCEEDED_DAILY" ||
+        err.code === "MACHINE_FROZEN" ||
+        err.code === "FLEET_FROZEN" ||
+        err.code === "SENTINEL_HOLD" ||
+        err.code === "BUNDLER_REJECTED"
+      ) {
+        const bundlerFreeze =
+          err.code === "BUNDLER_REJECTED" && /frozen|machinefrozen|fleetfrozen/i.test(err.message);
+        await recordFacilitatorRejectionToMemory({
+          machineId: body.intent.machineId,
+          requestId: facilitatorRequestId,
+          rawCode: bundlerFreeze ? "MachineFrozen" : err.code,
+          amountUsdg: body.intent.amountUsdg,
+          merchantAddress: body.merchantAddress,
+          endpoint: "/v1/settle:bundler",
+        });
+      }
       if (body.intent?.machineId && nonceBigInt) {
         await recordSettledPaymentNonce(body.intent.machineId, nonceBigInt, {
           recipient: body.merchantAddress,
@@ -458,7 +537,10 @@ facilitatorRoute.post("/settle", async (c) => {
               : "blocked_by_policy",
         });
       }
-      return c.json({ status: "failed", error: err.message, code: err.code }, err.httpStatus);
+      return c.json(
+        { status: "failed", error: err.message, code: err.code, requestId: facilitatorRequestId },
+        err.httpStatus,
+      );
     }
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.includes("NONCE_REPLAYED")) {

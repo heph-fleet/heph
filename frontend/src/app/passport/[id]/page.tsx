@@ -22,9 +22,22 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return {
     title: `${name} · Machine Passport · HEPH`,
     description,
-    alternates: { canonical: `/passport/${canonicalId}` },
-    openGraph: { title: `${name} · Machine Passport`, description, type: "website" },
-    twitter: { card: "summary_large_image", title: `${name} · Machine Passport`, description },
+    alternates: { canonical: `https://www.hephfleet.tech/passport/${canonicalId}` },
+    openGraph: {
+      title: `${name} · Machine Passport · HEPH`,
+      description,
+      url: `https://www.hephfleet.tech/passport/${canonicalId}`,
+      siteName: "HEPH Protocol",
+      images: [{ url: "/brand/heph-logo.png", width: 1254, height: 1254, alt: `${name} Passport` }],
+      type: "website",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${name} · Machine Passport · HEPH`,
+      description,
+      images: ["/brand/heph-logo.png"],
+      creator: "@heph_ai",
+    },
   };
 }
 

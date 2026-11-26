@@ -932,9 +932,11 @@ export async function executePaymentSettlement(params: {
 
     let bundlerRes: { result?: Hash; error?: { message?: string } };
     try {
+      const timeoutMs = Number(process.env.BUNDLER_TIMEOUT_MS ?? 2500);
       const res = await fetch(bundlerRpcUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(timeoutMs),
         body: JSON.stringify({
           jsonrpc: "2.0",
           id: 1,

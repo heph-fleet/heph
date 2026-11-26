@@ -1292,3 +1292,286 @@ export async function toggleFleetSentinelGuard(
   }
   return res.json();
 }
+
+// ==========================================
+// 7. HEPH ANAMNESIS (MEMORY LAYER v1.6)
+// ==========================================
+
+export type MemoryFinalityStage = "Recorded" | "Anchored" | "Posted to Ethereum" | "Final";
+
+export interface MemoryRecordListItem {
+  seq: number;
+  type: number;
+  typeName: string;
+  timestamp: number;
+  summary: string;
+  evidence: "enforced";
+  finality: MemoryFinalityStage;
+  epoch: number | null;
+  txHash: string | null;
+  anchorTxHash: string | null;
+  recordHash: string;
+  prevHash: string;
+  shredded: boolean;
+}
+
+export interface MemoryRecordDetail extends MemoryRecordListItem {
+  version: number;
+  machineId: string;
+  sourceRef: string;
+  payloadHash: string;
+  canonicalPayload: Record<string, unknown> | null;
+  rawCanonicalJson: string | null;
+  salt: string | null;
+  logIndex: number | null;
+  blockNumber: number | null;
+}
+
+export interface MemoryProofBundleResponse {
+  record: MemoryRecordDetail;
+  prevChain: {
+    prevSeq: number | null;
+    prevHash: string;
+  };
+  recordProof: string[];
+  machineLeaf: {
+    machineId: string;
+    fromSeq: number;
+    toSeq: number;
+    machineRoot: string;
+    lastRecordHash: string;
+    leafHash: string;
+  } | null;
+  epochProof: string[];
+  epoch: {
+    epoch: number;
+    root: string;
+    prevRoot: string;
+    machineCount: number;
+    recordCount: number;
+    urgent: boolean;
+    txHash: string | null;
+    anchoredAt: number | null;
+    finality: MemoryFinalityStage;
+  } | null;
+  contract: {
+    chainId: number;
+    address: string | null;
+  };
+}
+
+export interface MemoryEpochDetail {
+  epoch: number;
+  root: string;
+  prevRoot: string;
+  machineCount: number;
+  recordCount: number;
+  urgent: boolean;
+  status: string;
+  finality: MemoryFinalityStage;
+  txHash: string | null;
+  blockNumber: number | null;
+  gasUsed: string | null;
+  gasCostUsd: string | null;
+  anchoredAt: number | null;
+  l1PostedAt: number | null;
+  finalizedAt: number | null;
+  explorerUrl: string | null;
+}
+
+export interface MemoryGlobalStats {
+  totalRecords: number;
+  totalEpochs: number;
+  anchoredEpochs: number;
+  trackedMachines: number;
+  lastAnchor: {
+    epoch: number;
+    root: string;
+    txHash: string | null;
+    anchoredAt: number | null;
+    finality: MemoryFinalityStage;
+    machineCount: number;
+    recordCount: number;
+    explorerUrl: string | null;
+  } | null;
+  recentEpochs: MemoryEpochDetail[];
+  contracts: {
+    chainId: number;
+    anchorAddress: string | null;
+    anchorerAddress: string | null;
+    explorerBaseUrl: string;
+  };
+}
+
+export interface MemoryMachineSummary {
+  machineId: string;
+  alias: string | null;
+  label: string | null;
+  operator: string | null;
+  totalRecords: number;
+  firstRecordAt: number | null;
+  lastAnchorAt: number | null;
+  lastEpoch: number | null;
+  lastAnchorTx: string | null;
+  intact: boolean;
+  gapAtSeq: number | null;
+  chainReason: string | null;
+}
+
+export interface MemoryMachineTimelineResponse {
+  summary: MemoryMachineSummary;
+  items: MemoryRecordListItem[];
+  nextCursor: number | null;
+}
+
+export interface MemoryFleetItem extends MemoryRecordListItem {
+  machineId: string;
+  machineLabel: string;
+}
+
+export async function fetchMemoryStats(): Promise<MemoryGlobalStats> {
+  const res = await fetch(`${API_BASE_URL}/v1/memory/stats`, { cache: "no-store" });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err?.error?.message || `HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export function useMemoryStats(enabled = true) {
+  return useQuery({
+    queryKey: ["anamnesisStats"],
+    queryFn: fetchMemoryStats,
+    enabled: isApiReachable() && enabled,
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+  });
+}
+
+export async function fetchMachineMemory(
+  machineId: string,
+  params?: { cursor?: number | null; limit?: number; type?: string | null },
+): Promise<MemoryMachineTimelineResponse> {
+  const url = new URL(`${API_BASE_URL}/v1/memory/${encodeURIComponent(machineId)}`);
+  if (params?.limit) url.searchParams.set("limit", String(params.limit));
+  if (params?.cursor != null) url.searchParams.set("cursor", String(params.cursor));
+  if (params?.type && params.type !== "ALL") url.searchParams.set("type", params.type);
+
+  const res = await fetch(url.toString(), {
+    headers: getAuthHeaders(),
+    credentials: "include",
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err?.error?.message || `HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export function useMachineMemory(
+  machineId: string,
+  params?: { cursor?: number | null; limit?: number; type?: string | null },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: [
+      "machineMemory",
+      machineId,
+      params?.cursor ?? null,
+      params?.limit ?? 50,
+      params?.type ?? "ALL",
+    ],
+    queryFn: () => fetchMachineMemory(machineId, params),
+    enabled: Boolean(machineId) && isApiReachable() && enabled,
+    staleTime: 2_000,
+    refetchInterval: 2_000, // Fast 2s auto-polling so live killswitch freeze appears immediately in video
+  });
+}
+
+export async function fetchMemoryRecordDetail(
+  machineId: string,
+  seq: number,
+): Promise<MemoryRecordDetail> {
+  const res = await fetch(`${API_BASE_URL}/v1/memory/${encodeURIComponent(machineId)}/${seq}`, {
+    headers: getAuthHeaders(),
+    credentials: "include",
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err?.error?.message || `HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export async function fetchMemoryRecordProof(
+  machineId: string,
+  seq: number,
+): Promise<MemoryProofBundleResponse> {
+  const res = await fetch(
+    `${API_BASE_URL}/v1/memory/${encodeURIComponent(machineId)}/${seq}/proof`,
+    {
+      headers: getAuthHeaders(),
+      credentials: "include",
+      cache: "no-store",
+    },
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err?.error?.message || `HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export async function fetchFleetMemory(params?: {
+  cursor?: string | null;
+  limit?: number;
+  type?: string | null;
+}): Promise<{ items: MemoryFleetItem[]; nextCursor: string | null }> {
+  const url = new URL(`${API_BASE_URL}/v1/memory/fleet`);
+  if (params?.limit) url.searchParams.set("limit", String(params.limit));
+  if (params?.cursor) url.searchParams.set("cursor", String(params.cursor));
+  if (params?.type && params.type !== "ALL") url.searchParams.set("type", params.type);
+
+  const res = await fetch(url.toString(), {
+    headers: getAuthHeaders(),
+    credentials: "include",
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err?.error?.message || `HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export function useFleetMemory(
+  params?: { cursor?: string | null; limit?: number; type?: string | null },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["fleetMemory", params?.cursor ?? null, params?.limit ?? 50, params?.type ?? "ALL"],
+    queryFn: () => fetchFleetMemory(params),
+    enabled: isApiReachable() && enabled,
+    staleTime: 10_000,
+  });
+}
+
+export async function exportMachineMemoryJsonl(machineId: string): Promise<string> {
+  const res = await fetch(`${API_BASE_URL}/v1/memory/${encodeURIComponent(machineId)}/export`, {
+    headers: getAuthHeaders(),
+    credentials: "include",
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err?.error?.message || `HTTP ${res.status}`);
+  }
+  return res.text();
+}

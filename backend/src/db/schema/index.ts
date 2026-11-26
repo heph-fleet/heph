@@ -187,3 +187,129 @@ export type PartnerTempCode = typeof partnerTempCodes.$inferSelect;
 export type NewPartnerTempCode = typeof partnerTempCodes.$inferInsert;
 export type PartnerNotifySubscriber = typeof partnerNotifySubscribers.$inferSelect;
 export type NewPartnerNotifySubscriber = typeof partnerNotifySubscribers.$inferInsert;
+
+/**
+ * app.memory_records (STRICT APPEND-ONLY — Anamnesis v1.6)
+ * Only INSERT and SELECT are permitted at DB trigger/role level.
+ * Mutable payload/salt data (for crypto-shredding) and epoch assignments live in separate tables.
+ */
+export const memoryRecords = appSchema.table(
+  "memory_records",
+  {
+    id: text("id").primaryKey(), // `${machineId}:${seq}`
+    version: integer("version").notNull().default(1),
+    machineId: text("machine_id").notNull(),
+    seq: integer("seq").notNull(),
+    prevHash: text("prev_hash").notNull(),
+    recordHash: text("record_hash").notNull(),
+    timestamp: integer("timestamp").notNull(),
+    type: integer("type").notNull(),
+    typeName: text("type_name").notNull(),
+    evidence: integer("evidence").notNull().default(1),
+    sourceRef: text("source_ref").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    summary: text("summary").notNull(),
+    txHash: text("tx_hash"),
+    logIndex: integer("log_index"),
+    blockNumber: integer("block_number"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    machineSeqIdx: uniqueIndex("memory_records_machine_seq_idx").on(table.machineId, table.seq),
+    sourceRefIdx: uniqueIndex("memory_records_source_ref_idx").on(table.sourceRef),
+  }),
+);
+
+/**
+ * app.memory_salts
+ * Stores canonical off-chain payload and 32-byte salt per record; cleared upon crypto-shredding.
+ */
+export const memorySalts = appSchema.table("memory_salts", {
+  recordId: text("record_id").primaryKey(), // `${machineId}:${seq}`
+  canonicalPayload: text("canonical_payload"),
+  salt: text("salt"),
+  isPublic: boolean("is_public").notNull().default(true),
+  shredded: boolean("shredded").notNull().default(false),
+  shreddedAt: timestamp("shredded_at", { withTimezone: true }),
+});
+
+/**
+ * app.memory_epochs
+ * Stores anchored Merkle epoch roots, transaction proofs, gas costs, and finality progression.
+ */
+export const memoryEpochs = appSchema.table("memory_epochs", {
+  epoch: integer("epoch").primaryKey(),
+  root: text("root").notNull(),
+  prevRoot: text("prev_root").notNull(),
+  machineCount: integer("machine_count").notNull(),
+  recordCount: integer("record_count").notNull(),
+  urgent: boolean("urgent").notNull().default(false),
+  status: text("status").notNull().default("Recorded"), // 'Recorded' | 'Anchored' | 'Posted to Ethereum' | 'Final' | 'Failed'
+  txHash: text("tx_hash"),
+  blockNumber: integer("block_number"),
+  gasUsed: text("gas_used"),
+  gasCostUsd: text("gas_cost_usd"),
+  anchoredAt: timestamp("anchored_at", { withTimezone: true }),
+  l1PostedAt: timestamp("l1_posted_at", { withTimezone: true }),
+  finalizedAt: timestamp("finalized_at", { withTimezone: true }),
+  retryCount: integer("retry_count").notNull().default(0),
+  lastError: text("last_error"),
+  archiveCid: text("archive_cid"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
+ * app.memory_machine_epochs
+ * Maps each anchored epoch to per-machine sequence ranges and precomputed Merkle proofs.
+ */
+export const memoryMachineEpochs = appSchema.table("memory_machine_epochs", {
+  id: text("id").primaryKey(), // `${epoch}:${machineId}`
+  epoch: integer("epoch").notNull(),
+  machineId: text("machine_id").notNull(),
+  fromSeq: integer("from_seq").notNull(),
+  toSeq: integer("to_seq").notNull(),
+  machineRoot: text("machine_root").notNull(),
+  lastRecordHash: text("last_record_hash").notNull(),
+  machineProof: jsonb("machine_proof").notNull().$type<string[]>(),
+  recordProofs: jsonb("record_proofs").notNull().$type<Record<string, string[]>>(),
+});
+
+/**
+ * app.memory_outbox
+ * Durable staging queue for off-chain Facilitator rejections and Sentinel decisions.
+ */
+export const memoryOutbox = appSchema.table(
+  "memory_outbox",
+  {
+    id: text("id").primaryKey(),
+    machineId: text("machine_id").notNull(),
+    eventType: integer("event_type").notNull(),
+    eventName: text("event_name").notNull(),
+    sourceRef: text("source_ref").notNull(),
+    eventTimestamp: integer("event_timestamp").notNull(),
+    payload: jsonb("payload").notNull().$type<Record<string, unknown>>(),
+    summary: text("summary").notNull(),
+    txHash: text("tx_hash"),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    outboxSourceRefIdx: uniqueIndex("memory_outbox_source_ref_idx").on(table.sourceRef),
+  }),
+);
+
+/**
+ * app.memory_writer_cursors
+ * Checkpoints the last processed chain block/timestamp for crash-safe Memory Writer recovery (A14).
+ */
+export const memoryWriterCursors = appSchema.table("memory_writer_cursors", {
+  cursorKey: text("cursor_key").primaryKey(),
+  blockNumber: integer("block_number").notNull().default(0),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type MemoryRecordRow = typeof memoryRecords.$inferSelect;
+export type MemorySaltRow = typeof memorySalts.$inferSelect;
+export type MemoryEpochRow = typeof memoryEpochs.$inferSelect;
+export type MemoryMachineEpochRow = typeof memoryMachineEpochs.$inferSelect;
+export type MemoryOutboxRow = typeof memoryOutbox.$inferSelect;

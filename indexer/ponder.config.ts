@@ -13,6 +13,8 @@ import {
   hephRouterAbi,
   hephStakeAbi,
   machineRegistryAbi,
+  passportBroadcasterAbi,
+  sentinelGuardianModuleAbi,
   surplusSweeperAbi,
 } from "@heph/shared/contracts";
 
@@ -65,25 +67,35 @@ const surplusSweeperAddress = getContract(
   "0x7777777777777777777777777777777777777777",
 );
 const paymasterAddress = getContract("HephPaymaster", "0x8888888888888888888888888888888888888888");
+const sentinelGuardianAddress = getContract(
+  "SentinelGuardianModule",
+  "0xaaaa000000000000000000000000000000000001",
+);
+const passportBroadcasterAddress = getContract(
+  "PassportBroadcaster",
+  "0xbbbb000000000000000000000000000000000002",
+);
 
-const defaultStartBlock = chainId === 46630 ? 149295800 : 0;
+const defaultStartBlock =
+  chainId === 4663 ? 107813662 : chainId === 46630 ? 149295800 : 0;
 // A zero start-block is forbidden on public chains.
 // START_BLOCK must equal the deploy block on mainnet.
-if (chainId !== 31337 && chainId !== 46630 && !process.env.START_BLOCK) {
+if (chainId !== 31337 && !process.env.START_BLOCK && defaultStartBlock === 0) {
   throw new Error(
     `[HEPH] START_BLOCK must be set explicitly (= deploy block) to index public chain ${chainId}.`,
   );
 }
 const startBlock = Number(process.env.START_BLOCK ?? defaultStartBlock);
 
-// Ensure search_path=ponder is always set on DATABASE_URL
+// Ensure search_path matches PONDER_SCHEMA (default: ponder) on DATABASE_URL
+const ponderSchema = process.env.PONDER_SCHEMA ?? "ponder";
 function getPonderConnectionString(): string {
   const base =
     process.env.DATABASE_URL ??
-    "postgres://heph:heph_local_dev@localhost:5433/heph?search_path=ponder";
+    `postgres://heph:heph_local_dev@localhost:5433/heph?search_path=${ponderSchema}`;
   if (!base.includes("search_path=")) {
     const separator = base.includes("?") ? "&" : "?";
-    return `${base}${separator}search_path=ponder`;
+    return `${base}${separator}search_path=${ponderSchema}`;
   }
   return base;
 }
@@ -175,6 +187,18 @@ export default createConfig({
       network: "robinhoodChain",
       abi: hephPaymasterAbi,
       address: paymasterAddress,
+      startBlock,
+    },
+    SentinelGuardianModule: {
+      network: "robinhoodChain",
+      abi: sentinelGuardianModuleAbi,
+      address: sentinelGuardianAddress,
+      startBlock,
+    },
+    PassportBroadcaster: {
+      network: "robinhoodChain",
+      abi: passportBroadcasterAbi,
+      address: passportBroadcasterAddress,
       startBlock,
     },
   },

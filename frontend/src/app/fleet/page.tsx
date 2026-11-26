@@ -23,6 +23,7 @@ import {
   useFleetSentinelLogs,
   type FleetProMachine,
 } from "@/lib/api";
+import { FleetMemoryTab } from "@/components/anamnesis/FleetMemoryTab";
 
 function AnimatedNumber({ value }: { value: number | unknown }) {
   const numValue = typeof value === "number" && !isNaN(value) ? value : Number(value) || 0;
@@ -151,8 +152,8 @@ export default function FleetProPage() {
 
   const isFleetSentinelGuarded = Boolean(isFleetGuardedOnChain || fleetSentinelStatus?.guarded);
 
-  // View Tab state: Inventory vs Sentinel Audit Trail (Dev Brief line 145)
-  const [fleetViewTab, setFleetViewTab] = useState<"machines" | "sentinel">("machines");
+  // View Tab state: Inventory vs Sentinel Audit Trail vs Anamnesis Memory
+  const [fleetViewTab, setFleetViewTab] = useState<"machines" | "sentinel" | "memory">("machines");
   const {
     data: fleetSentinelLogs = [],
     isLoading: isFleetLogsLoading,
@@ -1087,6 +1088,21 @@ export default function FleetProPage() {
                       </span>
                     )}
                   </button>
+                  <button
+                    type="button"
+                    className="pill"
+                    style={{
+                      fontSize: "12px",
+                      padding: "6px 14px",
+                      fontWeight: 700,
+                      backgroundColor: fleetViewTab === "memory" ? "var(--hot)" : "transparent",
+                      color: fleetViewTab === "memory" ? "#050505" : "var(--ink)",
+                      border: `1px solid ${fleetViewTab === "memory" ? "var(--hot)" : "var(--ln)"}`,
+                    }}
+                    onClick={() => setFleetViewTab("memory")}
+                  >
+                    ANAMNESIS MEMORY
+                  </button>
                 </div>
 
                 {fleetViewTab === "machines" ? (
@@ -1574,7 +1590,7 @@ export default function FleetProPage() {
                       </div>
                     </div>
                   </>
-                ) : (
+                ) : fleetViewTab === "sentinel" ? (
                   /* --- FLEET-WIDE SENTINEL AUDIT TRAIL TAB (Dev Brief line 145) --- */
                   <div
                     className="card hardware-boot stagger-4"
@@ -1790,7 +1806,7 @@ export default function FleetProPage() {
                                       </a>
                                     ) : (
                                       <span style={{ color: "var(--mut)", fontSize: "11px" }}>
-                                        —
+                                        -
                                       </span>
                                     )}
                                   </td>
@@ -1801,6 +1817,10 @@ export default function FleetProPage() {
                         </table>
                       </div>
                     )}
+                  </div>
+                ) : (
+                  <div style={{ marginTop: "16px" }}>
+                    <FleetMemoryTab />
                   </div>
                 )}
               </>

@@ -15,6 +15,7 @@ import {
 } from "@heph/shared/contracts";
 import { APP_SCHEMA, pool } from "../db/connection";
 import { triggerFleetEmailAlert } from "../jobs/worker";
+import { recordSentinelTriggerToMemory } from "./memory-outbox";
 import { REFERENCE_MACHINES_STATIC } from "./fleet";
 
 export function getMachineLabel(machineId: string): string {
@@ -927,6 +928,16 @@ export async function evaluatePaymentAttempt(
       } catch {
         // Database offline fallback
       }
+      await recordSentinelTriggerToMemory({
+        triggerId: `snt_${crypto.randomUUID()}`,
+        machineId: norm,
+        ruleCode,
+        mode: "suppressed",
+        measuredValue: evidence,
+        threshold: config?.threshold ?? {},
+        details,
+        evidence,
+      });
       return {
         triggered: true,
         ruleCode,
@@ -960,6 +971,16 @@ export async function evaluatePaymentAttempt(
       } catch {
         // Database offline fallback
       }
+      await recordSentinelTriggerToMemory({
+        triggerId: `snt_${crypto.randomUUID()}`,
+        machineId: norm,
+        ruleCode,
+        mode: "alert",
+        measuredValue: evidence,
+        threshold: config?.threshold ?? {},
+        details,
+        evidence,
+      });
       return {
         triggered: true,
         ruleCode,
@@ -972,6 +993,18 @@ export async function evaluatePaymentAttempt(
     // Freeze mode: Fast Layer + Final Layer
     await setSentinelHold(norm, operator, ruleCode, details, evidence);
     const txHash = await dispatchOnChainFreeze(norm, ruleCode);
+
+    await recordSentinelTriggerToMemory({
+      triggerId: `snt_${crypto.randomUUID()}`,
+      machineId: norm,
+      ruleCode,
+      mode: "freeze",
+      measuredValue: evidence,
+      threshold: config?.threshold ?? {},
+      details,
+      evidence,
+      txHash,
+    });
 
     try {
       await triggerFleetEmailAlert({

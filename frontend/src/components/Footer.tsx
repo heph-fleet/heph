@@ -29,6 +29,7 @@ export function Footer() {
             />
             <span>HEPH &middot; Money for Physical AI &middot; &copy; 2026 &middot; </span>
             <Link href="/docs">Docs</Link>
+            <Link href="/anamnesis">Anamnesis</Link>
             <Link href="/token">Token</Link>
             <Link href="/pilot">Pilot</Link>
             <Link href="/stake">Stake</Link>

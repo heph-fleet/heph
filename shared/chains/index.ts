@@ -7,17 +7,17 @@ export { robinhood, robinhoodTestnet };
  * Adding a chain = adding one entry here. No other changes are needed
  * in React components or in lib/wagmi.ts.
  */
-export const supportedChains = [robinhoodTestnet, robinhood] as const;
+export const supportedChains = [robinhood, robinhoodTestnet] as const;
 
-/** Default chain for development. */
-export const defaultChain = robinhoodTestnet;
+/** Default chain for production and development (Robinhood Mainnet 4663). */
+export const defaultChain = robinhood;
 
 export type SupportedChain = (typeof supportedChains)[number];
 export type SupportedChainId = SupportedChain["id"];
 
 /**
  * Returns the active Chain configuration based on environment variables (CHAIN_ID / NEXT_PUBLIC_CHAIN_ID).
- * Safely falls back to defaultChain (robinhoodTestnet) if unset.
+ * Safely falls back to defaultChain (robinhood 4663) if unset.
  */
 export function getActiveChain(explicitChainId?: number): SupportedChain {
   const envId =
@@ -27,7 +27,7 @@ export function getActiveChain(explicitChainId?: number): SupportedChain {
   const targetId = explicitChainId || envId || defaultChain.id;
   return (
     supportedChains.find((c) => c.id === targetId) ??
-    (targetId === robinhood.id ? robinhood : defaultChain)
+    (targetId === robinhoodTestnet.id ? robinhoodTestnet : defaultChain)
   );
 }
 
@@ -44,7 +44,7 @@ const EXPLORER_FALLBACK: Record<number, string> = {
 export function getExplorerBaseUrl(explicitChainId?: number): string {
   const chain = getActiveChain(explicitChainId);
   const url =
-    chain.blockExplorers?.default.url ?? EXPLORER_FALLBACK[chain.id] ?? EXPLORER_FALLBACK[46630];
+    chain.blockExplorers?.default.url ?? EXPLORER_FALLBACK[chain.id] ?? EXPLORER_FALLBACK[4663];
   return url.replace(/\/+$/, "");
 }
 

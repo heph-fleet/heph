@@ -5,5 +5,11 @@
   "isReferenceDevice": true,
   "keyType": "software-unattested",
   "model": "Hexacopter Surveillance Platform",
-  "version": "1.0.0"
+  "version": "1.0.0",
+  "memory": {
+    "protocol": "heph-anamnesis-v1",
+    "endpoint": "/v1/memory",
+    "verifierPackage": "@heph/anamnesis",
+    "portalPath": "/anamnesis"
+  }
 }

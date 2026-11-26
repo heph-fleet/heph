@@ -2380,6 +2380,13 @@ section#top.swarm-target.swarm-revealed {
   width: 100%;
 }
 
+/* Prevent 3D translate and hover oscillation loop on data table cards */
+.card.tbltop,
+.card.tbltop:hover {
+  transform: none !important;
+  transform-style: flat !important;
+}
+
 .badge {
   display: inline-block;
   padding: 3px 8px;

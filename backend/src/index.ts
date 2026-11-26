@@ -3,6 +3,7 @@ import "dotenv/config";
 import app from "./app";
 import { closeDatabase, ensureSchemas } from "./db/connection";
 import { startQueueWorker, stopQueueWorker } from "./jobs/worker";
+import { startMemoryWriterWorker, type MemoryWriterWorkerHandle } from "./memory-writer";
 import { loadSettledPaymentNoncesFromDb } from "./services/payment-rails";
 
 const port = Number(process.env.PORT ?? 3000);
@@ -13,6 +14,8 @@ const server = serve({ fetch: app.fetch, port, hostname }, (info) => {
   console.log(`Server listening on http://${hostname}:${info.port}`);
 });
 
+let memoryWorkerHandle: MemoryWriterWorkerHandle | null = null;
+
 if (!process.env.DATABASE_URL) {
   console.log("DATABASE_URL is not set. /ready will fail until database is configured.");
 } else {
@@ -21,6 +24,9 @@ if (!process.env.DATABASE_URL) {
       console.log("Database schema ready.");
       await loadSettledPaymentNoncesFromDb();
       await startQueueWorker();
+      if (process.env.ENABLE_MEMORY_WRITER !== "false" && process.env.NODE_ENV !== "test") {
+        memoryWorkerHandle = startMemoryWriterWorker();
+      }
     })
     .catch((error) => {
       console.error(
@@ -42,6 +48,14 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
     process.exit(1);
   }, shutdownTimeoutMs);
   forceExit.unref();
+
+  if (memoryWorkerHandle) {
+    try {
+      await memoryWorkerHandle.stop();
+    } catch (memError) {
+      console.error("Failed to stop memory worker:", memError);
+    }
+  }
 
   try {
     await stopQueueWorker();

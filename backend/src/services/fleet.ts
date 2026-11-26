@@ -1,7 +1,9 @@
 import { createPublicClient, http, type Address, type Hash } from "viem";
 import { findContractAddress, machineRegistryAbi } from "@heph/shared/contracts";
 import { defaultChain } from "@heph/shared/chains";
+import { ANAMNESIS_EVENT_TYPE } from "@heph/anamnesis";
 import { APP_SCHEMA, pool } from "../db/connection";
+import { enqueueMemoryOutboxEvent } from "./memory-outbox";
 import { computeEffectiveTier } from "./effective-tier";
 import { isSentinelHeld } from "./sentinel-detector";
 
@@ -176,9 +178,22 @@ const dynamicPolicyState = new Map<string, { dailyCap: string; maxPerSwap: strin
 // In-session event transition log: captures real action events chronologically
 const simulationEventsLog: Array<FleetActivityItem> = [];
 
+function resolveToBytes32(id: string): string {
+  const norm = id.toLowerCase();
+  if (norm.startsWith("0x") && norm.length === 66) return norm;
+  const match = REFERENCE_MACHINES_STATIC.find(
+    (m) =>
+      m.machineId.toLowerCase() === norm ||
+      m.alias.toLowerCase() === norm ||
+      m.label.toLowerCase() === norm,
+  );
+  return match?.machineId.toLowerCase() ?? norm;
+}
+
 export function setDynamicMachineFreeze(machineId: string, frozen: boolean, txHash?: string): void {
-  const normId = machineId.toLowerCase();
+  const normId = resolveToBytes32(machineId);
   dynamicFreezeState.set(normId, frozen);
+  dynamicFreezeState.set(machineId.toLowerCase(), frozen);
 
   // Use genuine on-chain txHash if submitted via wallet; otherwise generate unique deterministic entropy
   const effectiveTxHash =
@@ -202,6 +217,25 @@ export function setDynamicMachineFreeze(machineId: string, frozen: boolean, txHa
       ? "Talos emergency freeze engaged via Dashboard Kill Switch"
       : "Talos emergency freeze disarmed — Operational spending restored",
   });
+
+  // Pipeline into Anamnesis outbox so it enters the append-only cryptographic hash chain & urgent anchor pipeline
+  void enqueueMemoryOutboxEvent({
+    machineId: normId,
+    eventType: frozen ? ANAMNESIS_EVENT_TYPE.FROZEN : ANAMNESIS_EVENT_TYPE.UNFROZEN,
+    requestId: `killswitch-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    payload: {
+      frozenBy: "0x911bf0fd05a53ec2d06952ee2fca8b17cbea3bad",
+      initiator: "operator",
+      reason: frozen
+        ? "Talos emergency freeze engaged via Dashboard Kill Switch"
+        : "Talos emergency freeze disarmed — Operational spending restored",
+      txHash: effectiveTxHash,
+    },
+    summary: frozen ? "Frozen by operator (KILL_SWITCH)" : "Unfrozen by operator",
+    txHash: effectiveTxHash,
+  }).catch((err) => {
+    console.error("Failed to enqueue memory outbox for freeze:", err);
+  });
 }
 
 export function setDynamicMachinePolicy(
@@ -210,8 +244,9 @@ export function setDynamicMachinePolicy(
   maxPerSwap: string,
   txHash?: string,
 ): void {
-  const normId = machineId.toLowerCase();
+  const normId = resolveToBytes32(machineId);
   dynamicPolicyState.set(normId, { dailyCap, maxPerSwap });
+  dynamicPolicyState.set(machineId.toLowerCase(), { dailyCap, maxPerSwap });
 
   const effectiveTxHash =
     txHash ||
@@ -230,6 +265,23 @@ export function setDynamicMachinePolicy(
     status: "confirmed",
     txHash: effectiveTxHash,
     reason: `Spend policy limits updated: Per-Swap=$${(Number(maxPerSwap) / 1e6).toFixed(2)}, DailyCap=$${(Number(dailyCap) / 1e6).toFixed(2)} USDG`,
+  });
+
+  // Pipeline policy updates into Anamnesis outbox (A4/A5 audit trace)
+  void enqueueMemoryOutboxEvent({
+    machineId: normId,
+    eventType: ANAMNESIS_EVENT_TYPE.POLICY_UPDATED,
+    requestId: `policy-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    payload: {
+      updatedBy: "0x911bf0fd05a53ec2d06952ee2fca8b17cbea3bad",
+      dailyCapUsdg: dailyCap,
+      maxPerSwapUsdg: maxPerSwap,
+      txHash: effectiveTxHash,
+    },
+    summary: `Spend policy limits updated: Per-Swap=$${(Number(maxPerSwap) / 1e6).toFixed(2)}, DailyCap=$${(Number(dailyCap) / 1e6).toFixed(2)} USDG`,
+    txHash: effectiveTxHash,
+  }).catch((err) => {
+    console.error("Failed to enqueue memory outbox for policy:", err);
   });
 }
 

@@ -456,7 +456,7 @@ export function PartnersView() {
         setForm((f) => ({ ...f, tempCode: json.data.code }));
       }
     } catch {
-      alert("Failed to generate temporary recording code. Please try again.");
+      setSubmitError("Failed to generate temporary recording code. Please try again.");
     } finally {
       setGeneratingCode(false);
     }

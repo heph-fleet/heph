@@ -16,6 +16,7 @@ import {
   type FleetProActivityItem,
 } from "@/lib/api";
 import SentinelWatchdogSection from "@/components/SentinelWatchdogSection";
+import { MachineMemoryPanel } from "@/components/anamnesis/MachineMemoryPanel";
 
 function formatUsdg(raw: string | number | undefined): string {
   const n = Number(raw ?? 0) / 1_000_000;
@@ -698,7 +699,7 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
                       </label>
                     </div>
 
-                    {/* Presets — Responsive Equal Grid */}
+                    {/* Presets - Responsive Equal Grid */}
                     <div style={{ marginBottom: "18px", width: "100%", boxSizing: "border-box" }}>
                       <span
                         className="cap"
@@ -1685,7 +1686,7 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
                                   </span>
                                 </span>
                               ) : (
-                                <span style={{ color: "var(--dim)", fontSize: "12px" }}>—</span>
+                                <span style={{ color: "var(--dim)", fontSize: "12px" }}>-</span>
                               )}
                             </td>
 
@@ -1809,6 +1810,14 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
                   </div>
                 </div>
               )}
+            </div>
+            <div style={{ marginTop: "24px" }}>
+              <MachineMemoryPanel
+                machineId={rawMachineId}
+                machineLabel={machine?.label}
+                showExportButton
+                title="MACHINE ANAMNESIS MEMORY // EXPORT & VERIFY"
+              />
             </div>
           </>
         )}

@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, useMemo, useEffect, useRef } from "react";
+import Link from "next/link";
 import {
   useSentinelStatus,
   useSentinelRules,
   useSentinelLogs,
+  useMachineMemory,
   updateSentinelRules,
   resetSentinelRules,
   unfreezeSentinelMachine,
@@ -448,6 +450,19 @@ export default function SentinelWatchdogSection({
   // Review & Unfreeze Modal state
   const [isUnfreezeModalOpen, setIsUnfreezeModalOpen] = useState(false);
   const [isUnfreezing, setIsUnfreezing] = useState(false);
+
+  const { data: unfreezeMemoryData } = useMachineMemory(
+    machineId,
+    { limit: 50 },
+    isUnfreezeModalOpen,
+  );
+  const triggeringMemoryRecord = useMemo(() => {
+    const items = unfreezeMemoryData?.items ?? [];
+    return (
+      items.find((item) => item.typeName === "SENTINEL_TRIGGER" || item.typeName === "FROZEN") ??
+      null
+    );
+  }, [unfreezeMemoryData]);
 
   // Sync loaded status & rules into local state
   useEffect(() => {
@@ -1306,6 +1321,46 @@ export default function SentinelWatchdogSection({
                     {logs[0].ruleCode} · {logs[0].details}
                   </div>
                 </>
+              )}
+
+              <div style={{ color: "var(--mut)", marginBottom: "4px" }}>
+                Anamnesis Trigger Record &amp; Urgent Anchor Status:
+              </div>
+              {triggeringMemoryRecord ? (
+                <div style={{ color: "var(--ink)", lineHeight: "1.5" }}>
+                  <span>
+                    seq #{triggeringMemoryRecord.seq} · {triggeringMemoryRecord.typeName} ·{" "}
+                    <strong style={{ color: "var(--hot)" }}>
+                      {triggeringMemoryRecord.finality}
+                    </strong>
+                    {triggeringMemoryRecord.epoch
+                      ? ` (Epoch #${triggeringMemoryRecord.epoch})`
+                      : " (Urgent ≤60s anchor pending)"}
+                  </span>
+                  <div style={{ fontSize: "11px", color: "var(--mut)", marginTop: "4px" }}>
+                    recordHash: {triggeringMemoryRecord.recordHash.slice(0, 14)}…{" "}
+                    <Link
+                      href={`/passport/${machineId}?tab=memory`}
+                      style={{
+                        color: "var(--hot)",
+                        textDecoration: "underline",
+                        marginLeft: "6px",
+                      }}
+                    >
+                      Verify on Passport Memory ↗
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ color: "var(--dim)", fontSize: "11px" }}>
+                  Recorded in Anamnesis ledger (urgent anchor &le; 60s).{" "}
+                  <Link
+                    href={`/passport/${machineId}?tab=memory`}
+                    style={{ color: "var(--hot)", textDecoration: "underline" }}
+                  >
+                    Open Passport Memory ↗
+                  </Link>
+                </div>
               )}
 
               <div style={{ color: "var(--mut)", marginBottom: "4px" }}>

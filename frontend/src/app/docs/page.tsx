@@ -744,6 +744,37 @@ m.swap(from_="REWARD", to="USDG", amount="25")`}
             </div>
           </div>
         </div>
+
+        {/* 7 · Anamnesis Verifiable Memory Layer */}
+        <div
+          className="card"
+          style={{
+            marginTop: "16px",
+            borderColor: "var(--hot)",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+            <div>
+              <span className="badge" style={{ borderColor: "var(--hot)", color: "var(--hot)", fontSize: "9px" }}>
+                HEPH v1.6 · ANAMNESIS
+              </span>
+              <h3 style={{ margin: "8px 0 4px" }}>7 &middot; Anamnesis (Verifiable Machine Memory)</h3>
+              <p style={{ margin: 0, color: "var(--mut)", fontSize: "13px", maxWidth: "68ch" }}>
+                Tamper-evident hash-chained action history anchored hourly on Robinhood Chain via{" "}
+                <code>AnamnesisAnchor</code> (&le;60s on freezes) and verifiable offline with{" "}
+                <code>@heph/anamnesis</code>.
+              </p>
+            </div>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <Link href="/docs/anamnesis" className="btn">
+                READ ANAMNESIS DOCS →
+              </Link>
+              <Link href="/anamnesis" className="btn ghost">
+                OPEN PORTAL ↗
+              </Link>
+            </div>
+          </div>
+        </div>
       </div>
     </main>
   );

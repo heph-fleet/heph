@@ -50,6 +50,7 @@ export function AdminCampaignView() {
   const [actionType, setActionType] = useState<"approve" | "reject" | "mark_paid" | null>(null);
   const [actionReason, setActionReason] = useState<string>("");
   const [actionTxHash, setActionTxHash] = useState<string>("");
+  const [actionError, setActionError] = useState<string | null>(null);
   const [submittingAction, setSubmittingAction] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -191,12 +192,13 @@ export function AdminCampaignView() {
 
   const handleExecuteAction = async () => {
     if (!actionTarget || !actionType) return;
+    setActionError(null);
     if (actionType === "reject" && !actionReason.trim()) {
-      alert("A rejection reason is required.");
+      setActionError("A rejection reason is required.");
       return;
     }
     if (actionType === "mark_paid" && !actionTxHash.trim()) {
-      alert("Payout transaction hash is required.");
+      setActionError("Payout transaction hash is required.");
       return;
     }
 
@@ -228,8 +230,9 @@ export function AdminCampaignView() {
       setActionType(null);
       setActionReason("");
       setActionTxHash("");
+      setActionError(null);
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Action failed");
+      setActionError(err instanceof Error ? err.message : "Action failed");
     } finally {
       setSubmittingAction(false);
     }
@@ -958,6 +961,22 @@ export function AdminCampaignView() {
                 <h3 style={{ font: "800 22px var(--display)", margin: "8px 0 16px" }}>
                   Submission #{actionTarget.queueNumber} · {actionTarget.name}
                 </h3>
+
+                {actionError && (
+                  <div
+                    style={{
+                      color: "var(--hot)",
+                      fontSize: "12px",
+                      marginBottom: "14px",
+                      padding: "8px 12px",
+                      border: "1px solid var(--hot)",
+                      background: "rgba(255, 90, 31, 0.08)",
+                      fontFamily: "var(--m)",
+                    }}
+                  >
+                    {actionError}
+                  </div>
+                )}
 
                 <div className="kv" style={{ marginBottom: 8 }}>
                   <span>Machine ID</span>

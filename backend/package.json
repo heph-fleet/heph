@@ -6,6 +6,8 @@
   },
   "scripts": {
     "dev": "bun --watch src/index.ts",
+    "dev:memory-writer": "bun --watch src/memory-writer/index.ts",
+    "start:memory-writer": "bun run src/memory-writer/index.ts",
     "build": "tsc --noEmit && bun build src/index.ts --target bun --outdir dist",
     "start": "bun dist/index.js",
     "typecheck": "tsc --noEmit",
@@ -18,6 +20,7 @@
     "queue:spike": "bun run scripts/pg-boss-spike.ts"
   },
   "dependencies": {
+    "@heph/anamnesis": "workspace:*",
     "@heph/forge-sdk": "workspace:*",
     "@heph/shared": "workspace:*",
     "@hono/node-server": "^1.19.5",

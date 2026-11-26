@@ -20,6 +20,24 @@ export const pool = new Pool({
   options: `-c search_path=${APP_SCHEMA},public`,
 });
 
+/**
+ * Dedicated least-privilege pool factory for the standalone Memory Writer process.
+ * Uses MEMORY_WRITER_DATABASE_URL in production so DB permissions are restricted to memory tables only.
+ */
+export function createMemoryWriterPool(): Pool {
+  return new Pool({
+    connectionString:
+      process.env.MEMORY_WRITER_DATABASE_URL ??
+      process.env.DATABASE_URL ??
+      "postgres://heph:heph_local_dev@localhost:5433/heph",
+    max: Number(process.env.MEMORY_WRITER_POOL_MAX ?? 5),
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 5_000,
+    application_name: "heph-memory-writer",
+    options: `-c search_path=${APP_SCHEMA},public`,
+  });
+}
+
 export const db = drizzle(pool);
 
 export type DatabaseStatus = {
@@ -227,6 +245,120 @@ export async function ensureSchemas(): Promise<void> {
       email text not null unique,
       created_at timestamptz not null default now()
     );
+
+    -- HEPH v1.6 Anamnesis: Strictly Append-Only Machine Memory Tables
+    create table if not exists "${APP_SCHEMA}".memory_records (
+      id text primary key,
+      version integer not null default 1,
+      machine_id text not null,
+      seq integer not null check (seq >= 1),
+      prev_hash text not null,
+      record_hash text not null,
+      timestamp integer not null,
+      type integer not null,
+      type_name text not null,
+      evidence integer not null default 1,
+      source_ref text not null,
+      payload_hash text not null,
+      summary text not null,
+      tx_hash text,
+      log_index integer,
+      block_number integer,
+      created_at timestamptz not null default now()
+    );
+    create unique index if not exists memory_records_machine_seq_idx
+      on "${APP_SCHEMA}".memory_records (machine_id, seq);
+    create unique index if not exists memory_records_source_ref_idx
+      on "${APP_SCHEMA}".memory_records (source_ref);
+    create index if not exists memory_records_machine_ts_idx
+      on "${APP_SCHEMA}".memory_records (machine_id, timestamp desc);
+
+    create table if not exists "${APP_SCHEMA}".memory_salts (
+      record_id text primary key references "${APP_SCHEMA}".memory_records(id),
+      canonical_payload text,
+      salt text,
+      is_public boolean not null default true,
+      shredded boolean not null default false,
+      shredded_at timestamptz
+    );
+
+    create table if not exists "${APP_SCHEMA}".memory_epochs (
+      epoch integer primary key,
+      root text not null,
+      prev_root text not null,
+      machine_count integer not null,
+      record_count integer not null,
+      urgent boolean not null default false,
+      status text not null default 'Recorded',
+      tx_hash text,
+      block_number integer,
+      gas_used text,
+      gas_cost_usd text,
+      anchored_at timestamptz,
+      l1_posted_at timestamptz,
+      finalized_at timestamptz,
+      retry_count integer not null default 0,
+      last_error text,
+      archive_cid text,
+      created_at timestamptz not null default now()
+    );
+
+    create table if not exists "${APP_SCHEMA}".memory_machine_epochs (
+      id text primary key,
+      epoch integer not null references "${APP_SCHEMA}".memory_epochs(epoch),
+      machine_id text not null,
+      from_seq integer not null,
+      to_seq integer not null,
+      machine_root text not null,
+      last_record_hash text not null,
+      machine_proof jsonb not null default '[]'::jsonb,
+      record_proofs jsonb not null default '{}'::jsonb
+    );
+    create unique index if not exists memory_machine_epochs_machine_epoch_idx
+      on "${APP_SCHEMA}".memory_machine_epochs (machine_id, epoch);
+
+    create table if not exists "${APP_SCHEMA}".memory_outbox (
+      id text primary key,
+      machine_id text not null,
+      event_type integer not null,
+      event_name text not null,
+      source_ref text not null,
+      event_timestamp integer not null,
+      payload jsonb not null default '{}'::jsonb,
+      summary text not null,
+      tx_hash text,
+      processed_at timestamptz,
+      created_at timestamptz not null default now()
+    );
+    create unique index if not exists memory_outbox_source_ref_idx
+      on "${APP_SCHEMA}".memory_outbox (source_ref);
+    create index if not exists memory_outbox_pending_idx
+      on "${APP_SCHEMA}".memory_outbox (processed_at, event_timestamp asc)
+      where processed_at is null;
+
+    create table if not exists "${APP_SCHEMA}".memory_writer_cursors (
+      cursor_key text primary key,
+      block_number integer not null default 0,
+      updated_at timestamptz not null default now()
+    );
+
+    create or replace function "${APP_SCHEMA}".prevent_memory_record_mutation()
+    returns trigger as $$
+    begin
+      raise exception '${APP_SCHEMA}.memory_records is strictly append-only; % is forbidden', tg_op;
+    end;
+    $$ language plpgsql;
+
+    do $$
+    begin
+      if not exists (
+        select 1 from pg_trigger where tgname = 'trg_memory_records_append_only'
+      ) then
+        create trigger trg_memory_records_append_only
+        before update or delete on "${APP_SCHEMA}".memory_records
+        for each row execute function "${APP_SCHEMA}".prevent_memory_record_mutation();
+      end if;
+    end $$;
   `);
 }
 

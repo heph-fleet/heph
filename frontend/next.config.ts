@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   devIndicators: false,
-  transpilePackages: ["@heph/shared"],
+  transpilePackages: ["@heph/shared", "@heph/anamnesis", "@rainbow-me/rainbowkit"],
   webpack: (config, { webpack }) => {
     config.plugins.push(
       new webpack.IgnorePlugin({

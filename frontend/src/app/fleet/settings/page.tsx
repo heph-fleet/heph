@@ -1170,7 +1170,7 @@ export default function FleetSettingsPage() {
                   </div>
                 </div>
 
-                {/* Notification Toggle Cards — 2-Column Responsive Grid */}
+                {/* Notification Toggle Cards - 2-Column Responsive Grid */}
                 <div
                   style={{
                     display: "grid",

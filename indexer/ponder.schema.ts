@@ -270,3 +270,45 @@ export const accountActivity = onchainTable(
     accountIdx: index("account_activity_account_idx").on(table.account, table.blockTimestamp),
   }),
 );
+
+// --- HEPH v1.5 Sentinel & v1.6 Omnichain / Anamnesis Feeds ---
+
+export const sentinelEvents = onchainTable(
+  "sentinel_events",
+  (p) => ({
+    id: p.text().primaryKey(), // `${txHash}:${logIndex}`
+    kind: p.text().notNull(), // machine_frozen | fleet_frozen | machine_guarded | fleet_guarded
+    machineId: p.text(),
+    operator: p.text(),
+    triggeredBy: p.text().notNull(),
+    reasonCode: p.text(),
+    enabled: p.boolean(),
+    txHash: p.text().notNull(),
+    blockNumber: p.bigint().notNull(),
+    blockTimestamp: p.bigint().notNull(),
+  }),
+  (table) => ({
+    machineIdx: index("sentinel_events_machine_idx").on(table.machineId, table.blockTimestamp),
+  }),
+);
+
+export const passportBroadcasts = onchainTable(
+  "passport_broadcasts",
+  (p) => ({
+    id: p.text().primaryKey(), // `${txHash}:${logIndex}`
+    machineId: p.text().notNull(),
+    dstEid: p.integer().notNull(),
+    version: p.bigint().notNull(),
+    operator: p.text().notNull(),
+    smartAccount: p.text().notNull(),
+    tier: p.integer().notNull(),
+    machineFrozen: p.boolean().notNull(),
+    fleetFrozen: p.boolean().notNull(),
+    txHash: p.text().notNull(),
+    blockNumber: p.bigint().notNull(),
+    blockTimestamp: p.bigint().notNull(),
+  }),
+  (table) => ({
+    machineIdx: index("passport_broadcasts_machine_idx").on(table.machineId, table.blockTimestamp),
+  }),
+);

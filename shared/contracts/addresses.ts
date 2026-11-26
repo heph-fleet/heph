@@ -8,6 +8,7 @@ export const addresses = {
     PoolManager: "0x326a62455701a78b80dd1735e6796f9ab1a0bad2",
     PassportBroadcaster: "0xeb4de8502ff34a150c966f9a9bbee5dee1e0cd29",
     SentinelGuardianModule: "0xcce3e5f1b86dfed753a7dd9f5d98214524ad4c14",
+    AnamnesisAnchor: "0x3b9905a7a5b25b5e4b70a360794acdd62ebf5e41",
   },
   "31337": {
     Counter: "0x5FbDB2315678afecb367f032d93F642f64180aa3",
@@ -38,5 +39,6 @@ export const addresses = {
     HephRouter: "0xd69fe67c26b30bd07bfae5df86ccb7445774e846",
     MockUSDG: "0x4b40a882fbdbac52e30865e5d730a996bf5805a2",
     USDG: "0x4b40a882fbdbac52e30865e5d730a996bf5805a2",
+    AnamnesisAnchor: "0xb759f0017ab89d379c7b878c3558bbbff2fa12a0",
   },
 } as const;

@@ -17,7 +17,24 @@ export const metadata: Metadata = {
   title: "Machine Passports · HEPH",
   description:
     "Public onchain identity, spend policy and freeze status for machines on Robinhood Chain.",
-  alternates: { canonical: "/passport" },
+  alternates: { canonical: "https://www.hephfleet.tech/passport" },
+  openGraph: {
+    title: "Machine Passports · HEPH",
+    description:
+      "Public onchain identity, spend policy and freeze status for machines on Robinhood Chain.",
+    url: "https://www.hephfleet.tech/passport",
+    siteName: "HEPH Protocol",
+    images: [{ url: "/brand/heph-logo.png", width: 1254, height: 1254, alt: "HEPH Passports" }],
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Machine Passports · HEPH",
+    description:
+      "Public onchain identity, spend policy and freeze status for machines on Robinhood Chain.",
+    images: ["/brand/heph-logo.png"],
+    creator: "@heph_ai",
+  },
 };
 
 type Props = { searchParams: Promise<{ id?: string | string[] }> };
