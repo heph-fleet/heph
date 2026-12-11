@@ -5,10 +5,9 @@
  * touches `memory_records` or the hash chain (`recordHash`/`payloadHash` stay exactly as they
  * were, so every later record's chain still verifies).
  *
- * Written for TensorGrid record seq 56 (job_PwLLEGSndBOm's VENDOR_RECEIPT), whose stored payload
- * was found to carry the job's own output against `heph-tensorgrid-brief.md` §4 item E — see
- * `docs/plans/26-tensorgrid-live.md` §4.7. Kept generic so it can be reused for a future record,
- * not deleted after this one run.
+ * Written for a vendor VENDOR_RECEIPT record whose stored payload was found to carry the job's
+ * own output in violation of the vendor's own receipt-format rules. Kept generic so it can be
+ * reused for a future record, not deleted after this one run.
  *
  * Usage (run where production's DATABASE_URL is available, e.g. `railway run --service app`):
  *   bun scripts/anamnesis-shred.ts <machineId> <seq> [reason]

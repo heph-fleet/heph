@@ -402,7 +402,6 @@ ${results.map((r) => `### ${r.id}. ${r.title} — ${r.status}\n\n${r.evidence.ma
 ## Open items
 
 - Manual steps for tests 6 and 8, and the 2–3 minute single-take video.
-- Known limitations: see \`docs/plans/17-histor-v17.md\`.
 - Test execution order was 1, 4, 2, 3, 5, 6, 7, 8 (test 4 discovers the next sequence number).
 `;
 }

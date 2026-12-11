@@ -461,7 +461,7 @@ export function AnamnesisPortalView() {
         </section>
 
         {/* =========================================================================
-            2. LIVE MEMORY TELEMETRY (CLEAN CARD DENGAN LIVE NODE MONITOR)
+            2. LIVE MEMORY TELEMETRY (CLEAN CARD WITH LIVE NODE MONITOR)
             ========================================================================= */}
         <section className="card" style={{ padding: "24px" }}>
           <div
@@ -1818,7 +1818,7 @@ export function AnamnesisPortalView() {
         </section>
 
         {/* =========================================================================
-            6. RECENT 20 ANCHORED EPOCHS (LEDGER DENGAN CUSTOM ICON)
+            6. RECENT 20 ANCHORED EPOCHS (LEDGER WITH CUSTOM ICON)
             ========================================================================= */}
         <section className="card tbltop" style={{ padding: "24px" }}>
           <div
@@ -2033,7 +2033,7 @@ export function AnamnesisPortalView() {
         </section>
 
         {/* =========================================================================
-            7. CONTRACT TRANSPARENCY & ANCHOR ALLOWLIST (DENGAN CUSTOM ICON)
+            7. CONTRACT TRANSPARENCY & ANCHOR ALLOWLIST (WITH CUSTOM ICON)
             ========================================================================= */}
         <section className="card" style={{ padding: "24px" }}>
           <div
@@ -2167,7 +2167,7 @@ export function AnamnesisPortalView() {
         </section>
 
         {/* =========================================================================
-            8. TRUST ASSUMPTIONS & PLANNED EXTENSIONS GRID (DENGAN CUSTOM ICONS)
+            8. TRUST ASSUMPTIONS & PLANNED EXTENSIONS GRID (WITH CUSTOM ICONS)
             ========================================================================= */}
         <section
           style={{

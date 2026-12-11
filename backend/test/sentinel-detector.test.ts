@@ -59,7 +59,7 @@ describe("Sentinel Detector Autonomous Watchdog", () => {
   it("Rule 1: triggers RATE_SPIKE when request count exceeds threshold", async () => {
     const baseTime = 1_700_000_000_000;
 
-    // Send 10 requests within 30 seconds (Dev Brief threshold is max 10 in 60s)
+    // Send 10 requests within 30 seconds (default threshold is max 10 in 60s)
     for (let i = 0; i < 10; i++) {
       const res = await evaluatePaymentAttempt({
         machineId,
@@ -112,7 +112,7 @@ describe("Sentinel Detector Autonomous Watchdog", () => {
     const res = await evaluatePaymentAttempt({
       machineId,
       operator,
-      amountUsdg: 25_000_000n, // $25 USDG (Dev Brief default threshold is $5 USDG)
+      amountUsdg: 25_000_000n, // $25 USDG (default threshold is $5 USDG)
       recipient: rogueMerchant,
       timestamp: daytime,
     });
@@ -179,7 +179,7 @@ describe("Sentinel Detector Autonomous Watchdog", () => {
   });
 
   it("Rule 5: triggers OFF_HOURS when enabled and high-value spend occurs during night", async () => {
-    // Configure OFF_HOURS to freeze mode (disabled by default in Dev Brief)
+    // Configure OFF_HOURS to freeze mode (disabled by default)
     await updateMachineSentinelRules(operator, machineId, [
       {
         ruleCode: "OFF_HOURS",

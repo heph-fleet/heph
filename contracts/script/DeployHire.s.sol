@@ -20,7 +20,7 @@ import {RobinhoodMainnet} from "./RobinhoodMainnet.sol";
  *           --rpc-url robinhood_mainnet --account <keystore> --sender <address> --broadcast
  *
  *         Run it first without `--broadcast` against a fork. Deploy only after the lead has
- *         approved the specification (docs/plans/contracts/08-hire-escrow-spec.md).
+ *         approved the specification.
  */
 contract DeployHire is Script {
     error AdminNotContract(address admin);

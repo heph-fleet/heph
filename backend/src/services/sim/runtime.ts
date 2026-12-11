@@ -33,7 +33,7 @@ export function setSimService(next: SimService | null): void {
   service = next;
 }
 
-/** Only the burst rule freezes the simulator (owner decision, docs/plans/19). */
+/** Only the burst rule freezes the simulator (owner decision). */
 function registerProfile(config: SimConfig): void {
   const codes = Object.keys(DEFAULT_SENTINEL_RULES) as SentinelRuleCode[];
   setSentinelProfile(config.machineId, {

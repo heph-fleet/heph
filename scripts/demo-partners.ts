@@ -2,19 +2,19 @@
 /**
  * HEPH — Testing Partner Campaign End-to-End Verification Runner (/partners)
  *
- * Verifies scenarios P1–P12 sequentially per `Dev Brief Testing Partner Campaign page ( partners).md`:
- * - P1: Buka /partners sebelum 29 Nov -> Status "Opening early December", reserve "Reserve goes live Nov 29", notify me active
- * - P2: Wallet kampanye diisi 1.000 USDG -> Saldo di halaman = saldo di Blockscout, slot terhitung presisi
- * - P3: Developer menjalankan keenam langkah dengan reference device -> Semua auto-check hijau, status Auto-checks passed
- * - P4: Submit ulang dengan tx / machine ID yang sama -> Ditolak sebagai duplikat (HTTP 409 DUPLICATE_ENTRY)
- * - P5: Submit dengan tx freeze milik mesin lain -> Auto-check merah (auto_checks_failed)
- * - P6: Submit dengan tx lama sebelum kampanye dibuka -> Auto-check merah (auto_checks_failed)
- * - P7: Admin accept, lalu bayar hadiah uji dari wallet kampanye -> Status Paid, tx di daftar publik, saldo pool berkurang
- * - P8: Peserta tidak mencentang "tampilkan publik" -> Tidak muncul di GET /v1/partners/accepted, tetap tercatat di admin
- * - P9: Submit dengan kode verifikasi sementara expired/invalid -> Ditolak (HTTP 400 INVALID_TEMP_CODE)
- * - P10: Verifikasi kriteria hardware vs simulation checklist -> Reviewer mendeteksi status reaksi fisik pada video
- * - P11: Proyeksi alokasi reward pool saat saldo < 100 USDG -> Slot hardware dialihkan ke opsi 25 USDG
- * - P12: Pasca deadline kampanye (24 Des 2026) -> Status otomatis menjadi closed
+ * Verifies scenarios P1–P12 sequentially (Testing Partner Campaign, /partners page):
+ * - P1: Open /partners before Nov 29 -> Status "Opening early December", reserve "Reserve goes live Nov 29", notify me active
+ * - P2: Campaign wallet funded with 1,000 USDG -> Balance on the page = balance on Blockscout, slots counted precisely
+ * - P3: Developer runs the six steps with a reference device -> All auto-checks green, status Auto-checks passed
+ * - P4: Resubmit with the same tx / machine ID -> Rejected as duplicate (HTTP 409 DUPLICATE_ENTRY)
+ * - P5: Submit with a freeze tx belonging to another machine -> Auto-check red (auto_checks_failed)
+ * - P6: Submit with a tx older than the campaign opening -> Auto-check red (auto_checks_failed)
+ * - P7: Admin accepts, then pays the test reward from the campaign wallet -> Status Paid, tx on the public list, pool balance decreases
+ * - P8: Participant does not check "show publicly" -> Does not appear in GET /v1/partners/accepted, still recorded in admin
+ * - P9: Submit with an expired/invalid temporary verification code -> Rejected (HTTP 400 INVALID_TEMP_CODE)
+ * - P10: Verify hardware vs simulation checklist criteria -> Reviewer detects physical reaction status in the video
+ * - P11: Reward pool allocation projection when balance < 100 USDG -> Hardware slots shift to the 25 USDG option
+ * - P12: After the campaign deadline (Dec 24, 2026) -> Status automatically becomes closed
  *
  * Outputs a formatted markdown report to `reports/partners-YYYYMMDD.md`.
  */
@@ -148,11 +148,11 @@ async function runScenarios() {
   await resetDb();
 
   // -------------------------------------------------------------------------
-  // Scenario P1: Buka /partners sebelum 29 Nov
+  // Scenario P1: Open /partners before Nov 29
   // -------------------------------------------------------------------------
   divider();
   console.log(
-    `${c.bold}${c.cyan}[P1]${c.reset} ${c.bold}Buka /partners Sebelum 29 Nov (Status Opening & Notify Me)${c.reset}`,
+    `${c.bold}${c.cyan}[P1]${c.reset} ${c.bold}Open /partners Before Nov 29 (Opening Status & Notify Me)${c.reset}`,
   );
   try {
     const t0 = performance.now();
@@ -174,12 +174,12 @@ async function runScenarios() {
 
     results.push({
       scenario: "P1",
-      name: "Buka /partners sebelum 29 Nov",
+      name: "Open /partners before Nov 29",
       status: pass ? "PASS" : "FAIL",
       evidence: `Status: opening_early_december · Reserve: "Reserve goes live Nov 29" · Email Subscribed: builder@robotics.mit.edu`,
       latency,
       notes:
-        "Status Opening early December aktif, proof-of-reserve aman tanpa angka palsu, form submit non-aktif, form Notify me berfungsi.",
+        "Opening early December status active, proof-of-reserve stays honest with no fake numbers, submit form disabled, Notify me form works.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} P1 Passed: Opening mode verified with honest reserve messaging and working notification email (${latency})`,
@@ -187,7 +187,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "P1",
-      name: "Buka /partners sebelum 29 Nov",
+      name: "Open /partners before Nov 29",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -197,11 +197,11 @@ async function runScenarios() {
   }
 
   // -------------------------------------------------------------------------
-  // Scenario P2: Wallet kampanye diisi 1.000 USDG
+  // Scenario P2: Campaign wallet funded with 1,000 USDG
   // -------------------------------------------------------------------------
   divider();
   console.log(
-    `${c.bold}${c.cyan}[P2]${c.reset} ${c.bold}Verifikasi Proof-of-Reserve On-Chain & Slot Hitung Presisi${c.reset}`,
+    `${c.bold}${c.cyan}[P2]${c.reset} ${c.bold}Verify On-Chain Proof-of-Reserve & Precise Slot Counting${c.reset}`,
   );
   try {
     const t0 = performance.now();
@@ -227,12 +227,12 @@ async function runScenarios() {
     const blockscoutUrl = `${explorerBase}/address/${PARTNER_CAMPAIGN_CONFIG.campaignWallet}`;
     results.push({
       scenario: "P2",
-      name: "Wallet kampanye diisi 1.000 USDG",
+      name: "Campaign wallet funded with 1,000 USDG",
       status: pass ? "PASS" : "FAIL",
-      evidence: `Saldo: 1,000 USDG · Wallet: [${PARTNER_CAMPAIGN_CONFIG.campaignWallet.slice(0, 10)}...](${blockscoutUrl})`,
+      evidence: `Balance: 1,000 USDG · Wallet: [${PARTNER_CAMPAIGN_CONFIG.campaignWallet.slice(0, 10)}...](${blockscoutUrl})`,
       latency,
       notes:
-        "Saldo halaman sinkron dengan Blockscout on-chain balance (1.000 USDG), slot hardware (10) dan simulasi (40) akurat.",
+        "Page balance stays in sync with the Blockscout on-chain balance (1,000 USDG), hardware (10) and simulation (40) slots are accurate.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} P2 Passed: Proof-of-reserve balance and slot allocation matched on-chain expectation (${latency})`,
@@ -240,7 +240,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "P2",
-      name: "Wallet kampanye diisi 1.000 USDG",
+      name: "Campaign wallet funded with 1,000 USDG",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -250,11 +250,11 @@ async function runScenarios() {
   }
 
   // -------------------------------------------------------------------------
-  // Scenario P3: Developer menjalankan keenam langkah dengan reference device
+  // Scenario P3: Developer runs the six steps with a reference device
   // -------------------------------------------------------------------------
   divider();
   console.log(
-    `${c.bold}${c.cyan}[P3]${c.reset} ${c.bold}Developer Menjalankan 6 Langkah dengan Reference Device & Submit${c.reset}`,
+    `${c.bold}${c.cyan}[P3]${c.reset} ${c.bold}Developer Runs 6 Steps with a Reference Device & Submits${c.reset}`,
   );
   let validSubmissionNumber = "";
   let validTempCode = "";
@@ -319,12 +319,12 @@ async function runScenarios() {
 
     results.push({
       scenario: "P3",
-      name: "Developer menjalankan 6 langkah dengan reference device",
+      name: "Developer runs 6 steps with a reference device",
       status: pass ? "PASS" : "FAIL",
       evidence: `Submission: ${validSubmissionNumber} · Status: auto_checks_passed (7/7 checks green)`,
       latency,
       notes:
-        "Semua auto-check hijau, status Auto-checks passed, kode rekaman sementara HTP-REC-XXXX terkonsumsi.",
+        "All auto-checks green, status Auto-checks passed, the HTP-REC-XXXX temporary recording code is consumed.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} P3 Passed: Valid 6-step proof submission created with auto_checks_passed (${latency})`,
@@ -332,7 +332,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "P3",
-      name: "Developer menjalankan 6 langkah dengan reference device",
+      name: "Developer runs 6 steps with a reference device",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -342,11 +342,11 @@ async function runScenarios() {
   }
 
   // -------------------------------------------------------------------------
-  // Scenario P4: Submit ulang dengan tx / machine ID yang sama (Duplikat)
+  // Scenario P4: Resubmit with the same tx / machine ID (Duplicate)
   // -------------------------------------------------------------------------
   divider();
   console.log(
-    `${c.bold}${c.cyan}[P4]${c.reset} ${c.bold}Submit Ulang dengan Tx / Machine ID Sama (Anti-Duplication Rejection)${c.reset}`,
+    `${c.bold}${c.cyan}[P4]${c.reset} ${c.bold}Resubmit with the Same Tx / Machine ID (Anti-Duplication Rejection)${c.reset}`,
   );
   try {
     const t0 = performance.now();
@@ -382,12 +382,12 @@ async function runScenarios() {
     const pass = dupRes.status === 409 && dupRes.data.ok === false;
     results.push({
       scenario: "P4",
-      name: "Submit ulang dengan tx yang sama",
+      name: "Resubmit with the same tx",
       status: pass ? "PASS" : "FAIL",
       evidence: `HTTP 409 Conflict: "${dupRes.data?.error}"`,
       latency,
       notes:
-        "Sistem menolak submission duplikat seketika, machine ID dan tx hash lama tidak bisa dipakai kembali.",
+        "The system rejects the duplicate submission immediately; the old machine ID and tx hashes cannot be reused.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} P4 Passed: Duplicate submission rejected with HTTP 409 Conflict (${latency})`,
@@ -395,7 +395,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "P4",
-      name: "Submit ulang dengan tx yang sama",
+      name: "Resubmit with the same tx",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -405,11 +405,11 @@ async function runScenarios() {
   }
 
   // -------------------------------------------------------------------------
-  // Scenario P5: Submit dengan tx freeze milik mesin lain (Auto-check Merah)
+  // Scenario P5: Submit with a freeze tx belonging to another machine (Auto-check red)
   // -------------------------------------------------------------------------
   divider();
   console.log(
-    `${c.bold}${c.cyan}[P5]${c.reset} ${c.bold}Submit dengan Tx Freeze Mesin Lain (Auto-Checks Failed)${c.reset}`,
+    `${c.bold}${c.cyan}[P5]${c.reset} ${c.bold}Submit with Another Machine's Freeze Tx (Auto-Checks Failed)${c.reset}`,
   );
   try {
     const t0 = performance.now();
@@ -460,12 +460,12 @@ async function runScenarios() {
 
     results.push({
       scenario: "P5",
-      name: "Submit dengan tx freeze milik mesin lain",
+      name: "Submit with another machine's freeze tx",
       status: pass ? "PASS" : "FAIL",
       evidence: `Status: auto_checks_failed · freezeValid: false ("Freeze tx mismatch")`,
       latency,
       notes:
-        "Auto-check merah terdeteksi, submission ditandai auto_checks_failed di dashboard review admin.",
+        "Auto-check red correctly detected; the submission is flagged auto_checks_failed on the admin review dashboard.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} P5 Passed: Mismatched freeze transaction accurately flagged as auto_checks_failed (${latency})`,
@@ -473,7 +473,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "P5",
-      name: "Submit dengan tx freeze milik mesin lain",
+      name: "Submit with another machine's freeze tx",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -483,11 +483,11 @@ async function runScenarios() {
   }
 
   // -------------------------------------------------------------------------
-  // Scenario P6: Submit dengan tx lama sebelum kampanye dibuka
+  // Scenario P6: Submit with a tx older than the campaign opening
   // -------------------------------------------------------------------------
   divider();
   console.log(
-    `${c.bold}${c.cyan}[P6]${c.reset} ${c.bold}Submit dengan Tx Lama Sebelum Kampanye Dibuka (Stale Proof Rejected)${c.reset}`,
+    `${c.bold}${c.cyan}[P6]${c.reset} ${c.bold}Submit with a Tx Older than the Campaign Opening (Stale Proof Rejected)${c.reset}`,
   );
   try {
     const t0 = performance.now();
@@ -538,11 +538,11 @@ async function runScenarios() {
 
     results.push({
       scenario: "P6",
-      name: "Submit dengan tx lama (sebelum kampanye dibuka)",
+      name: "Submit with a tx older than the campaign opening",
       status: pass ? "PASS" : "FAIL",
       evidence: `Status: auto_checks_failed · timestampsValid: false ("Predates campaign")`,
       latency,
-      notes: "Tx sebelum kampanye ditandai merah, mencegah daur ulang bukti pengujian lama.",
+      notes: "A pre-campaign tx is flagged red, preventing recycled proof from an older test run.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} P6 Passed: Stale transaction timestamp correctly flagged as auto_checks_failed (${latency})`,
@@ -550,7 +550,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "P6",
-      name: "Submit dengan tx lama",
+      name: "Submit with an old tx",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -560,11 +560,11 @@ async function runScenarios() {
   }
 
   // -------------------------------------------------------------------------
-  // Scenario P7: Admin accept, lalu bayar hadiah uji kecil dari wallet kampanye
+  // Scenario P7: Admin accepts, then pays the small test reward from the campaign wallet
   // -------------------------------------------------------------------------
   divider();
   console.log(
-    `${c.bold}${c.cyan}[P7]${c.reset} ${c.bold}Admin Review: Accept Submission & Eksekusi Pembayaran Hadiah USDG${c.reset}`,
+    `${c.bold}${c.cyan}[P7]${c.reset} ${c.bold}Admin Review: Accept Submission & Execute USDG Reward Payment${c.reset}`,
   );
   try {
     const t0 = performance.now();
@@ -622,12 +622,12 @@ async function runScenarios() {
 
     results.push({
       scenario: "P7",
-      name: "Admin accept lalu bayar hadiah uji dari wallet kampanye",
+      name: "Admin accepts then pays the test reward from the campaign wallet",
       status: pass ? "PASS" : "FAIL",
       evidence: `Payout Tx: [${payoutTxHash.slice(0, 14)}...](${explorerBase}/tx/${payoutTxHash}) · Public Status: paid`,
       latency,
       notes:
-        "Status berubah menjadi Paid, tx hash tampil di daftar publik, saldo pool berkurang sesuai pembayaran.",
+        "Status changes to Paid, the tx hash shows on the public list, and the pool balance decreases by the payment amount.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} P7 Passed: Admin accepted and recorded payout transaction, public list updated (${latency})`,
@@ -635,7 +635,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "P7",
-      name: "Admin accept lalu bayar hadiah uji",
+      name: "Admin accepts then pays the test reward",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -645,11 +645,11 @@ async function runScenarios() {
   }
 
   // -------------------------------------------------------------------------
-  // Scenario P8: Peserta tidak mencentang "tampilkan publik"
+  // Scenario P8: Participant does not check "show publicly"
   // -------------------------------------------------------------------------
   divider();
   console.log(
-    `${c.bold}${c.cyan}[P8]${c.reset} ${c.bold}Peserta Memilih show_public: false (Zero Public Leakage)${c.reset}`,
+    `${c.bold}${c.cyan}[P8]${c.reset} ${c.bold}Participant Chooses show_public: false (Zero Public Leakage)${c.reset}`,
   );
   try {
     const t0 = performance.now();
@@ -718,12 +718,12 @@ async function runScenarios() {
     const pass = !leaked && presentInAdmin;
     results.push({
       scenario: "P8",
-      name: 'Peserta tidak mencentang "tampilkan publik"',
+      name: 'Participant does not check "show publicly"',
       status: pass ? "PASS" : "FAIL",
       evidence: "Public Leaderboard: 0 matches · Admin Review: Present & verified",
       latency,
       notes:
-        "Submission dengan show_public: false tidak muncul di API publik, privasi data peserta terjaga.",
+        "A submission with show_public: false does not appear on the public API, keeping the participant's data private.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} P8 Passed: Private submission not exposed in public endpoints while retained in admin (${latency})`,
@@ -731,7 +731,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "P8",
-      name: "Peserta tidak mencentang tampilkan publik",
+      name: "Participant does not check show publicly",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -741,11 +741,11 @@ async function runScenarios() {
   }
 
   // -------------------------------------------------------------------------
-  // Scenario P9: Submit dengan kode verifikasi sementara yang expired / invalid
+  // Scenario P9: Submit with an expired / invalid temporary verification code
   // -------------------------------------------------------------------------
   divider();
   console.log(
-    `${c.bold}${c.cyan}[P9]${c.reset} ${c.bold}Submit dengan Kode Rekaman Tidak Valid atau Expired (HTTP 400)${c.reset}`,
+    `${c.bold}${c.cyan}[P9]${c.reset} ${c.bold}Submit with an Invalid or Expired Recording Code (HTTP 400)${c.reset}`,
   );
   try {
     const t0 = performance.now();
@@ -777,12 +777,12 @@ async function runScenarios() {
     const pass = badCodeRes.status === 400 && badCodeRes.data.ok === false;
     results.push({
       scenario: "P9",
-      name: "Submit dengan kode verifikasi expired / invalid",
+      name: "Submit with an expired / invalid verification code",
       status: pass ? "PASS" : "FAIL",
       evidence: `HTTP 400 Bad Request: "${badCodeRes.data?.error}"`,
       latency,
       notes:
-        "Kode rekaman wajib valid (HTP-REC-XXXX) dan terikat dengan wallet SIWE peserta, expired > 2 jam ditolak.",
+        "The recording code must be valid (HTP-REC-XXXX) and bound to the participant's SIWE wallet; one expired > 2 hours is rejected.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} P9 Passed: Invalid temporary recording code rejected with HTTP 400 (${latency})`,
@@ -790,7 +790,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "P9",
-      name: "Submit dengan kode verifikasi expired / invalid",
+      name: "Submit with an expired / invalid verification code",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -800,11 +800,11 @@ async function runScenarios() {
   }
 
   // -------------------------------------------------------------------------
-  // Scenario P10: Verifikasi kriteria hardware vs simulation checklist
+  // Scenario P10: Verify hardware vs simulation checklist criteria
   // -------------------------------------------------------------------------
   divider();
   console.log(
-    `${c.bold}${c.cyan}[P10]${c.reset} ${c.bold}Verifikasi Checklist Reviewer: Hardware Physical Reaction vs Simulation${c.reset}`,
+    `${c.bold}${c.cyan}[P10]${c.reset} ${c.bold}Reviewer Checklist Verification: Hardware Physical Reaction vs Simulation${c.reset}`,
   );
   try {
     const t0 = performance.now();
@@ -863,13 +863,13 @@ async function runScenarios() {
     const pass = reviewRes.status === 200 && Number(reviewRes.data.data.reward_amount_usdg) === 25;
     results.push({
       scenario: "P10",
-      name: "Verifikasi kriteria hardware vs simulation checklist",
+      name: "Verify hardware vs simulation checklist criteria",
       status: pass ? "PASS" : "FAIL",
       evidence:
         "Reward adjusted: 25 USDG (Simulation tier applied due to lack of physical actuator movement)",
       latency,
       notes:
-        "Aturan penegakan reward berfungsi: video tanpa reaksi fisik diturunkan ke slot simulasi 25 USDG.",
+        "Reward enforcement rule works: a video with no physical reaction is downgraded to the 25 USDG simulation slot.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} P10 Passed: Hardware vs simulation video criteria cleanly enforced (${latency})`,
@@ -877,7 +877,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "P10",
-      name: "Verifikasi kriteria hardware vs simulation checklist",
+      name: "Verify hardware vs simulation checklist criteria",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -887,11 +887,11 @@ async function runScenarios() {
   }
 
   // -------------------------------------------------------------------------
-  // Scenario P11: Proyeksi alokasi reward pool saat saldo < 100 USDG
+  // Scenario P11: Reward pool allocation projection when balance < 100 USDG
   // -------------------------------------------------------------------------
   divider();
   console.log(
-    `${c.bold}${c.cyan}[P11]${c.reset} ${c.bold}Proyeksi Alokasi Pool Saat Sisa Dana < 100 USDG${c.reset}`,
+    `${c.bold}${c.cyan}[P11]${c.reset} ${c.bold}Pool Allocation Projection When Remaining Funds < 100 USDG${c.reset}`,
   );
   try {
     const t0 = performance.now();
@@ -915,12 +915,12 @@ async function runScenarios() {
 
     results.push({
       scenario: "P11",
-      name: "Proyeksi sisa reward pool saat saldo < 100 USDG",
+      name: "Remaining reward pool projection when balance < 100 USDG",
       status: pass ? "PASS" : "FAIL",
       evidence: "Remaining: 75 USDG · slotsLeft: { hardware: 0, simulation: 3 }",
       latency,
       notes:
-        "Ketika dana tersisa < 100 USDG, slot hardware otomatis 0 dan peserta diarahkan ke alokasi simulasi 25 USDG.",
+        "When remaining funds drop below 100 USDG, hardware slots automatically go to 0 and participants are routed to the 25 USDG simulation allocation.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} P11 Passed: Low-balance slot projection correctly switches hardware to 0 (${latency})`,
@@ -928,7 +928,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "P11",
-      name: "Proyeksi sisa reward pool saat saldo < 100 USDG",
+      name: "Remaining reward pool projection when balance < 100 USDG",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -938,11 +938,11 @@ async function runScenarios() {
   }
 
   // -------------------------------------------------------------------------
-  // Scenario P12: Pasca deadline kampanye (24 Des 2026)
+  // Scenario P12: After the campaign deadline (Dec 24, 2026)
   // -------------------------------------------------------------------------
   divider();
   console.log(
-    `${c.bold}${c.cyan}[P12]${c.reset} ${c.bold}Verifikasi Status Kampanye Pasca Deadline (Closed Mode)${c.reset}`,
+    `${c.bold}${c.cyan}[P12]${c.reset} ${c.bold}Verify Campaign Status After the Deadline (Closed Mode)${c.reset}`,
   );
   try {
     const t0 = performance.now();
@@ -960,12 +960,12 @@ async function runScenarios() {
     const pass = statsRes.status === 200 && statsRes.data.data.status === "closed";
     results.push({
       scenario: "P12",
-      name: "Verifikasi status kampanye pasca deadline",
+      name: "Verify campaign status after the deadline",
       status: pass ? "PASS" : "FAIL",
       evidence: 'Status: "closed" · slotsLeft: { hardware: 0, simulation: 0 }',
       latency,
       notes:
-        "Setelah tanggal 24 Desember 2026, status kampanye otomatis closed dan formulir submit dinonaktifkan.",
+        "After December 24, 2026, the campaign status automatically becomes closed and the submit form is disabled.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} P12 Passed: Closed status successfully activated upon deadline expiration (${latency})`,
@@ -973,7 +973,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "P12",
-      name: "Verifikasi status kampanye pasca deadline",
+      name: "Verify campaign status after the deadline",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -995,30 +995,30 @@ function writeMarkdownReport() {
 
   const markdown = `## Testing Partner Campaign (/partners) — Verification Report
 
-Tanggal: ${reportDate}  
-Developer: HEPH Core Team  
-Rilis: \`v1.5-partner-campaign\`  
-Halaman live: \`https://www.hephfleet.tech/partners\`  
-Admin review: \`https://www.hephfleet.tech/admin/partners\`  
-Wallet reward pool: [\`${campaignWalletDisplay}\`](${explorerBase}/address/${campaignWalletDisplay})  
-Chain ID: \`${activeChain.id}\` (${activeChain.name})  
-Hasil: **${totalPassed}/${totalScenarios} PASS** (${Math.round((totalPassed / totalScenarios) * 100)}%)  
+Date: ${reportDate}
+Developer: HEPH Core Team
+Release: \`v1.5-partner-campaign\`
+Live page: \`https://www.hephfleet.tech/partners\`
+Admin review: \`https://www.hephfleet.tech/admin/partners\`
+Reward pool wallet: [\`${campaignWalletDisplay}\`](${explorerBase}/address/${campaignWalletDisplay})
+Chain ID: \`${activeChain.id}\` (${activeChain.name})
+Result: **${totalPassed}/${totalScenarios} PASS** (${Math.round((totalPassed / totalScenarios) * 100)}%)
 
-| Skenario | Status | Bukti / Respon | Latensi | Catatan |
+| Scenario | Status | Evidence / Response | Latency | Notes |
 |---|---|---|---|---|
 ${results
   .map((r) => `| **${r.scenario}** | \`${r.status}\` | ${r.evidence} | ${r.latency} | ${r.notes} |`)
   .join("\n")}
 
-### Temuan & Implementasi Kunci:
-1. **Transparansi Proof-of-Reserve:** Sebelum 29 November 2026, halaman secara jujur menampilkan status *"Reserve goes live Nov 29"* tanpa angka palsu/placeholder nol, sesuai aturan ketat AGENTS.md.
-2. **Anti-Duplikasi Berlapis:** Percobaan submit ulang dengan Machine ID atau Tx Hash yang telah terdaftar ditolak seketika dengan HTTP 409 Conflict.
-3. **Kode Rekaman Sementara (HTP-REC-XXXX):** Masa berlaku 2 jam dan terikat dengan alamat SIWE peserta. Menjamin integritas rekaman video satu-take.
-4. **Catatan Langkah 4 (UserOp Drop):** FAQ dan petunjuk teknis telah mendokumentasikan alasan tidak adanya tx on-chain saat pembayaran mesin yang dibekukan ditolak oleh bundler (\`AA33 MachineFrozen\`).
-5. **Daftar Publik Aman Privasi:** Data kontak dan email peserta hanya dapat diakses melalui portal admin yang terproteksi SIWE + allowlist wallet tim. Peserta dengan \`show_public = false\` tidak pernah diekspos di endpoint publik.
+### Key Findings & Implementation Notes:
+1. **Proof-of-Reserve Transparency:** Before November 29, 2026, the page honestly shows the status *"Reserve goes live Nov 29"* with no fake/placeholder zero numbers, per HEPH's strict data-honesty rules.
+2. **Layered Anti-Duplication:** A resubmission attempt with an already-registered Machine ID or Tx Hash is rejected immediately with HTTP 409 Conflict.
+3. **Temporary Recording Code (HTP-REC-XXXX):** Valid for 2 hours and bound to the participant's SIWE address. Guarantees the integrity of a one-take video recording.
+4. **Note on Step 4 (UserOp Drop):** The FAQ and technical guide document why there is no on-chain tx when a payment from a frozen machine is rejected by the bundler (\`AA33 MachineFrozen\`).
+5. **Privacy-Safe Public List:** Participant contact and email data is only accessible through the SIWE + team wallet allowlist-protected admin portal. Participants with \`show_public = false\` are never exposed on the public endpoint.
 
-### Status External Gates:
-- Alokasi dana 1.000 USDG on-chain ke wallet kampanye publik \`${campaignWalletDisplay}\` pada tanggal 29 November 2026.
+### External Gate Status:
+- 1,000 USDG allocated on-chain to the public campaign wallet \`${campaignWalletDisplay}\` on November 29, 2026.
 `;
 
   if (!existsSync("reports")) {

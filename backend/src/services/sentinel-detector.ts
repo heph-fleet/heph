@@ -214,33 +214,33 @@ export async function isFleetSentinelGuarded(operator: string): Promise<boolean>
   return false;
 }
 
-// Default Rule Thresholds (Strictly aligned with HEPH Dev Brief lines 104-111)
+// Default Rule Thresholds
 export const DEFAULT_SENTINEL_RULES: Record<
   SentinelRuleCode,
   { mode: SentinelRuleMode; threshold: Record<string, unknown> }
 > = {
   RATE_SPIKE: {
     mode: "freeze",
-    threshold: { maxRequests: 10, windowSec: 60 }, // Dev Brief: > 10 payment attempts in 60s
+    threshold: { maxRequests: 10, windowSec: 60 }, // > 10 payment attempts in 60s
   },
   REPEATED_REJECTS: {
     mode: "freeze",
-    threshold: { maxConsecutiveRejects: 3, windowSec: 600 }, // Dev Brief: >= 3 rejections in 10 min window
+    threshold: { maxConsecutiveRejects: 3, windowSec: 600 }, // >= 3 rejections in 10 min window
   },
   NEW_COUNTERPARTY: {
-    mode: "alert_only", // Dev Brief: Alert only by default to avoid false positives on legitimate new merchants
+    mode: "alert_only", // Alert only by default to avoid false positives on legitimate new merchants
     threshold: { minAmountUsdg: "5000000" }, // $5 USDG (6 decimals)
   },
   CAP_VELOCITY: {
     mode: "freeze",
-    threshold: { percentOfCap: 80, windowSec: 3600 }, // Dev Brief: > 80% daily cap consumed in 60 minutes
+    threshold: { percentOfCap: 80, windowSec: 3600 }, // > 80% daily cap consumed in 60 minutes
   },
   OFF_HOURS: {
-    mode: "disabled", // Dev Brief: Nonaktif by default to allow 24/7 autonomous robotics operations
+    mode: "disabled", // Disabled by default to allow 24/7 autonomous robotics operations
     threshold: { startHour: 8, endHour: 20, timezoneOffset: 0, minAmountUsdg: "5000000" },
   },
   USDG_DEPEG: {
-    mode: "disabled", // Dev Brief line 111: Nonaktif pending Chainlink USDG/USD price feed deployment (< $0.98)
+    mode: "disabled", // Disabled pending Chainlink USDG/USD price feed deployment (< $0.98)
     threshold: { minPriceUsd: 0.98, feedActive: false },
   },
 };
@@ -304,7 +304,7 @@ export async function clearSentinelHold(machineId: string, operator?: string): P
         [cooldownUntil.toISOString(), norm],
       );
 
-      // Dispatch unfreeze notification email (Dev Brief lines 49, 162-167)
+      // Dispatch unfreeze notification email
       try {
         await triggerFleetEmailAlert({
           operator,
@@ -829,7 +829,7 @@ export async function evaluatePaymentAttempt(
   const operator = ctx.operator ?? "0x0000000000000000000000000000000000000000";
   const now = ctx.timestamp ?? Date.now();
 
-  // 0. Enforce Pure Opt-In: Sentinel evaluates ONLY machines whose operator has enabled Sentinel (Dev Brief lines 19, 93)
+  // 0. Enforce Pure Opt-In: Sentinel evaluates ONLY machines whose operator has enabled Sentinel
   const isGuarded = await isMachineSentinelGuarded(norm, operator);
   if (!isGuarded) {
     return { triggered: false, action: "none" };
@@ -883,7 +883,7 @@ export async function evaluatePaymentAttempt(
     }
 
     if (inCooldown) {
-      // Dispatch alert email during cooldown suppression (Dev Brief line 117 & S6)
+      // Dispatch alert email during cooldown suppression
       try {
         await triggerFleetEmailAlert({
           operator,

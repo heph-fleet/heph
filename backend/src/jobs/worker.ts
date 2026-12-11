@@ -163,7 +163,7 @@ export async function startQueueWorker(): Promise<PgBoss | null> {
       // Schedule is already registered, or skipped in dev environments
     }
 
-    // Start recurring 30-second background watchdog interval for Sentinel (Dev Brief line 45)
+    // Start recurring 30-second background watchdog interval for Sentinel
     sentinelWatchdogTimer = setInterval(async () => {
       try {
         await runSentinelPeriodicCheck();

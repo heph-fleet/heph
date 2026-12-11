@@ -1,6 +1,5 @@
 /**
  * HEPH Testing Partner Campaign Configuration (SSOT)
- * Based on: Dev Brief Testing Partner Campaign page (/partners).md
  */
 
 export interface PartnerCategoryReward {

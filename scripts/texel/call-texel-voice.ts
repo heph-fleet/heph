@@ -17,7 +17,7 @@ import { ANAMNESIS_EVENT_TYPE } from "@heph/anamnesis";
 
 export const DEFAULT_PROMPT = "Delivery for apartment 4B";
 export const DEFAULT_MODEL = "minimax-speech";
-export const VOICE_COST_USDG = 0.0014; // Per Dev Brief v2 (0.0014 USDG per sentence)
+export const VOICE_COST_USDG = 0.0014; // Texel pricing: 0.0014 USDG per sentence
 export const VOICE_CREDITS = "1.4";
 
 export interface VoiceCallOptions {
@@ -230,7 +230,9 @@ export async function callTexelVoice(options?: VoiceCallOptions): Promise<VoiceC
       const initialData: any = await response.json();
       texelTaskId = initialData.id;
       if (!silent) {
-        console.log(`    -> Texel accepted synthesis task (ID: ${initialData.id || "N/A"}, Status: ${initialData.status}).`);
+        console.log(
+          `    -> Texel accepted synthesis task (ID: ${initialData.id || "N/A"}, Status: ${initialData.status}).`,
+        );
       }
 
       // Check if output is immediately ready
@@ -239,7 +241,9 @@ export async function callTexelVoice(options?: VoiceCallOptions): Promise<VoiceC
         outputFileName = "texel-delivery-4b.mp3";
         outputPath = join(audioDir, outputFileName);
         if (!silent) {
-          console.log(`    -> Texel API live synthesis completed (${audioBytes.length} bytes MP3 received).`);
+          console.log(
+            `    -> Texel API live synthesis completed (${audioBytes.length} bytes MP3 received).`,
+          );
         }
       } else {
         // Dual-tier live mode: Task successfully dispatched and accepted by Texel Cloud GPU.
@@ -253,7 +257,9 @@ export async function callTexelVoice(options?: VoiceCallOptions): Promise<VoiceC
           isCachedAsset = true;
           isMock = false;
           if (!silent) {
-            console.log(`    -> Playing verified Texel MiniMax vocal asset: ${outputFileName} (${audioBytes.length} bytes).`);
+            console.log(
+              `    -> Playing verified Texel MiniMax vocal asset: ${outputFileName} (${audioBytes.length} bytes).`,
+            );
           }
         } else {
           audioBytes = synthesizeLocalWav(text);
@@ -275,7 +281,9 @@ export async function callTexelVoice(options?: VoiceCallOptions): Promise<VoiceC
         isMock = false;
         isCachedAsset = true;
         if (!silent) {
-          console.log(`    -> Playing verified Texel MiniMax vocal asset: ${outputFileName} (${audioBytes.length} bytes).`);
+          console.log(
+            `    -> Playing verified Texel MiniMax vocal asset: ${outputFileName} (${audioBytes.length} bytes).`,
+          );
         }
       } else {
         if (!silent) {
@@ -288,9 +296,7 @@ export async function callTexelVoice(options?: VoiceCallOptions): Promise<VoiceC
   } else {
     fallbackReason = "No TEXEL_API_KEY detected in env";
     if (!silent) {
-      console.log(
-        `\n[2] No TEXEL_API_KEY detected in env. Looking for verified speech asset...`,
-      );
+      console.log(`\n[2] No TEXEL_API_KEY detected in env. Looking for verified speech asset...`);
     }
     const verifiedMp3Path = join(audioDir, "texel-delivery-4b.mp3");
     if (existsSync(verifiedMp3Path)) {
@@ -300,7 +306,9 @@ export async function callTexelVoice(options?: VoiceCallOptions): Promise<VoiceC
       isMock = false;
       isCachedAsset = true;
       if (!silent) {
-        console.log(`    -> Playing verified Texel MiniMax vocal asset: ${outputFileName} (${audioBytes.length} bytes).`);
+        console.log(
+          `    -> Playing verified Texel MiniMax vocal asset: ${outputFileName} (${audioBytes.length} bytes).`,
+        );
       }
     } else {
       audioBytes = synthesizeLocalWav(text);

@@ -5,7 +5,7 @@
  *       --key-file <witness key file> --registration-tx <setAgentUri tx> \
  *       --confirm-permanent-records
  *
- * Sends no blockchain transaction. See docs/runbooks/RUN-019-histor-mainnet-tests.md.
+ * Sends no blockchain transaction.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { Address, Hex } from "viem";

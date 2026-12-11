@@ -39,7 +39,7 @@ export const TEXEL_CREDITS_CONTRACT: Address =
 export const OFFICIAL_USDG_MAINNET: Address =
   (process.env.USDG_ADDRESS as Address) || "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168";
 
-// Minimum top-up per Dev Brief v2 is 0.01 USDG (10_000 base units, 6 decimals)
+// Texel's minimum credit deposit is 0.01 USDG (10_000 base units, 6 decimals)
 export const MIN_TOPUP_USDG = 0.01;
 export const DEFAULT_TOPUP_AMOUNT_UNITS = 10_000n; // 0.01 USDG
 
@@ -100,7 +100,6 @@ export async function checkMachineFrozenStatus(
 
 /**
  * Executes a USDG top-up from HEPH-REF-001 to the Texel Credits contract.
- * Skenario T2 di Dev Brief v2: Robot mengirim 0.01 USDG ke alamat Texel.
  */
 export async function executeTexelTopUp(options?: TopUpOptions): Promise<TopUpResult> {
   const amountUsdg = options?.amountUsdg ?? MIN_TOPUP_USDG;

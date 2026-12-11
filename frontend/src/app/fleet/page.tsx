@@ -162,7 +162,7 @@ export default function FleetProPage() {
     refetch: refetchFleetLogs,
   } = useFleetSentinelLogs(shouldFetchLive && fleetViewTab === "sentinel", 50);
 
-  // Fleet Sentinel Confirmation Modal state (Dev Brief line 135)
+  // Fleet Sentinel Confirmation Modal state
   const [showFleetSentinelModal, setShowFleetSentinelModal] = useState(false);
   const [isEnablingFleetSentinel, setIsEnablingFleetSentinel] = useState(false);
 
@@ -356,7 +356,7 @@ export default function FleetProPage() {
     }
   };
 
-  // Fleet-wide Sentinel Autonomous Guard Toggle (Dev Brief lines 135)
+  // Fleet-wide Sentinel Autonomous Guard Toggle
   const handleToggleFleetSentinel = async () => {
     if (!isFleetSentinelGuarded) {
       setShowFleetSentinelModal(true);
@@ -998,7 +998,7 @@ export default function FleetProPage() {
               </div>
             ) : (
               <>
-                {/* View Mode Tabs: Fleet Inventory vs Sentinel Audit Trail (Dev Brief line 145) */}
+                {/* View Mode Tabs: Fleet Inventory vs Sentinel Audit Trail */}
                 <div
                   style={{
                     display: "flex",
@@ -1566,7 +1566,7 @@ export default function FleetProPage() {
                     </div>
                   </>
                 ) : fleetViewTab === "sentinel" ? (
-                  /* --- FLEET-WIDE SENTINEL AUDIT TRAIL TAB (Dev Brief line 145) --- */
+                  /* --- FLEET-WIDE SENTINEL AUDIT TRAIL TAB --- */
                   <div
                     className="card hardware-boot stagger-4"
                     style={{
@@ -1956,7 +1956,7 @@ export default function FleetProPage() {
           document.body,
         )}
 
-      {/* --- FLEET-WIDE SENTINEL ACTIVATION MODAL (PORTAL) (Dev Brief lines 128-135) --- */}
+      {/* --- FLEET-WIDE SENTINEL ACTIVATION MODAL (PORTAL) --- */}
       {showFleetSentinelModal &&
         typeof document !== "undefined" &&
         createPortal(
@@ -2016,7 +2016,7 @@ export default function FleetProPage() {
                 ARM SENTINEL FOR ALL {fleetMachines.length} MACHINES?
               </h2>
 
-              {/* Dev Brief lines 128-132 canonical explanation notice */}
+              {/* Canonical explanation notice */}
               <div
                 style={{
                   backgroundColor: "var(--bg-panel)",

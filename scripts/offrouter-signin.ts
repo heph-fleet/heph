@@ -21,8 +21,8 @@
  *   bun scripts/offrouter-signin.ts login-arc <folder> <signature>
  *     OffRouter checks this account's sign-in signature on Arc Mainnet (eip155:5042), not on
  *     Robinhood Chain where it was created. These two check the signature against the same
- *     account address redeployed on Arc with an identical CREATE2 address (see
- *     docs/plans/25-offrouter-live.md §3.1). Only usable once that redeploy is done.
+ *     account address redeployed on Arc with an identical CREATE2 address. Only usable once
+ *     that redeploy is done.
  *
  * <folder> must be outside the repository.
  */
@@ -69,8 +69,8 @@ const versionOf = (account: `0x${string}`) =>
   accountDomainVersion(chain, account, OFFROUTER_CONFIG.chainId);
 
 // Arc Mainnet: not a HEPH product chain, only where OffRouter checks this account's sign-in
-// signature (see docs/plans/25-offrouter-live.md §3.1). The account here is a redeploy of the
-// same Robinhood Chain account at an identical CREATE2 address, for this workaround only.
+// signature. The account here is a redeploy of the same Robinhood Chain account at an
+// identical CREATE2 address, for this workaround only.
 const ARC_CHAIN_ID = 5042;
 const arcChain = createPublicClient({
   chain: {

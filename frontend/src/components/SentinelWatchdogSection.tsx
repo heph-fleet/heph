@@ -445,7 +445,7 @@ export default function SentinelWatchdogSection({
   const [isResettingRules, setIsResettingRules] = useState(false);
   const [isGuarded, setIsGuarded] = useState(true);
 
-  // Explanation Modal state on enabling Sentinel (Dev Brief lines 128-132)
+  // Explanation Modal state on enabling Sentinel
   const [showEnableExplanationModal, setShowEnableExplanationModal] = useState(false);
   const [isEnablingSentinel, setIsEnablingSentinel] = useState(false);
 
@@ -525,7 +525,7 @@ export default function SentinelWatchdogSection({
 
   const handleToggleGuarded = async () => {
     if (!isGuarded) {
-      // Prompt mandated explanation modal before enabling (Dev Brief lines 128-132)
+      // Prompt mandated explanation modal before enabling
       setShowEnableExplanationModal(true);
       return;
     }
@@ -1416,7 +1416,7 @@ export default function SentinelWatchdogSection({
         </div>
       )}
 
-      {/* --- ENABLE SENTINEL EXPLANATION MODAL (Dev Brief lines 128-132) --- */}
+      {/* --- ENABLE SENTINEL EXPLANATION MODAL --- */}
       {showEnableExplanationModal && (
         <div
           role="dialog"
@@ -1467,7 +1467,7 @@ export default function SentinelWatchdogSection({
               </h3>
             </div>
 
-            {/* Dev Brief lines 128-132 canonical explanation notice */}
+            {/* Canonical explanation notice */}
             <div
               style={{
                 backgroundColor: "var(--bg-panel)",

@@ -47,7 +47,7 @@ const USDG = getAddress("0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168");
 const registry = getAddress(findContractAddress(robinhood.id, "MachineRegistry")!);
 const paymaster = getAddress(findContractAddress(robinhood.id, "HephPaymaster")!);
 const factory = getAddress(findContractAddress(robinhood.id, "HephAccountFactoryV3")!);
-// The HEPH Safe (docs/plans/contracts/07-deployments.md). The fork signs for it; the real one is never touched.
+// The HEPH Safe. The fork signs for it; the real one is never touched.
 const SAFE = getAddress("0x883A333986124fBF2A66D9a2780a8B185a370D00");
 
 const work = mkdtempSync(join(tmpdir(), "hire-rehearsal-"));

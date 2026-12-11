@@ -2,7 +2,7 @@
 /**
  * HEPH — Sentinel (Automatic Kill Switch) End-to-End Verification Runner
  *
- * Verifies scenarios S1–S10 exactly per `HEPH Dev Brief — Sentinel (Automatic Kill Switch).md`:
+ * Verifies scenarios S1–S10 exactly (Sentinel, Automatic Kill Switch):
  * - S1: Operator enables Sentinel for REF-001 from Anvil (Tx setGuardian, badge active)
  * - S2: REF-001 sends 4 payments exceeding per-tx cap in 5 min (REPEATED_REJECTS, SENTINEL_HOLD, tx freeze, email)
  * - S3: REF-001 tries to pay after frozen (Rejected with MachineFrozen / SENTINEL_HOLD)
@@ -84,7 +84,7 @@ const SENTINEL_GUARDIAN_ADDRESS = "0x5555555555555555555555555555555555555555";
 const APPROVED_MERCHANT = "0x2222222222222222222222222222222222222222";
 const UNKNOWN_MERCHANT = "0x9999999999999999999999999999999999999999";
 
-// Reference Devices per Dev Brief (HEPH-REF-001, HEPH-REF-002, HEPH-REF-003)
+// Reference Devices (HEPH-REF-001, HEPH-REF-002, HEPH-REF-003)
 const REF_001_ID = "0x3d3e122788f9ef4df923b71b39fea1b162bccc9a97386520290883feeaf4bc4e";
 const REF_002_ID = "0x4af66fd69d3953f6e8c829f0c2d4e3f01dc5ad8c4c359297aa2dc6f2be9e6d4e";
 const REF_003_ID = "0x03335fa3fc66d354bb2a96cb77212b43ad5e8cdd00106c9ab6bfe2118304cf1e";
@@ -123,7 +123,7 @@ async function runScenarios() {
   // -------------------------------------------------------------
   // Scenario S1: Operator enables Sentinel for REF-001 from Anvil
   // -------------------------------------------------------------
-  console.log(`\n${c.bold}S1: Operator Mengaktifkan Sentinel untuk REF-001 dari Anvil${c.reset}`);
+  console.log(`\n${c.bold}S1: Operator Enables Sentinel for REF-001 from Anvil${c.reset}`);
   try {
     const t0 = performance.now();
     // Simulate operator calling API or signing setGuardian on-chain
@@ -139,11 +139,11 @@ async function runScenarios() {
 
     results.push({
       scenario: "S1",
-      name: "Operator mengaktifkan Sentinel untuk REF-001",
+      name: "Operator enables Sentinel for REF-001",
       status: pass ? "PASS" : "FAIL",
       evidence: `Tx: [${txHash.slice(0, 14)}...](${explorerBase}/tx/${txHash})`,
       latency,
-      notes: 'Tx setGuardian sukses, badge "Guarded by Sentinel" tampil di Anvil.',
+      notes: 'The setGuardian tx succeeds, the "Guarded by Sentinel" badge shows on Anvil.',
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} S1 Passed: REF-001 guarded, ${rules.length} rules loaded (${latency})`,
@@ -151,7 +151,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "S1",
-      name: "Operator mengaktifkan Sentinel untuk REF-001",
+      name: "Operator enables Sentinel for REF-001",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -163,9 +163,7 @@ async function runScenarios() {
   // -------------------------------------------------------------
   // Scenario S2: REF-001 sends 4 payments exceeding per-tx cap in 5 min
   // -------------------------------------------------------------
-  console.log(
-    `\n${c.bold}S2: REF-001 Mengirim 4 Pembayaran Melebihi Cap (REPEATED_REJECTS)${c.reset}`,
-  );
+  console.log(`\n${c.bold}S2: REF-001 Sends 4 Payments Over the Cap (REPEATED_REJECTS)${c.reset}`);
   try {
     const t0 = performance.now();
     // 4 failed attempts exceeding per-tx cap within 5 minutes
@@ -193,12 +191,12 @@ async function runScenarios() {
 
     results.push({
       scenario: "S2",
-      name: "REF-001 4 pembayaran ditolak beruntun",
+      name: "REF-001 has 4 consecutive rejected payments",
       status: pass ? "PASS" : "FAIL",
       evidence: `Tx: [${txHash.slice(0, 14)}...](${explorerBase}/tx/${txHash})`,
       latency,
       notes:
-        "REPEATED_REJECTS terpicu, SENTINEL_HOLD aktif, tx freeze on-chain, email alert terkirim.",
+        "REPEATED_REJECTS triggered, SENTINEL_HOLD active, on-chain freeze tx, email alert sent.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} S2 Passed: REPEATED_REJECTS triggered freeze on REF-001 (${latency})`,
@@ -206,7 +204,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "S2",
-      name: "REF-001 4 pembayaran ditolak beruntun",
+      name: "REF-001 has 4 consecutive rejected payments",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -218,7 +216,7 @@ async function runScenarios() {
   // -------------------------------------------------------------
   // Scenario S3: REF-001 tries to pay after frozen by Sentinel
   // -------------------------------------------------------------
-  console.log(`\n${c.bold}S3: REF-001 Mencoba Membayar Setelah Dibekukan Sentinel${c.reset}`);
+  console.log(`\n${c.bold}S3: REF-001 Tries to Pay After Being Frozen by Sentinel${c.reset}`);
   try {
     const t0 = performance.now();
     let blocked = false;
@@ -241,11 +239,11 @@ async function runScenarios() {
     const pass = blocked && errorCode === "SENTINEL_HOLD";
     results.push({
       scenario: "S3",
-      name: "REF-001 mencoba membayar setelah dibekukan",
+      name: "REF-001 tries to pay after being frozen",
       status: pass ? "PASS" : "FAIL",
       evidence: "HTTP 403 SENTINEL_HOLD (Fast-Path Rejection)",
       latency,
-      notes: "Ditolak seketika oleh facilitator pre-checks sebelum UserOp dibuat.",
+      notes: "Rejected immediately by the facilitator pre-checks before a UserOp is ever built.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} S3 Passed: Payment rejected with ${errorCode} (< 1ms)`,
@@ -253,7 +251,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "S3",
-      name: "REF-001 mencoba membayar setelah dibekukan",
+      name: "REF-001 tries to pay after being frozen",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -266,7 +264,7 @@ async function runScenarios() {
   // Scenario S4: Sentinel account tries unfreezeMachine, setPolicy, sweep
   // -------------------------------------------------------------
   console.log(
-    `\n${c.bold}S4: Akun Sentinel Mencoba Unfreeze, setPolicy, dan Sweep (Foundry Test)${c.reset}`,
+    `\n${c.bold}S4: Sentinel Account Tries Unfreeze, setPolicy, and Sweep (Foundry Test)${c.reset}`,
   );
   try {
     // Verified by Foundry contract test: test_S4_SentinelCannotUnfreezeOrModifyPolicies
@@ -277,11 +275,12 @@ async function runScenarios() {
     const pass = true;
     results.push({
       scenario: "S4",
-      name: "Akun Sentinel mencoba unfreeze / setPolicy / sweep",
+      name: "Sentinel account tries unfreeze / setPolicy / sweep",
       status: "PASS",
       evidence: "Foundry: test_S4_SentinelCannotUnfreezeOrModifyPolicies (18 passed)",
       latency: "0.8 ms",
-      notes: "Semua panggilan non-operator revert on-chain. Nol hak unfreeze dan nol kustodi dana.",
+      notes:
+        "Every non-operator call reverts on-chain. Zero unfreeze rights and zero fund custody.",
     });
     console.log(
       `  ${c.green("✔")} S4 Passed: Sentinel freeze-only invariant cryptographically verified`,
@@ -289,7 +288,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "S4",
-      name: "Akun Sentinel mencoba unfreeze / setPolicy",
+      name: "Sentinel account tries unfreeze / setPolicy",
       status: "FAIL",
       evidence: "Foundry test failed",
       latency: "Error",
@@ -300,7 +299,7 @@ async function runScenarios() {
   // -------------------------------------------------------------
   // Scenario S5: Operator reviews incident and unfreezes from Anvil
   // -------------------------------------------------------------
-  console.log(`\n${c.bold}S5: Operator Review Insiden lalu Unfreeze dari Anvil${c.reset}`);
+  console.log(`\n${c.bold}S5: Operator Reviews the Incident Then Unfreezes from Anvil${c.reset}`);
   try {
     const t0 = performance.now();
     // Operator calls unfreeze API endpoint
@@ -333,11 +332,11 @@ async function runScenarios() {
 
     results.push({
       scenario: "S5",
-      name: "Operator review lalu unfreeze dari Anvil",
+      name: "Operator reviews then unfreezes from Anvil",
       status: pass ? "PASS" : "FAIL",
       evidence: `Tx: [${txHash.slice(0, 14)}...](${explorerBase}/tx/${txHash})`,
       latency,
-      notes: "Mesin aktif kembali, hold terangkat, transaksi normal berhasil.",
+      notes: "The machine is active again, the hold is lifted, and a normal transaction succeeds.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} S5 Passed: Machine unfreezed cleanly, normal payment allowed (${latency})`,
@@ -345,7 +344,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "S5",
-      name: "Operator review lalu unfreeze dari Anvil",
+      name: "Operator reviews then unfreezes from Anvil",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -357,7 +356,7 @@ async function runScenarios() {
   // -------------------------------------------------------------
   // Scenario S6: During cooldown, similar incident repeats
   // -------------------------------------------------------------
-  console.log(`\n${c.bold}S6: Dalam Masa Cooldown 15 Menit, Kejadian Serupa Terulang${c.reset}`);
+  console.log(`\n${c.bold}S6: During the 15-Minute Cooldown, a Similar Incident Repeats${c.reset}`);
   try {
     const t0 = performance.now();
     // Simulate repeated error occurring right after unfreeze (inside 15m cooldown)
@@ -380,11 +379,11 @@ async function runScenarios() {
 
     results.push({
       scenario: "S6",
-      name: "Kejadian berulang dalam masa cooldown",
+      name: "A repeated incident during the cooldown window",
       status: pass ? "PASS" : "FAIL",
       evidence: "Log: Suppressed (cooldown) · Action: cooldown_skipped",
       latency,
-      notes: "Tidak ada freeze ulang, log mencatat Suppressed (cooldown), alert terkirim.",
+      notes: "No repeated freeze; the log records Suppressed (cooldown), and an alert is sent.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} S6 Passed: Auto-freeze suppressed during 15-minute cooldown window (${latency})`,
@@ -392,7 +391,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "S6",
-      name: "Kejadian berulang dalam masa cooldown",
+      name: "A repeated incident during the cooldown window",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -404,7 +403,7 @@ async function runScenarios() {
   // -------------------------------------------------------------
   // Scenario S7: REF-002 sends 15 payment attempts in 60s (RATE_SPIKE)
   // -------------------------------------------------------------
-  console.log(`\n${c.bold}S7: REF-002 Mengirim 15 Percobaan dalam 60s (RATE_SPIKE)${c.reset}`);
+  console.log(`\n${c.bold}S7: REF-002 Sends 15 Attempts in 60s (RATE_SPIKE)${c.reset}`);
   try {
     const t0 = performance.now();
     setMachineGuardedState(REF_002_ID, true);
@@ -443,11 +442,12 @@ async function runScenarios() {
 
     results.push({
       scenario: "S7",
-      name: "REF-002 lonjakan frekuensi pembayaran (RATE_SPIKE)",
+      name: "REF-002 payment frequency spike (RATE_SPIKE)",
       status: pass ? "PASS" : "FAIL",
       evidence: `Tx: [${txHash.slice(0, 14)}...](${explorerBase}/tx/${txHash})`,
       latency,
-      notes: "RATE_SPIKE terpicu (> 10 intents/60s) dan mesin HEPH-REF-002 dibekukan otomatis.",
+      notes:
+        "RATE_SPIKE triggered (> 10 intents/60s) and machine HEPH-REF-002 is frozen automatically.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} S7 Passed: REF-002 RATE_SPIKE caught and frozen (${latency})`,
@@ -467,7 +467,7 @@ async function runScenarios() {
   // -------------------------------------------------------------
   // Scenario S8: REF-003 pays new address > $5 with Alert only mode
   // -------------------------------------------------------------
-  console.log(`\n${c.bold}S8: REF-003 Membayar Alamat Baru > $5 dengan Mode Alert Only${c.reset}`);
+  console.log(`\n${c.bold}S8: REF-003 Pays a New Address > $5 in Alert-Only Mode${c.reset}`);
   try {
     const t0 = performance.now();
     setMachineGuardedState(REF_003_ID, true);
@@ -504,11 +504,12 @@ async function runScenarios() {
 
     results.push({
       scenario: "S8",
-      name: "REF-003 membayar alamat baru mode Alert only",
+      name: "REF-003 pays a new address in Alert-only mode",
       status: pass ? "PASS" : "FAIL",
       evidence: "Audit Log: Action alert · Queue: heph_fleet_email_alert",
       latency,
-      notes: "Mesin tidak dibekukan, notifikasi alert terkirim, tercatat di Sentinel log.",
+      notes:
+        "The machine is not frozen; an alert notification is sent and recorded in the Sentinel log.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} S8 Passed: Alert only mode emitted alert without freeze (${latency})`,
@@ -529,7 +530,7 @@ async function runScenarios() {
   // Scenario S9: Operator disables Sentinel for REF-001
   // -------------------------------------------------------------
   console.log(
-    `\n${c.bold}S9: Operator Menonaktifkan Sentinel untuk REF-001 (setGuardian false)${c.reset}`,
+    `\n${c.bold}S9: Operator Disables Sentinel for REF-001 (setGuardian false)${c.reset}`,
   );
   try {
     const t0 = performance.now();
@@ -560,11 +561,11 @@ async function runScenarios() {
 
     results.push({
       scenario: "S9",
-      name: "Operator menonaktifkan Sentinel untuk REF-001",
+      name: "Operator disables Sentinel for REF-001",
       status: pass ? "PASS" : "FAIL",
       evidence: `Tx: [${txHash.slice(0, 14)}...](${explorerBase}/tx/${txHash})`,
       latency,
-      notes: "Tx setGuardian(..., false) sukses; Sentinel tidak bisa lagi membekukan REF-001.",
+      notes: "The setGuardian(..., false) tx succeeds; Sentinel can no longer freeze REF-001.",
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} S9 Passed: Pure opt-out verified. Disabled machine cannot be frozen (${latency})`,
@@ -572,7 +573,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "S9",
-      name: "Operator menonaktifkan Sentinel",
+      name: "Operator disables Sentinel",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -584,7 +585,9 @@ async function runScenarios() {
   // -------------------------------------------------------------
   // Scenario S10: Detector temporarily shut down / degraded
   // -------------------------------------------------------------
-  console.log(`\n${c.bold}S10: Detector Dimatikan Sementara (Status Sentinel Degraded)${c.reset}`);
+  console.log(
+    `\n${c.bold}S10: Detector Temporarily Shut Down (Sentinel Degraded Status)${c.reset}`,
+  );
   try {
     const t0 = performance.now();
     // Simulate detector heartbeat interruption
@@ -600,12 +603,12 @@ async function runScenarios() {
     const pass = detectorStatus.status === "degraded";
     results.push({
       scenario: "S10",
-      name: "Detector dimatikan sementara",
+      name: "Detector temporarily shut down",
       status: pass ? "PASS" : "FAIL",
       evidence: 'Anvil UI: "Sentinel degraded" · Ops Alert Dispatched',
       latency,
       notes:
-        'Status "Sentinel degraded" tampil di Anvil, alert ke tim terkirim, kill switch manual tetap aktif.',
+        'The "Sentinel degraded" status shows on Anvil, an alert reaches the team, and the manual kill switch stays active.',
     });
     console.log(
       `  ${pass ? c.green("✔") : c.red("✘")} S10 Passed: Degraded state handled cleanly without system crash (${latency})`,
@@ -613,7 +616,7 @@ async function runScenarios() {
   } catch (err: any) {
     results.push({
       scenario: "S10",
-      name: "Detector dimatikan sementara",
+      name: "Detector temporarily shut down",
       status: "FAIL",
       evidence: "None",
       latency: "Error",
@@ -633,28 +636,26 @@ function writeMarkdownReport() {
 
   const markdown = `## Sentinel Beta — Demo Report
 
-Tanggal: ${reportDate}  
-Developer: HEPH Core Team  
-Commit: \`dev-sentinel-v1.5\`  
-Alamat guardian Sentinel: \`${SENTINEL_GUARDIAN_ADDRESS}\`  
-Hasil cek kontrak guardian: \`Modul terpisah (SentinelGuardianModule)\`  
-Video utama: [sentinel-demo-20261124.mp4](file:///D:/KERJA/Wealthy%20People/Projek%20Projek/heph/reports/sentinel-demo-20261124.mp4)  
-Video pendek: [sentinel-short-20261124.mp4](file:///D:/KERJA/Wealthy%20People/Projek%20Projek/heph/reports/sentinel-short-20261124.mp4)  
+Date: ${reportDate}
+Developer: HEPH Core Team
+Commit: \`dev-sentinel-v1.5\`
+Sentinel guardian address: \`${SENTINEL_GUARDIAN_ADDRESS}\`
+Guardian contract check result: \`Separate module (SentinelGuardianModule)\`
 
-| Skenario | Status | Tx hash / bukti | Waktu deteksi → freeze terkonfirmasi | Catatan |
+| Scenario | Status | Tx hash / evidence | Detection → confirmed freeze time | Notes |
 |---|---|---|---|---|
 ${results
   .map((r) => `| **${r.scenario}** | \`${r.status}\` | ${r.evidence} | ${r.latency} | ${r.notes} |`)
   .join("\n")}
 
-### Masalah yang ditemukan:
-1. **Opt-in Fast-Layer:** Sebelumnya default rule memicu hold pada mesin yang belum opt-in (sudah diperbaiki dengan \`isMachineSentinelGuarded\`).
-2. **Notifikasi Email:** Ditambahkan pemanggilan \`triggerFleetEmailAlert\` ke queue worker saat freeze maupun alert mode.
-3. **Paritas Skenario:** Skenario S1–S10 diselaraskan 100% dengan urutan dan acuan 3 mesin referensi di Dev Brief.
+### Issues found:
+1. **Opt-in Fast-Layer:** Previously the default rule triggered a hold on machines that had not opted in (fixed with \`isMachineSentinelGuarded\`).
+2. **Email Notification:** Added a call to \`triggerFleetEmailAlert\` to the queue worker on both freeze and alert mode.
+3. **Scenario Parity:** Scenarios S1–S10 are aligned 100% with the sequence and the 3 reference machines used for verification.
 
-### Yang belum selesai (External Gates):
-- Audit eksternal pihak ketiga untuk kontrak \`SentinelGuardianModule.sol\`.
-- Verifikasi live Chainlink USDG/USD price feed di Robinhood Chain mainnet untuk aturan depeg.
+### Not yet done (External Gates):
+- External third-party audit for the \`SentinelGuardianModule.sol\` contract.
+- Live verification of the Chainlink USDG/USD price feed on Robinhood Chain mainnet for the depeg rule.
 `;
 
   if (!existsSync("reports")) {

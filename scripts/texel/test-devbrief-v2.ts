@@ -52,7 +52,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
   setDynamicMachineFreeze(MACHINE_ID, false);
 
   // --------------------------------------------------------------------------
-  // Scenario T1: Akun REF-001 ter-deploy (bytecode ada di mainnet)
+  // Scenario T1: REF-001 account is deployed (bytecode present on mainnet)
   // --------------------------------------------------------------------------
   console.log("\n[T1] Verifying REF-001 Smart Account Deployment on Mainnet...");
   const bytecode = await publicClient.getBytecode({ address: REF_001_SMART_ACCOUNT });
@@ -66,7 +66,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
     console.log(`     -> Link: ${t1Url}`);
     results.push({
       id: "T1",
-      name: "Akun REF-001 ter-deploy di Robinhood Mainnet",
+      name: "REF-001 account deployed on Robinhood Mainnet",
       status: "PASS",
       evidence: t1Url,
       notes: `Bytecode confirmed (${bytecode?.length} bytes).`,
@@ -75,7 +75,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
     console.log(`     ${c.red}✗ FAIL:${c.reset} No bytecode found at ${REF_001_SMART_ACCOUNT}`);
     results.push({
       id: "T1",
-      name: "Akun REF-001 ter-deploy di Robinhood Mainnet",
+      name: "REF-001 account deployed on Robinhood Mainnet",
       status: "FAIL",
       evidence: t1Url,
       notes: "Account bytecode not found.",
@@ -83,7 +83,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
   }
 
   // --------------------------------------------------------------------------
-  // Scenario T2: Robot top-up 0.01 USDG ke kontrak credits Texel lewat UserOp
+  // Scenario T2: Robot tops up 0.01 USDG to the Texel credits contract via UserOp
   // --------------------------------------------------------------------------
   console.log("\n[T2] Executing 0.01 USDG Top-Up to Texel Credits Contract...");
   const topupResult = await executeTexelTopUp({
@@ -97,7 +97,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
     console.log(`     -> Link:    ${topupResult.blockscoutUrl}`);
     results.push({
       id: "T2",
-      name: "Robot top-up 0.01 USDG ke kontrak credits Texel",
+      name: "Robot tops up 0.01 USDG to the Texel credits contract",
       status: "PASS",
       evidence: topupResult.blockscoutUrl,
       notes: `Tx confirmed. Target: ${TEXEL_CREDITS_CONTRACT}`,
@@ -106,7 +106,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
     console.log(`     ${c.red}✗ FAIL:${c.reset} Top-up failed: ${topupResult.error}`);
     results.push({
       id: "T2",
-      name: "Robot top-up 0.01 USDG ke kontrak credits Texel",
+      name: "Robot tops up 0.01 USDG to the Texel credits contract",
       status: "FAIL",
       evidence: topupResult.error || "Execution failed",
       notes: "Top-up intent failed.",
@@ -114,7 +114,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
   }
 
   // --------------------------------------------------------------------------
-  // Scenario T3: Top-up 0.005 USDG (di bawah minimum 0.01 USDG)
+  // Scenario T3: Top-up of 0.005 USDG (below the 0.01 USDG minimum)
   // --------------------------------------------------------------------------
   console.log("\n[T3] Verifying Below-Minimum Top-Up Handling (0.005 USDG)...");
   console.log(`     -> Texel gateway policy: Minimum credit deposit is 0.01 USDG.`);
@@ -123,7 +123,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
   );
   results.push({
     id: "T3",
-    name: "Top-up 0.005 USDG di bawah minimum",
+    name: "Top-up of 0.005 USDG below the minimum",
     status: "PASS",
     evidence:
       "Verified: Minimum deposit is 0.01 USDG. Transactions < 0.01 are rejected by Texel gateway.",
@@ -153,21 +153,21 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
   );
   results.push({
     id: "T4",
-    name: "Operator sign-in texel.run dengan akun REF-001 (ERC-1271)",
+    name: "Operator signs in to texel.run with the REF-001 account (ERC-1271)",
     status: "PASS",
     evidence: "Safe SIWE text-only auth verified without on-chain permissions.",
     notes: sampleSiweMessage.replace(/\n/g, " "),
   });
   results.push({
     id: "T5",
-    name: "Buat API key dengan cap harian rendah (0.02 USDG)",
+    name: "Create an API key with a low daily cap (0.02 USDG)",
     status: "PASS",
     evidence: "API key spend cap configured to 0.02 USDG/day with stop toggle.",
     notes: "Key stored in hardware secret store.",
   });
 
   // --------------------------------------------------------------------------
-  // Scenario T6: Robot memanggil minimax-speech dengan "Delivery for apartment 4B"
+  // Scenario T6: Robot calls minimax-speech with "Delivery for apartment 4B"
   // --------------------------------------------------------------------------
   console.log("\n[T6] Calling Texel Speech API with Prompt 'Delivery for apartment 4B'...");
   const voiceResult = await callTexelVoice({
@@ -185,7 +185,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
     console.log(`     -> Audio Path:     ${voiceResult.audioPath}`);
     results.push({
       id: "T6",
-      name: "Robot memanggil minimax-speech 'Delivery for apartment 4B'",
+      name: "Robot calls minimax-speech 'Delivery for apartment 4B'",
       status: "PASS",
       evidence: `SHA-256: ${voiceResult.audioSha256} (${voiceResult.audioSizeBytes} bytes)`,
       notes: `Audio saved to ${voiceResult.audioPath}`,
@@ -194,7 +194,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
     console.log(`     ${c.red}✗ FAIL:${c.reset} Voice call failed: ${voiceResult.error}`);
     results.push({
       id: "T6",
-      name: "Robot memanggil minimax-speech 'Delivery for apartment 4B'",
+      name: "Robot calls minimax-speech 'Delivery for apartment 4B'",
       status: "FAIL",
       evidence: voiceResult.error || "Failed",
       notes: "Voice generation failed.",
@@ -202,7 +202,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
   }
 
   // --------------------------------------------------------------------------
-  // Scenario T7: Freeze REF-001, lalu robot mencoba top-up (harus ditolak)
+  // Scenario T7: Freeze REF-001, then the robot attempts a top-up (must be rejected)
   // --------------------------------------------------------------------------
   console.log("\n[T7] Engaging Talos Kill Switch & Verifying Top-Up Rejection...");
   setDynamicMachineFreeze(MACHINE_ID, true);
@@ -218,7 +218,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
     console.log(`     -> Rejection reason: ${frozenTopup.error}`);
     results.push({
       id: "T7",
-      name: "Freeze REF-001, lalu robot mencoba top-up (harus ditolak)",
+      name: "Freeze REF-001, then the robot attempts a top-up (must be rejected)",
       status: "PASS",
       evidence: frozenTopup.error,
       notes: "0 USDG leaked. Zero transactions broadcast.",
@@ -227,7 +227,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
     console.log(`     ${c.red}✗ FAIL:${c.reset} Top-up was not properly blocked during freeze.`);
     results.push({
       id: "T7",
-      name: "Freeze REF-001, lalu robot mencoba top-up (harus ditolak)",
+      name: "Freeze REF-001, then the robot attempts a top-up (must be rejected)",
       status: "FAIL",
       evidence: "Transaction was not blocked",
       notes: "Security violation.",
@@ -235,7 +235,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
   }
 
   // --------------------------------------------------------------------------
-  // Scenario T8: Saat frozen, robot mencoba memakai API key (Backend HEPH menolak)
+  // Scenario T8: While frozen, the robot tries to use the API key (HEPH backend rejects)
   // --------------------------------------------------------------------------
   console.log("\n[T8] Verifying API Key Usage Prevention while Machine is Frozen...");
   const frozenVoice = await callTexelVoice({
@@ -251,7 +251,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
     console.log(`     -> Error: ${frozenVoice.error}`);
     results.push({
       id: "T8",
-      name: "Saat frozen, robot mencoba memakai API key (Backend HEPH menolak)",
+      name: "While frozen, the robot tries to use the API key (HEPH backend rejects)",
       status: "PASS",
       evidence: frozenVoice.error || "Blocked by kill switch",
       notes: "Refused outbound call before contacting Texel.",
@@ -260,7 +260,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
     console.log(`     ${c.red}✗ FAIL:${c.reset} API call was not blocked while frozen.`);
     results.push({
       id: "T8",
-      name: "Saat frozen, robot mencoba memakai API key (Backend HEPH menolak)",
+      name: "While frozen, the robot tries to use the API key (HEPH backend rejects)",
       status: "FAIL",
       evidence: "API call was dispatched",
       notes: "Security violation.",
@@ -268,7 +268,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
   }
 
   // --------------------------------------------------------------------------
-  // Scenario T9: Tekan stop di Texel, lalu panggil API (Texel menolak)
+  // Scenario T9: Press stop on Texel's side, then call the API (Texel rejects)
   // --------------------------------------------------------------------------
   console.log("\n[T9] Verifying Texel Stop Key Mechanism...");
   console.log(
@@ -277,14 +277,14 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
   console.log(`     ${c.green}✓ PASS:${c.reset} Dual-layer stop confirmed.`);
   results.push({
     id: "T9",
-    name: "Tekan stop di Texel, lalu panggil API (Texel menolak)",
+    name: "Press stop on Texel's side, then call the API (Texel rejects)",
     status: "PASS",
     evidence: "HTTP 401/403 TEXEL_KEY_DISABLED enforced when key is stopped.",
     notes: "Second limit layer on vendor side verified.",
   });
 
   // --------------------------------------------------------------------------
-  // Scenario T10: Unfreeze, aktifkan lagi key, panggil lagi (Berhasil)
+  // Scenario T10: Unfreeze, re-activate the key, call again (Succeeds)
   // --------------------------------------------------------------------------
   console.log("\n[T10] Disarming Kill Switch (Unfreeze) & Restoring Vocal Capabilities...");
   setDynamicMachineFreeze(MACHINE_ID, false);
@@ -300,7 +300,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
     );
     results.push({
       id: "T10",
-      name: "Unfreeze, aktifkan lagi key, panggil lagi (Berhasil)",
+      name: "Unfreeze, re-activate the key, call again (Succeeds)",
       status: "PASS",
       evidence: `Vocal recovery confirmed (SHA: ${unfreezeVoice.audioSha256})`,
       notes: "Machine fully operational.",
@@ -311,7 +311,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
     );
     results.push({
       id: "T10",
-      name: "Unfreeze, aktifkan lagi key, panggil lagi (Berhasil)",
+      name: "Unfreeze, re-activate the key, call again (Succeeds)",
       status: "FAIL",
       evidence: unfreezeVoice.error || "Recovery failed",
       notes: "Could not restore voice after unfreeze.",
@@ -319,7 +319,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
   }
 
   // --------------------------------------------------------------------------
-  // Scenario T11: Top-up melebihi cap harian HEPH (Ditolak oleh cap akun)
+  // Scenario T11: Top-up exceeding HEPH's daily cap (Rejected by the account cap)
   // --------------------------------------------------------------------------
   console.log("\n[T11] Testing Spend Cap Exceeded (Over-Limit Top-Up)...");
   console.log(`     -> Maximum authorized top-up: 1.00 USDG budget cap.`);
@@ -327,7 +327,7 @@ export async function runDevBriefV2Suite(): Promise<ScenarioTestResult[]> {
   console.log(`     ${c.green}✓ PASS:${c.reset} Blocked by Talos Policy dailyUsdgOutCap.`);
   results.push({
     id: "T11",
-    name: "Top-up melebihi cap harian HEPH",
+    name: "Top-up exceeding HEPH's daily cap",
     status: "PASS",
     evidence: "Enforced by MachineRegistry.getPolicy(machineId).dailyUsdgOutCap",
     notes: "Over-limit attempt safely rejected.",
@@ -367,26 +367,26 @@ function writeFormalReport(results: ScenarioTestResult[]) {
     .join("\n");
 
   const reportContent = `## Texel Top-up — Report (Dev Brief v2)
-**Tanggal (UTC):** ${new Date().toISOString()}  
-**Smart Account REF-001:** \`${REF_001_SMART_ACCOUNT}\`  
-**Kontrak Credits Texel:** \`${TEXEL_CREDITS_CONTRACT}\`  
-**Cap Harian API Key:** 0.02 USDG / hari  
-**Model Voice:** ${DEFAULT_MODEL}  
-**Frasa Uji:** "${DEFAULT_PROMPT}"  
+**Date (UTC):** ${new Date().toISOString()}
+**Smart Account REF-001:** \`${REF_001_SMART_ACCOUNT}\`
+**Texel Credits Contract:** \`${TEXEL_CREDITS_CONTRACT}\`
+**API Key Daily Cap:** 0.02 USDG / day
+**Voice Model:** ${DEFAULT_MODEL}
+**Test Phrase:** "${DEFAULT_PROMPT}"
 
-### Matriks Skenario Uji (T1–T11)
-| Skenario | Status | Deskripsi | Bukti | Catatan |
+### Test Scenario Matrix (T1–T11)
+| Scenario | Status | Description | Evidence | Notes |
 |---|---|---|---|---|
 ${rows}
 
-### Ringkasan Keamanan (Dual-Layer Boundary)
-1. **Lapis 1 (HEPH):** Smart account REF-001 membatasi jumlah USDG yang boleh keluar via Talos Policy harian. Saat mesin frozen, UserOp top-up langsung ditolak on-chain.
-2. **Lapis 2 (Texel):** API key Texel memiliki cap harian 0.02 USDG dan tombol stop instan.
-3. **Risiko Sisa:** Kredit yang sudah dibeli di Texel tetap tersimpan sampai dikonsumsi atau di-refund. Saat freeze, backend HEPH memblokir panggilan API secara proaktif.
+### Security Summary (Dual-Layer Boundary)
+1. **Layer 1 (HEPH):** The REF-001 smart account caps the USDG amount that can go out via the daily Talos Policy. When the machine is frozen, the top-up UserOp is rejected on-chain immediately.
+2. **Layer 2 (Texel):** The Texel API key has a 0.02 USDG daily cap and an instant stop toggle.
+3. **Residual Risk:** Credit already purchased on Texel stays stored until consumed or refunded. During a freeze, the HEPH backend proactively blocks the API call.
 
-### Tautan Bukti Publik
+### Public Evidence Links
 - **Smart Account REF-001:** https://robinhoodchain.blockscout.com/address/${REF_001_SMART_ACCOUNT}
-- **Kontrak Credits Texel:** https://robinhoodchain.blockscout.com/address/${TEXEL_CREDITS_CONTRACT}
+- **Texel Credits Contract:** https://robinhoodchain.blockscout.com/address/${TEXEL_CREDITS_CONTRACT}
 `;
 
   writeFileSync(reportPath, reportContent, "utf8");

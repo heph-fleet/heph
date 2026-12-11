@@ -1,7 +1,7 @@
 import { isHex, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
-/** Limits of the public simulator (dev brief §4 and the owner decisions in docs/plans/19). */
+/** Limits of the public simulator (per the owner's decisions). */
 export const SIM_LIMITS = {
   paymentUsdg: 10_000n, // 0.01 USDG
   perTxCapUsdg: 20_000n, // 0.02 USDG

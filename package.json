@@ -91,7 +91,7 @@
     "clean:partners": "bun scripts/clean-partners-test-data.ts",
     "demo:texel": "bun scripts/demo-texel-live.mjs",
     "demo:texel:live": "bun scripts/demo-texel-live.mjs",
-    "demo:texel:v2": "bun scripts/texel/test-devbrief-v2.ts",
+    "demo:texel:v2": "bun scripts/texel/texel-topup-suite.ts",
     "texel:topup": "bun scripts/texel/topup-credits.ts",
     "texel:voice": "bun scripts/texel/call-texel-voice.ts",
     "demo:texel:legacy": "bun scripts/demo-texel.ts --reset",

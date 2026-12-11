@@ -2,7 +2,7 @@
 /**
  * HEPH v1.6 Anamnesis — Autonomous Verification Runner (Scenarios A1–A15)
  *
- * Verifies every requirement in `heph-anamnesis-dev-brief.md` Section 8:
+ * Verifies the Anamnesis cryptographic memory-anchoring requirements, scenarios A1-A15:
  * - A1:  AnamnesisAnchor deployment check (live RPC when deployed + Foundry role tests)
  * - A2:  Historical event backfill & chronological hash-chain seeding (REF-001, REF-002)
  * - A3:  Machine Pay settled flow -> PAYMENT_SETTLED record + Epoch seal
