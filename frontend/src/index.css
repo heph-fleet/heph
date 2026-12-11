@@ -3132,6 +3132,35 @@ html.swarm-off .spot.swarm-bg-target {
   box-shadow: 0 0 18px rgba(180, 120, 24, 0.22);
 }
 
+.tier-shield-badge {
+  display: inline-block;
+  font: 700 10px/1.2 var(--m);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 1px solid currentColor;
+  padding: 2px 7px;
+  margin-bottom: 10px;
+}
+
+.tier-shield-name {
+  font: 900 26px/1 var(--d);
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  margin-bottom: 4px;
+}
+
+.tier-shield-fee {
+  font: 700 13px var(--m);
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+
+.tier-shield-req {
+  font: 12px var(--m);
+  color: var(--mut);
+  line-height: 1.5;
+}
+
 .map-radar-hud-bar {
   display: flex;
   justify-content: space-between;

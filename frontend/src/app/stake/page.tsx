@@ -442,10 +442,13 @@ export default function StakePage() {
             </div>
           )}
         </div>
-        <h2>
+        <span className="cap hot hardware-boot stagger-1">
+          ROBINHOOD CHAIN · GOLD TIER STAKE & SLASH PROTOCOL
+        </span>
+        <h2 className="hardware-boot stagger-1">
           Stake <span className="hot">$HEPH</span>
         </h2>
-        <p className="lead">
+        <p className="lead hardware-boot stagger-2">
           Staking $HEPH unlocks Gold tier for a connected fleet with slash protection. The
           parameters below reflect protocol timelock and dispute bounds.
         </p>
@@ -596,26 +599,14 @@ export default function StakePage() {
                     style={{
                       fontSize: "12px",
                       color: "var(--mut)",
-                      border: "1px dashed var(--line)",
+                      border: "1px dashed var(--hot)",
                       padding: "10px 12px",
                       marginBottom: "12px",
-                      background: "rgba(255, 90, 31, 0.05)",
+                      background: "color-mix(in srgb, var(--hot) 8%, var(--bg-panel))",
                       lineHeight: "1.5",
                     }}
                   >
-                    <span
-                      style={{
-                        display: "inline-block",
-                        background: "rgba(255, 90, 31, 0.15)",
-                        color: "var(--hot)",
-                        border: "1px solid var(--hot)",
-                        padding: "1px 6px",
-                        fontSize: "10px",
-                        fontWeight: 700,
-                        letterSpacing: "0.05em",
-                        marginRight: "8px",
-                      }}
-                    >
+                    <span className="badge warn" style={{ marginRight: "8px" }}>
                       PONS V2 TOKENOMICS
                     </span>
                     {isMainnet
@@ -672,9 +663,9 @@ export default function StakePage() {
                     >
                       <div
                         style={{
-                          border: "1px solid var(--line)",
+                          border: "1px solid var(--ln)",
                           padding: "8px 10px",
-                          background: "rgba(255,255,255,0.02)",
+                          background: "var(--bg-panel)",
                         }}
                       >
                         <b style={{ color: "var(--hot)" }}>Policy Breach (-{K.slashPolicyPct}%)</b>
@@ -684,9 +675,9 @@ export default function StakePage() {
                       </div>
                       <div
                         style={{
-                          border: "1px solid var(--line)",
+                          border: "1px solid var(--ln)",
                           padding: "8px 10px",
-                          background: "rgba(255,255,255,0.02)",
+                          background: "var(--bg-panel)",
                         }}
                       >
                         <b style={{ color: "var(--hot)" }}>Fake Attestation (-{K.slashFakePct}%)</b>
