@@ -279,7 +279,7 @@ export default function BurnTrackerPage() {
           </div>
         </div>
 
-        <span className="cap hardware-boot stagger-1">
+        <span className="cap hot hardware-boot stagger-1">
           {activeChain.name.toUpperCase()} · $HEPH SENT TO THE BURN ADDRESS 0x…dEaD
         </span>
         <h2 className="hardware-boot stagger-1">

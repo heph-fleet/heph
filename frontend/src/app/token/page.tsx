@@ -186,71 +186,39 @@ export default function TokenPage() {
   };
 
   return (
-    <div
-      className="token-page"
-      style={{
-        minHeight: "85vh",
-        padding: "120px 20px 80px",
-        position: "relative",
-        zIndex: 1,
-      }}
-    >
-      <div
-        className="wrap"
-        style={{
-          maxWidth: "960px",
-          margin: "0 auto",
-          position: "relative",
-          zIndex: 1,
-        }}
-      >
-        {/* Navigation Breadcrumb */}
-        <div style={{ marginBottom: "24px" }}>
-          <Link
-            href="/"
-            className="cap hover:text-[var(--hot)] transition-colors"
-            style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
-          >
-            ← RETURN TO PROTOCOL HOME
-          </Link>
+    <main id="v-token" className="view on">
+      <div className="wrap page">
+        {/* Unified Industrial Terminal Status Strip */}
+        <div className="terminal-status-strip hardware-boot stagger-1">
+          <div className="terminal-status-left">
+            <span className="terminal-led active" />
+            <span style={{ color: "var(--ink)", fontWeight: 700 }}>OFFICIAL TOKEN REGISTRY</span>
+            <span className="terminal-divider">/</span>
+            <span style={{ color: "var(--hot)" }}>ROBINHOOD CHAIN 4663</span>
+            <span className="terminal-divider">/</span>
+            <span style={{ color: "var(--mut)" }}>ERC-20 · BYTECODE VERIFIED</span>
+          </div>
+          <div className="terminal-status-right">
+            <span style={{ color: "var(--dim)", fontSize: "11px" }}>
+              SOURCE: <b style={{ color: "var(--ink)" }}>ONCHAIN</b>
+            </span>
+          </div>
         </div>
 
-        {/* Header Section */}
-        <div style={{ marginBottom: "36px", position: "relative", zIndex: 2 }}>
-          <div className="cap hot" style={{ marginBottom: "10px", letterSpacing: "0.15em" }}>
-            OFFICIAL TOKEN REGISTRY · ROBINHOOD CHAIN (CHAIN ID 4663)
-          </div>
-          <h1
-            style={{
-              fontFamily: "var(--d)",
-              fontSize: "clamp(36px, 7vw, 68px)",
-              fontWeight: 900,
-              lineHeight: 1.05,
-              textTransform: "uppercase",
-              letterSpacing: "-0.02em",
-              color: "var(--ink)",
-            }}
-          >
-            Official $HEPH Token
-          </h1>
-          <p
-            className="lead"
-            style={{
-              marginTop: "16px",
-              color: "var(--mut)",
-              fontSize: "18px",
-              lineHeight: 1.6,
-              maxWidth: "760px",
-            }}
-          >
-            The utility, trust-bond, and deflationary gas fuel for autonomous physical robots,
-            drones, and EV chargers operating on Robinhood Chain.
-          </p>
-        </div>
+        <span className="cap hot hardware-boot stagger-1">
+          ROBINHOOD CHAIN · CANONICAL $HEPH ERC-20 CONTRACT
+        </span>
+        <h2 className="hardware-boot stagger-1">
+          Official <span className="hot">$HEPH</span> Token
+        </h2>
+        <p className="lead hardware-boot stagger-2" style={{ maxWidth: "720px" }}>
+          The utility, trust-bond, and deflationary gas fuel for autonomous physical robots,
+          drones, and EV chargers operating on Robinhood Chain.
+        </p>
 
         {/* Anti-Impersonation Banner with Premium Cyber Shield */}
         <div
-          className="card"
+          className="card hardware-boot stagger-2"
           style={{
             borderLeft: "4px solid var(--hot)",
             padding: "22px 26px",
@@ -282,7 +250,7 @@ export default function TokenPage() {
 
         {/* Contract Address Card (SSOT) */}
         <div
-          className="card"
+          className="card hardware-boot stagger-3"
           style={{
             padding: "28px",
             marginBottom: "36px",
@@ -305,45 +273,11 @@ export default function TokenPage() {
               TOKEN CONTRACT ADDRESS (SSOT)
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-              <span
-                style={{
-                  fontFamily: "var(--m)",
-                  fontSize: "11px",
-                  padding: "3px 8px",
-                  backgroundColor: "rgba(255, 90, 31, 0.1)",
-                  border: "1px solid rgba(255, 90, 31, 0.3)",
-                  color: "var(--hot)",
-                  letterSpacing: "0.05em",
-                }}
-              >
-                CHAIN ID: 4663
-              </span>
-              <span
-                style={{
-                  fontFamily: "var(--m)",
-                  fontSize: "11px",
-                  padding: "3px 8px",
-                  backgroundColor: "var(--bg-panel)",
-                  border: "1px solid var(--ln)",
-                  color: "var(--ink)",
-                  letterSpacing: "0.05em",
-                }}
-              >
+              <span className="badge warn">CHAIN ID: 4663</span>
+              <span className="badge" style={{ color: "var(--ink)" }}>
                 STANDARD: ERC-20
               </span>
-              <span
-                style={{
-                  fontFamily: "var(--m)",
-                  fontSize: "11px",
-                  padding: "3px 8px",
-                  backgroundColor: "var(--bg-panel)",
-                  border: "1px solid var(--ln)",
-                  color: "var(--ink)",
-                  letterSpacing: "0.05em",
-                }}
-              >
-                BYTECODE VERIFIED ✓
-              </span>
+              <span className="badge ok">BYTECODE VERIFIED ✓</span>
             </div>
           </div>
 
@@ -557,17 +491,11 @@ export default function TokenPage() {
         </div>
 
         {/* 2x2 Grid: On-Chain Specifications & Tokenomics Audit */}
-        <div style={{ marginBottom: "36px" }}>
+        <div className="hardware-boot stagger-4" style={{ marginBottom: "36px" }}>
           <div className="cap" style={{ marginBottom: "14px" }}>
             ON-CHAIN SPECIFICATIONS & TOKENOMICS AUDIT
           </div>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))",
-              gap: "20px",
-            }}
-          >
+          <div className="token-spec-grid" style={{ gap: "20px" }}>
             {/* Card 1: Asset Identifier */}
             <div
               className="card"
@@ -588,18 +516,7 @@ export default function TokenPage() {
                   }}
                 >
                   <span className="cap">ASSET IDENTIFIER</span>
-                  <span
-                    style={{
-                      fontFamily: "var(--m)",
-                      fontSize: "11px",
-                      padding: "2px 8px",
-                      backgroundColor: "rgba(255, 90, 31, 0.1)",
-                      border: "1px solid rgba(255, 90, 31, 0.3)",
-                      color: "var(--hot)",
-                    }}
-                  >
-                    CANONICAL ERC-20
-                  </span>
+                  <span className="badge warn">CANONICAL ERC-20</span>
                 </div>
                 <div
                   style={{
@@ -665,16 +582,7 @@ export default function TokenPage() {
                   }}
                 >
                   <span className="cap">SUPPLY INTEGRITY</span>
-                  <span
-                    style={{
-                      fontFamily: "var(--m)",
-                      fontSize: "11px",
-                      padding: "2px 8px",
-                      backgroundColor: "var(--bg-panel)",
-                      border: "1px solid var(--ln)",
-                      color: "var(--ink)",
-                    }}
-                  >
+                  <span className="badge" style={{ color: "var(--ink)" }}>
                     HARD CAP ENFORCED
                   </span>
                 </div>
@@ -744,18 +652,7 @@ export default function TokenPage() {
                   }}
                 >
                   <span className="cap">TRANSACTION TAX POLICY</span>
-                  <span
-                    style={{
-                      fontFamily: "var(--m)",
-                      fontSize: "11px",
-                      padding: "2px 8px",
-                      backgroundColor: "rgba(255, 90, 31, 0.1)",
-                      border: "1px solid rgba(255, 90, 31, 0.3)",
-                      color: "var(--hot)",
-                    }}
-                  >
-                    0.00% TAX
-                  </span>
+                  <span className="badge warn">0.00% TAX</span>
                 </div>
                 <div
                   style={{
@@ -823,16 +720,7 @@ export default function TokenPage() {
                   }}
                 >
                   <span className="cap">GOVERNANCE & CONTROLS</span>
-                  <span
-                    style={{
-                      fontFamily: "var(--m)",
-                      fontSize: "11px",
-                      padding: "2px 8px",
-                      backgroundColor: "var(--bg-panel)",
-                      border: "1px solid var(--ln)",
-                      color: "var(--ink)",
-                    }}
-                  >
+                  <span className="badge" style={{ color: "var(--ink)" }}>
                     FULLY DECENTRALIZED
                   </span>
                 </div>
@@ -886,7 +774,7 @@ export default function TokenPage() {
 
         {/* Ecosystem Contract Separation (Architecture Ledger for Auditors & Scanners) */}
         <div
-          className="card"
+          className="card hardware-boot stagger-5"
           style={{
             padding: "28px",
             marginBottom: "36px",
@@ -905,16 +793,7 @@ export default function TokenPage() {
             <div className="cap" style={{ letterSpacing: "0.08em" }}>
               ECOSYSTEM CONTRACT ARCHITECTURE (FOR AUDITORS & SCANNERS)
             </div>
-            <span
-              style={{
-                fontFamily: "var(--m)",
-                fontSize: "11px",
-                padding: "2px 8px",
-                backgroundColor: "var(--bg-panel)",
-                border: "1px solid var(--ln)",
-                color: "var(--dim)",
-              }}
-            >
+            <span className="badge" style={{ color: "var(--dim)" }}>
               INDEPENDENT BYTECODE MODULES
             </span>
           </div>
@@ -1041,9 +920,7 @@ export default function TokenPage() {
                         wordBreak: "break-all",
                       }}
                     >
-                      {contract.address
-                        ? `${contract.address.slice(0, 10)}…${contract.address.slice(-8)}`
-                        : "—"}
+                      {contract.address ?? "—"}
                     </code>
                     {contract.address && contract.explorerUrl ? (
                       <div style={{ display: "flex", gap: "6px" }}>
@@ -1087,6 +964,7 @@ export default function TokenPage() {
 
         {/* Footer Links */}
         <div
+          className="hardware-boot stagger-5"
           style={{
             display: "flex",
             justifyContent: "space-between",
@@ -1129,6 +1007,6 @@ export default function TokenPage() {
           </div>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

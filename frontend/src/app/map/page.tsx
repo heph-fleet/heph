@@ -604,7 +604,7 @@ export default function ForgeMapPage() {
           </div>
         </div>
 
-        <span className="cap hardware-boot stagger-1">
+        <span className="cap hot hardware-boot stagger-1">
           {isMainnet || DATA_SOURCE === "api"
             ? `LIVE ${activeChain.name.toUpperCase()} · HOOK ACTIVITY`
             : "SAMPLE DATA · NO MAINNET FLEET YET"}

@@ -149,7 +149,7 @@ export default function DocsPage() {
           </div>
         </div>
 
-        <span className="cap hardware-boot stagger-1">DEVELOPER REFERENCE · FORGE SDK</span>
+        <span className="cap hot hardware-boot stagger-1">DEVELOPER REFERENCE · FORGE SDK</span>
         <h2 className="hardware-boot stagger-1">
           Forge <span className="hot">Docs</span>
         </h2>

@@ -1710,6 +1710,28 @@ h2 {
   letter-spacing: 0.05em;
 }
 
+/* .cap declares color after .hot in source order, so a plain ".hot" class on a
+   ".cap" element would otherwise lose the gradient-clip color to .cap's dim color
+   at equal specificity. This compound selector wins regardless of source order. */
+.cap.hot {
+  background: var(--hot-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* /token "ON-CHAIN SPECIFICATIONS & TOKENOMICS AUDIT" — fixed 2x2 on desktop, 1 column on mobile */
+.token-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+}
+
+@media (max-width: 720px) {
+  .token-spec-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .sec {
   padding: 120px 0;
   border-bottom: 1px solid var(--ln);

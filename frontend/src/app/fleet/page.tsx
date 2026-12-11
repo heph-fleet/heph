@@ -463,7 +463,7 @@ export default function FleetProPage() {
             <div
               style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "4px" }}
             >
-              <span className="cap">OPERATOR MANAGEMENT · PHYSICAL AI FLEET</span>
+              <span className="cap hot">OPERATOR MANAGEMENT · PHYSICAL AI FLEET</span>
               <span
                 style={{
                   fontSize: "10px",
