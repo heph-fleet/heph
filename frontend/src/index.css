@@ -39,6 +39,9 @@
   --tier-silver: #475569;
   --tier-gold: #b47818;
   --grain-opacity: 0.045;
+  /* Burn source colors (theme-independent; match the ember canvas palette on /burn) */
+  --direct: #ffd27a;
+  --vault: #ff9a6b;
   --d: "Big Shoulders Display", Impact, sans-serif;
   --m: "Geist Mono", ui-monospace, monospace;
   --s: "Geist", system-ui, sans-serif;
@@ -3154,6 +3157,435 @@ html.swarm-off .spot.swarm-bg-target {
   right: 6px;
   border-bottom: 2px solid var(--hot);
   border-right: 2px solid var(--hot);
+}
+
+/* ===== Burn Tracker — Fleet → Forge → 0x…dEaD (frontend/src/app/burn/page.tsx) ===== */
+
+.burn-canvas-frame {
+  display: flex;
+  flex-direction: column;
+}
+
+.burn-hud-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.burn-hud-stat {
+  color: var(--dim);
+}
+
+.burn-hud-stat b {
+  color: var(--ink);
+}
+
+.burn-hud-live {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.burn-legend-row {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--ln);
+  background: var(--bg-panel);
+  font: 11px var(--m);
+  color: var(--mut);
+}
+
+.burn-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.burn-legend-item svg {
+  display: block;
+}
+
+.burn-legend-note {
+  margin-left: auto;
+  color: var(--dim);
+  font-size: 10px;
+}
+
+/* Fleet rail: ambient/illustrative fleet motion, not live telemetry (AGENTS.md §9) */
+.burn-fleet-rail {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  height: 46px;
+  padding: 0 14px;
+  gap: 14px;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--ln);
+  position: relative;
+  overflow: hidden;
+}
+
+.burn-fleet-rail .burn-rail-label {
+  font: 9px var(--m);
+  color: var(--dim);
+  letter-spacing: 0.08em;
+  flex: none;
+  line-height: 1.3;
+}
+
+.burn-fleet-track {
+  flex: 1;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+}
+
+.burn-rail-unit {
+  color: var(--dim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: burnRailBob 3.6s ease-in-out infinite;
+  transition:
+    color 0.25s,
+    filter 0.25s;
+}
+
+.burn-rail-unit:nth-child(2n) {
+  animation-delay: 0.7s;
+}
+
+.burn-rail-unit:nth-child(3n) {
+  animation-delay: 1.3s;
+}
+
+.burn-rail-unit:nth-child(4n) {
+  animation-delay: 1.9s;
+}
+
+.burn-rail-unit.flash {
+  color: var(--hot);
+  filter: drop-shadow(0 0 6px var(--hot));
+}
+
+@keyframes burnRailBob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+/* Canvas stage absorbs the grid-stretch height, so nothing is left blank below it */
+.burn-canvas-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: min(280px, 38vh);
+  overflow: hidden;
+}
+
+.burn-canvas-stage canvas#fire {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.burn-stage-grid {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  opacity: 0.35;
+  background-image: radial-gradient(circle, var(--ln-strong) 1px, transparent 1px);
+  background-size: 26px 26px;
+  background-position: center 10px;
+}
+
+.burn-stage-chute {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.burn-stage-chute line {
+  stroke: var(--ln-strong);
+  stroke-width: 0.5;
+  stroke-dasharray: 1.2 2.4;
+}
+
+.burn-radar-sweep {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 320%;
+  height: 320%;
+  z-index: 2;
+  transform: translateX(-50%) rotate(0deg);
+  transform-origin: 50% 100%;
+  background: conic-gradient(
+    from -90deg,
+    transparent 0deg,
+    rgba(255, 90, 31, 0.14) 9deg,
+    transparent 22deg,
+    transparent 360deg
+  );
+  pointer-events: none;
+  animation: burnRadarSpin 7s linear infinite;
+}
+
+@keyframes burnRadarSpin {
+  from {
+    transform: translateX(-50%) rotate(0deg);
+  }
+  to {
+    transform: translateX(-50%) rotate(360deg);
+  }
+}
+
+.burn-event-plate {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 6;
+  max-width: 88%;
+  border: 1px solid var(--ln-strong);
+  background: var(--bg-panel);
+  padding: 8px 11px;
+  font: 11px var(--m);
+  box-shadow: var(--card-shadow);
+}
+
+.burn-event-plate .sig {
+  color: var(--dim);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.burn-event-plate .sig b {
+  color: var(--hot);
+  font-weight: 700;
+}
+
+.burn-event-plate .decoded {
+  color: var(--ink);
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.burn-event-plate .decoded b {
+  font: 900 15px var(--d);
+  margin-right: 5px;
+}
+
+.burn-event-plate .cursor {
+  display: inline-block;
+  width: 6px;
+  background: var(--hot);
+  animation: burnBlink 1s step-end infinite;
+  margin-left: 2px;
+}
+
+@keyframes burnBlink {
+  0%,
+  50% {
+    opacity: 1;
+  }
+  50.01%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.burn-chamber {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 200px;
+  height: 56px;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.burn-chamber-cap {
+  height: 3px;
+  background: var(--hot);
+}
+
+.burn-chamber-body {
+  position: relative;
+  height: 53px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  overflow: hidden;
+  animation: burnChamberPulse 3s ease-in-out infinite;
+}
+
+@keyframes burnChamberPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 14px rgba(255, 90, 31, 0.22);
+  }
+  50% {
+    box-shadow: 0 0 26px rgba(255, 90, 31, 0.48);
+  }
+}
+
+.burn-chamber-tape {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  opacity: 0.9;
+  background: repeating-linear-gradient(-45deg, var(--hot) 0 5px, var(--ln-strong) 5px 10px);
+}
+
+.burn-chamber-tag {
+  font: 9px var(--m);
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
+
+.burn-chamber-addr {
+  font: 11px var(--m);
+  color: var(--ink);
+  letter-spacing: 0.03em;
+}
+
+.burn-forge-log {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--ln);
+  background: var(--bg-panel);
+}
+
+.burn-forge-log-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--ln);
+  font: 700 10px var(--m);
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
+
+.burn-forge-log-head b {
+  color: var(--ink);
+}
+
+.burn-forge-log-body {
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 8px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.burn-log-line {
+  font: 12px var(--m);
+  color: var(--dim);
+  white-space: nowrap;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+
+.burn-log-line .ic {
+  flex: none;
+  display: flex;
+}
+
+.burn-log-line .t {
+  color: var(--dim);
+  flex: none;
+}
+
+.burn-log-line .amt {
+  flex: none;
+  font-weight: 700;
+}
+
+.burn-log-line .src {
+  flex: none;
+}
+
+.burn-log-line .tx {
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.burn-panel-tilt-wrap {
+  perspective: 1200px;
+}
+
+.burn-panel-tilt-wrap .panel {
+  transition: transform 0.12s ease-out;
+  will-change: transform;
+}
+
+.burn-hero-row {
+  position: relative;
+}
+
+.burn-hero-glow {
+  position: absolute;
+  inset: -20px -20px auto -20px;
+  height: 120px;
+  z-index: 0;
+  opacity: 0.18;
+  background: radial-gradient(ellipse at 20% 30%, var(--hot) 0%, transparent 65%);
+  filter: blur(22px);
+}
+
+.burn-dt-ic {
+  display: inline-flex;
+}
+
+.burn-pct {
+  color: var(--dim);
+  font-size: 11px;
+  margin-left: 6px;
+}
+
+.burn-bar2 {
+  height: 6px;
+  background: var(--ln);
+  border: 1px solid var(--ln-strong);
+  display: flex;
+  overflow: hidden;
+}
+
+.burn-bar2 i {
+  display: block;
+  height: 100%;
+}
+
+.burn-bar-caps {
+  display: flex;
+  justify-content: space-between;
+  font: 10px var(--m);
+  color: var(--dim);
+  margin-top: 4px;
+}
+
+.burn-ago {
+  color: var(--dim);
+  font-size: 11px;
 }
 
 /* --- Talos Safety Interlock / E-Stop Industrial --- */
