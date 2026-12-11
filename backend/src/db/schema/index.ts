@@ -2,7 +2,9 @@ import {
   boolean,
   integer,
   jsonb,
+  numeric,
   pgSchema,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -216,7 +218,10 @@ export const memoryRecords = appSchema.table(
   },
   (table) => ({
     machineSeqIdx: uniqueIndex("memory_records_machine_seq_idx").on(table.machineId, table.seq),
-    sourceRefIdx: uniqueIndex("memory_records_source_ref_idx").on(table.sourceRef),
+    machineSourceRefIdx: uniqueIndex("memory_records_machine_source_ref_idx").on(
+      table.machineId,
+      table.sourceRef,
+    ),
   }),
 );
 
@@ -308,8 +313,78 @@ export const memoryWriterCursors = appSchema.table("memory_writer_cursors", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+/** Histor (v1.7) witness keys. Partial unique index (one active key) lives in the DDL. */
+export const historWitnessKeys = appSchema.table("histor_witness_keys", {
+  id: text("id").primaryKey(),
+  machineId: text("machine_id").notNull(),
+  witnessAddress: text("witness_address").notNull(),
+  status: text("status").notNull().default("active"),
+  registeredTx: text("registered_tx").notNull(),
+  registeredBlock: integer("registered_block"),
+  registeredAt: integer("registered_at").notNull(),
+  revokedTx: text("revoked_tx"),
+  revokedAt: integer("revoked_at"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const historWitnessState = appSchema.table("histor_witness_state", {
+  machineId: text("machine_id").primaryKey(),
+  lastWitnessSeq: integer("last_witness_seq").notNull().default(0),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 export type MemoryRecordRow = typeof memoryRecords.$inferSelect;
 export type MemorySaltRow = typeof memorySalts.$inferSelect;
 export type MemoryEpochRow = typeof memoryEpochs.$inferSelect;
 export type MemoryMachineEpochRow = typeof memoryMachineEpochs.$inferSelect;
 export type MemoryOutboxRow = typeof memoryOutbox.$inferSelect;
+
+/**
+ * app.sim_actions
+ * Actions of the public simulator, used for its limits and transaction feed.
+ */
+export const simActions = appSchema.table("sim_actions", {
+  id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+  kind: text("kind").notNull(),
+  status: text("status").notNull(),
+  amountUsdg: numeric("amount_usdg", { precision: 30, scale: 0 }).default("0").notNull(),
+  gasWei: numeric("gas_wei", { precision: 30, scale: 0 }).default("0").notNull(),
+  txHash: text("tx_hash"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
+ * app.sentinel_holds
+ * Machines Sentinel is holding until the operator reviews them.
+ */
+export const sentinelHolds = appSchema.table("sentinel_holds", {
+  machineId: text("machine_id").primaryKey(),
+  operator: text("operator").notNull(),
+  reasonCode: text("reason_code").notNull(),
+  details: text("details").notNull(),
+  heldAt: timestamp("held_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
+ * app.sentinel_opt_ins
+ * Operator opt-ins made through the API, per machine or per fleet.
+ */
+export const sentinelOptIns = appSchema.table(
+  "sentinel_opt_ins",
+  {
+    scope: text("scope").notNull(),
+    subject: text("subject").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.scope, table.subject] })],
+);
+
+/**
+ * app.revoked_sessions
+ * Hashes of logged-out session tokens, kept until the token would have expired.
+ */
+export const revokedSessions = appSchema.table("revoked_sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }).defaultNow().notNull(),
+});

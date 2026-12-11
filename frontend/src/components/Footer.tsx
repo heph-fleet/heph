@@ -3,7 +3,7 @@ import { findContractAddress, HEPH_TOKEN_ADDRESS } from "@heph/shared/contracts"
 import { getActiveChain, getExplorerBaseUrl } from "@heph/shared/chains";
 import type { Address } from "viem";
 
-export function Footer() {
+export function Footer({ stats = false }: { stats?: boolean }) {
   const activeChain = getActiveChain();
   const hephTokenAddress =
     (process.env.NEXT_PUBLIC_HEPH_TOKEN_ADDRESS as Address | undefined) ||
@@ -34,6 +34,9 @@ export function Footer() {
             <Link href="/pilot">Pilot</Link>
             <Link href="/stake">Stake</Link>
             <Link href="/legal">Legal</Link>
+            <Link href="/changelog">Changelog</Link>
+            <Link href="/roadmap">Roadmap</Link>
+            {stats ? <Link href="/stats">Stats</Link> : null}
             <a
               href="https://x.com/heph_ai"
               target="_blank"

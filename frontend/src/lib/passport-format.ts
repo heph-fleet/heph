@@ -17,6 +17,34 @@ export function formatUsdg(raw: string | null): string {
   return `$${whole.toLocaleString("en-US")}.${cents.toString().padStart(2, "0")}`;
 }
 
+/** How a machine account's session key relates to the signer recorded in the registry. */
+export function sessionKeyAlignment(
+  sessionKey: {
+    validUntil: number | null;
+    revoked: boolean;
+    matchesRegistry: boolean | null;
+  } | null,
+  nowSec: number,
+): { label: string; verified: boolean } {
+  const status = (label: string) => ({ label, verified: false });
+  if (!sessionKey) return status("No session key");
+  if (sessionKey.revoked) return status("Revoked");
+  // validUntil 0 or null means the key has no expiry.
+  if (sessionKey.validUntil && sessionKey.validUntil < nowSec) return status("Expired");
+  if (sessionKey.matchesRegistry === null) return status("Not checked");
+  return sessionKey.matchesRegistry
+    ? { label: "Verified matching signer", verified: true }
+    : status("Differs from registry signer");
+}
+
+/** Daily cap left in USDG, or null when the amounts are unknown. Never below zero. */
+export function formatRemainingCap(dailyCap: string, usedToday: string | null): string | null {
+  if (!/^\d+$/.test(dailyCap) || usedToday === null || !/^\d+$/.test(usedToday)) return null;
+  const left = BigInt(dailyCap) - BigInt(usedToday);
+  const cents = (left > 0n ? left : 0n) / 10_000n;
+  return `${cents / 100n}.${(cents % 100n).toString().padStart(2, "0")} USDG`;
+}
+
 export function shortHex(hex: string): string {
   return hex.length > 14 ? `${hex.slice(0, 8)}…${hex.slice(-6)}` : hex;
 }
@@ -43,6 +71,7 @@ export interface PassportData {
   label: string | null;
   isReference: boolean;
   isCommunity?: boolean;
+  isSimulation?: boolean;
   operator: string;
   smartAccount: { address: string; deployed: boolean | null };
   keyType: "software-unattested" | "hardware-attested";
@@ -61,7 +90,7 @@ export interface PassportData {
     usedTodayUsdg: string | null;
     resetsAt: number;
     declared: boolean;
-    enforcement: "enforced" | "not_enforced" | "unknown";
+    enforcement: "enforced" | "not_enforced" | "account" | "unknown";
   };
   status: {
     machineFrozen: boolean;

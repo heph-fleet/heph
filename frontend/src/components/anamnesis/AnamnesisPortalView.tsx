@@ -12,6 +12,7 @@ import {
   verifyMachineMemoryInBrowser,
   type BrowserVerifyResult,
 } from "@/lib/anamnesis-verify";
+import { BackgroundCheck } from "@/components/histor/BackgroundCheck";
 
 function formatUtcTimestamp(tsSecOrMs: number | null | undefined): string {
   if (!tsSecOrMs) return "-";
@@ -232,9 +233,7 @@ export function AnamnesisPortalView() {
   const { data: stats, isLoading, isError, refetch } = useMemoryStats(true);
 
   const resolvedAnchorAddress =
-    stats?.contracts?.anchorAddress ??
-    findContractAddress(activeChain.id, "AnamnesisAnchor") ??
-    "";
+    stats?.contracts?.anchorAddress ?? findContractAddress(activeChain.id, "AnamnesisAnchor") ?? "";
 
   // Interactive Verifier State
   const [verifyMode, setVerifyMode] = useState<"machine" | "jsonl">("machine");
@@ -520,8 +519,7 @@ export function AnamnesisPortalView() {
                     height: 6,
                     borderRadius: "50%",
                     background: apiReachable && !isError ? "#22c55e" : "#eab308",
-                    boxShadow:
-                      apiReachable && !isError ? "0 0 6px #22c55e" : "0 0 6px #eab308",
+                    boxShadow: apiReachable && !isError ? "0 0 6px #22c55e" : "0 0 6px #eab308",
                   }}
                 />
                 <span>
@@ -750,6 +748,8 @@ export function AnamnesisPortalView() {
             </div>
           </div>
         </section>
+
+        <BackgroundCheck />
 
         {/* =========================================================================
             3. CRYPTOGRAPHIC MEMORY PIPELINE (IMMUTABILITY PROTOCOL)
@@ -1269,9 +1269,9 @@ export function AnamnesisPortalView() {
           </div>
 
           <p style={{ margin: "0 0 20px", fontSize: "13px", lineHeight: 1.6, color: "var(--mut)" }}>
-            Runs open-source <code>@heph/anamnesis</code> directly in your browser. It retrieves leaf
-            records, reconstructs the sequential hash chain, and verifies the 2-tier Merkle proof
-            against Robinhood Chain RPC ({activeChain.rpcUrls.default.http[0]}).
+            Runs open-source <code>@heph/anamnesis</code> directly in your browser. It retrieves
+            leaf records, reconstructs the sequential hash chain, and verifies the 2-tier Merkle
+            proof against Robinhood Chain RPC ({activeChain.rpcUrls.default.http[0]}).
           </p>
 
           {/* DUAL-PANE GRID: Left Controller & Right Proof Monitor */}
@@ -1642,19 +1642,41 @@ export function AnamnesisPortalView() {
                         >
                           RECORD METRICS
                         </div>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                          <span style={{ fontSize: "11px", color: "var(--mut)" }}>Total Records:</span>
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                          }}
+                        >
+                          <span style={{ fontSize: "11px", color: "var(--mut)" }}>
+                            Total Records:
+                          </span>
                           <strong style={{ fontSize: "13px", color: "var(--ink)" }}>
                             {verifyResult.report.totalRecords}
                           </strong>
                         </div>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                          <span style={{ fontSize: "11px", color: "var(--mut)" }}>Anchored State:</span>
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                          }}
+                        >
+                          <span style={{ fontSize: "11px", color: "var(--mut)" }}>
+                            Anchored State:
+                          </span>
                           <strong style={{ fontSize: "13px", color: "var(--ok)" }}>
                             {verifyResult.report.anchoredRecords}
                           </strong>
                         </div>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                          }}
+                        >
                           <span style={{ fontSize: "11px", color: "var(--mut)" }}>Unanchored:</span>
                           <strong style={{ fontSize: "13px", color: "var(--dim)" }}>
                             {verifyResult.report.unanchoredRecords}
@@ -1676,20 +1698,44 @@ export function AnamnesisPortalView() {
                         >
                           PROOF INTEGRITY
                         </div>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                          <span style={{ fontSize: "11px", color: "var(--mut)" }}>Epochs Audited:</span>
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                          }}
+                        >
+                          <span style={{ fontSize: "11px", color: "var(--mut)" }}>
+                            Epochs Audited:
+                          </span>
                           <strong style={{ fontSize: "13px", color: "var(--ink)" }}>
                             {verifyResult.report.verifiedEpochs.length}
                           </strong>
                         </div>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                          <span style={{ fontSize: "11px", color: "var(--mut)" }}>Receipts Matched:</span>
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                          }}
+                        >
+                          <span style={{ fontSize: "11px", color: "var(--mut)" }}>
+                            Receipts Matched:
+                          </span>
                           <strong style={{ fontSize: "13px", color: "var(--hot)" }}>
                             {verifyResult.report.checkedOnchainReceipts}
                           </strong>
                         </div>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                          <span style={{ fontSize: "11px", color: "var(--mut)" }}>Hash Continuity:</span>
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                          }}
+                        >
+                          <span style={{ fontSize: "11px", color: "var(--mut)" }}>
+                            Hash Continuity:
+                          </span>
                           <strong style={{ fontSize: "13px", color: "var(--ok)" }}>
                             100% Sealed
                           </strong>
@@ -1974,7 +2020,9 @@ export function AnamnesisPortalView() {
               </span>
               <span>1. Recorded (Local)</span>
               <span>→</span>
-              <span style={{ color: "var(--hot)", fontWeight: 600 }}>2. Anchored (L2 Contract)</span>
+              <span style={{ color: "var(--hot)", fontWeight: 600 }}>
+                2. Anchored (L2 Contract)
+              </span>
               <span>→</span>
               <span>3. Posted (Ethereum L1)</span>
               <span>→</span>
@@ -2092,7 +2140,9 @@ export function AnamnesisPortalView() {
                     {stats.contracts.anchorerAddress} ↗
                   </a>
                 ) : (
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  <div
+                    style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}
+                  >
                     <span
                       className="badge"
                       style={{
@@ -2153,8 +2203,9 @@ export function AnamnesisPortalView() {
                 Designed to support machine logging requirements. Not legal advice.
               </li>
               <li>
-                Every record is labeled <code>enforced</code> from contract or facilitator
-                enforcement; Anamnesis never loosens Sentinel rules or security limits.
+                Records are labeled <code>enforced</code> (contract or facilitator enforcement) or{" "}
+                <code>attested</code> (a machine&apos;s own signed statement). Anamnesis never
+                loosens Sentinel rules or security limits.
               </li>
             </ul>
           </div>

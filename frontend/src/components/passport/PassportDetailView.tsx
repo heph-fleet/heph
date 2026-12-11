@@ -9,15 +9,23 @@ import {
   shortHex,
   type PassportData,
   type PassportActivityItem,
+  sessionKeyAlignment,
 } from "@/lib/passport-format";
 import { getActiveChain, getExplorerBaseUrl } from "@heph/shared/chains";
 import { findContractAddress } from "@heph/shared/contracts";
 import { OmnichainVerificationBadge } from "./OmnichainVerificationBadge";
 import { MachineMemoryPanel } from "@/components/anamnesis/MachineMemoryPanel";
+import { WitnessSection } from "@/components/histor/WitnessSection";
+import { PassportBazaarPanel } from "@/components/bazaar/PassportBazaarPanel";
+import { PassportJobsPanel } from "@/components/bazaar/PassportJobsPanel";
+import { hireUiIsOn } from "@/lib/hire";
+import { useVendorAccount } from "@/lib/vendor-account";
 
 export interface PassportDetailViewProps {
   passport: PassportData;
   activity: PassportActivityItem[];
+  /** Whether the Bazaar is switched on for this build. */
+  bazaar?: boolean;
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -37,19 +45,25 @@ const KIND_LABEL: Record<string, string> = {
 export function PassportDetailView({
   passport: initialPassport,
   activity,
+  bazaar = false,
 }: PassportDetailViewProps) {
   const [p, setP] = useState(initialPassport);
   const [copiedTarget, setCopiedTarget] = useState<string | null>(null);
-  const [passportTab, setPassportTab] = useState<"overview" | "memory">("overview");
+  const [passportTab, setPassportTab] = useState<"overview" | "memory" | "bazaar" | "jobs">(
+    "overview",
+  );
+  const { data: vendorAccount } = useVendorAccount(
+    bazaar ? initialPassport.smartAccount.address : undefined,
+  );
 
   useEffect(() => {
     if (typeof window !== "undefined") {
       const tab = new URLSearchParams(window.location.search).get("tab");
-      if (tab === "memory") {
-        setPassportTab("memory");
+      if (tab === "memory" || tab === "bazaar" || (tab === "jobs" && bazaar && hireUiIsOn())) {
+        setPassportTab(tab);
       }
     }
-  }, []);
+  }, [bazaar]);
 
   const handleStatusChange = useCallback(
     ({ isFrozen: omniFrozen }: { isFrozen: boolean; version?: number }) => {
@@ -121,6 +135,7 @@ export function PassportDetailView({
   const isHardware = p.keyType === "hardware-attested";
 
   // Spend Policy calculations
+  const keyAlignment = sessionKeyAlignment(p.sessionKey, Math.floor(Date.now() / 1000));
   const usedNum = p.policy.usedTodayUsdg ? Number(BigInt(p.policy.usedTodayUsdg)) / 1_000_000 : 0;
   const capNum = Number(BigInt(p.policy.dailyCapUsdg)) / 1_000_000;
   const perTxNum = Number(BigInt(p.policy.perTxCapUsdg)) / 1_000_000;
@@ -168,6 +183,11 @@ export function PassportDetailView({
             {p.isReference && (
               <span className="badge warn" style={{ fontWeight: 800 }}>
                 ★ REFERENCE DEVICE
+              </span>
+            )}
+            {p.isSimulation && (
+              <span className="badge warn" style={{ fontWeight: 800 }}>
+                SIMULATION MACHINE
               </span>
             )}
             {p.isCommunity && (
@@ -253,7 +273,9 @@ export function PassportDetailView({
               </h1>
               <p className="cap" style={{ color: "var(--mut)", margin: 0, fontSize: "12px" }}>
                 Machine ID:{" "}
-                <span style={{ fontFamily: "monospace", color: "var(--ink)" }}>
+                <span
+                  style={{ fontFamily: "monospace", color: "var(--ink)", wordBreak: "break-all" }}
+                >
                   {p.machineIdOnchain}
                 </span>
               </p>
@@ -399,9 +421,49 @@ export function PassportDetailView({
           >
             MEMORY · ANAMNESIS
           </button>
+          {vendorAccount ? (
+            <button
+              type="button"
+              className="pill"
+              onClick={() => setPassportTab("bazaar")}
+              style={{
+                fontSize: "11px",
+                padding: "6px 14px",
+                fontWeight: 800,
+                letterSpacing: "0.06em",
+                backgroundColor: passportTab === "bazaar" ? "var(--hot)" : "transparent",
+                color: passportTab === "bazaar" ? "#050505" : "var(--ink)",
+                border: `1px solid ${passportTab === "bazaar" ? "var(--hot)" : "var(--ln)"}`,
+              }}
+            >
+              BAZAAR
+            </button>
+          ) : null}
+          {bazaar && hireUiIsOn() ? (
+            <button
+              type="button"
+              className="pill"
+              onClick={() => setPassportTab("jobs")}
+              style={{
+                fontSize: "11px",
+                padding: "6px 14px",
+                fontWeight: 800,
+                letterSpacing: "0.06em",
+                backgroundColor: passportTab === "jobs" ? "var(--hot)" : "transparent",
+                color: passportTab === "jobs" ? "#050505" : "var(--ink)",
+                border: `1px solid ${passportTab === "jobs" ? "var(--hot)" : "var(--ln)"}`,
+              }}
+            >
+              JOBS
+            </button>
+          ) : null}
         </div>
 
-        {passportTab === "memory" ? (
+        {passportTab === "jobs" && bazaar && hireUiIsOn() ? (
+          <PassportJobsPanel machineId={p.machineIdOnchain} />
+        ) : passportTab === "bazaar" && vendorAccount ? (
+          <PassportBazaarPanel machineId={p.machineIdOnchain} account={vendorAccount} />
+        ) : passportTab === "memory" ? (
           <MachineMemoryPanel
             machineId={p.machineIdOnchain}
             machineLabel={p.label ?? p.alias}
@@ -1083,12 +1145,17 @@ export function PassportDetailView({
                       {formatUsdg(p.policy.dailyCapUsdg)} / DAY
                     </div>
                     <div className="telemetry-hud-sub">
-                      <div>• Max Swap Ticket: {formatUsdg(p.policy.perTxCapUsdg)} USDG</div>
+                      <div>
+                        • {p.policy.enforcement === "account" ? "Max Payment" : "Max Swap Ticket"}:{" "}
+                        {formatUsdg(p.policy.perTxCapUsdg)} USDG
+                      </div>
                       <div>
                         • Policy Engine:{" "}
                         {p.policy.enforcement === "enforced"
                           ? "Enforced by HephHook"
-                          : "Declared in Registry"}
+                          : p.policy.enforcement === "account"
+                            ? "Enforced by the machine account"
+                            : "Declared in Registry"}
                       </div>
                     </div>
                     {/* Mini Visual Allocation Meter */}
@@ -1367,12 +1434,10 @@ export function PassportDetailView({
                       <span
                         style={{
                           fontSize: "11px",
-                          color: p.sessionKey?.matchesRegistry ? "var(--ok)" : "var(--dim)",
+                          color: keyAlignment.verified ? "var(--ok)" : "var(--dim)",
                         }}
                       >
-                        {p.sessionKey?.matchesRegistry
-                          ? "Verified matching signer"
-                          : "Active session key"}
+                        {keyAlignment.label}
                       </span>
                     </div>
 
@@ -1583,17 +1648,25 @@ export function PassportDetailView({
                       <span
                         style={{
                           fontSize: "11.5px",
-                          color: p.policy.enforcement === "enforced" ? "var(--ok)" : "var(--dim)",
+                          color:
+                            p.policy.enforcement === "enforced" ||
+                            p.policy.enforcement === "account"
+                              ? "var(--ok)"
+                              : "var(--dim)",
                         }}
                       >
                         {p.policy.enforcement === "enforced"
                           ? "Enforced onchain by HEPH hook"
-                          : "Declared onchain (Stage 2 hook pending)"}
+                          : p.policy.enforcement === "account"
+                            ? "Enforced onchain by the machine account"
+                            : "Declared onchain (Stage 2 hook pending)"}
                       </span>
                     </div>
 
                     <p className="cap" style={{ margin: 0, fontSize: "11px", color: "var(--mut)" }}>
-                      Limits are declared onchain. The machine cannot change them.
+                      {p.policy.enforcement === "account"
+                        ? "Limits are held by the machine account. Only its owner can change them."
+                        : "Limits are declared onchain. The machine cannot change them."}
                     </p>
                   </div>
                 </div>
@@ -1693,6 +1766,8 @@ export function PassportDetailView({
                 </div>
               </div>
             </div>
+
+            <WitnessSection machineId={p.machineIdOnchain} />
 
             {/* 3. Onchain Activity Stream */}
             <div className="card tbltop hardware-boot stagger-4" style={{ marginTop: "24px" }}>
@@ -1926,7 +2001,9 @@ export function PassportDetailView({
           Data read from Robinhood Chain (Chain ID {p.chainId}) and the HEPH indexer · Updated at{" "}
           {formatUtc(p.updatedAt)}.
           {p.isReference &&
-            " This is an official HEPH reference device operated by the HEPH team to demonstrate autonomous machine payments."}{" "}
+            " This is an official HEPH reference device operated by the HEPH team to demonstrate autonomous machine payments."}
+          {p.isSimulation &&
+            " This is the HEPH simulation machine: a virtual robot with real transactions and a capped demo budget."}{" "}
           HEPH contracts have not been externally audited.
         </p>
       </div>

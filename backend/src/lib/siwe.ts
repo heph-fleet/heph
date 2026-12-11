@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { type Address, type Hex, verifyMessage } from "viem";
 import { getActiveChainId } from "@heph/shared/chains";
+import { isAuthDomainAllowed } from "./origins";
 
 export interface SiweParsedMessage {
   domain: string;
@@ -128,50 +129,8 @@ export async function verifySiweAuth(
     return { valid: false, error: "SIWE message has expired" };
   }
 
-  // Verify the allowed domain
-  const frontendDomains = process.env.FRONTEND_URL
-    ? process.env.FRONTEND_URL.split(",")
-        .map((u) => {
-          try {
-            return new URL(u.trim()).host.toLowerCase();
-          } catch {
-            return u
-              .trim()
-              .replace(/^https?:\/\//, "")
-              .split("/")[0]
-              .toLowerCase();
-          }
-        })
-        .filter(Boolean)
-    : [];
-
-  const allowedDomains = process.env.ALLOWED_AUTH_DOMAINS
-    ? process.env.ALLOWED_AUTH_DOMAINS.split(",").map((d) => d.trim().toLowerCase())
-    : [
-        "localhost",
-        "127.0.0.1",
-        "heph.network",
-        "app.heph.network",
-        "hephfleet.tech",
-        "www.hephfleet.tech",
-      ];
-
-  const parsedHost = (parsed.domain.split(":")[0] || "").toLowerCase();
-  const domainAllowed =
-    allowedDomains.includes(parsed.domain.toLowerCase()) ||
-    allowedDomains.includes(parsedHost) ||
-    frontendDomains.includes(parsedHost) ||
-    frontendDomains.includes(parsed.domain.toLowerCase()) ||
-    parsedHost === "localhost" ||
-    parsedHost === "127.0.0.1" ||
-    parsedHost.endsWith(".vercel.app") ||
-    parsedHost.endsWith(".up.railway.app") ||
-    parsedHost.endsWith(".heph.network") ||
-    parsedHost.endsWith(".hephfleet.tech") ||
-    parsedHost === "heph.network" ||
-    parsedHost === "hephfleet.tech";
-
-  if (!domainAllowed) {
+  // Verify the allowed domain (exact match only; see lib/origins.ts)
+  if (!isAuthDomainAllowed(parsed.domain)) {
     return { valid: false, error: `Message domain '${parsed.domain}' is not allowed` };
   }
 

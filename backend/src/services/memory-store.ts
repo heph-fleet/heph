@@ -1,10 +1,17 @@
 import type { Pool } from "pg";
 import type { Hex } from "viem";
-import { ANAMNESIS_EVENT_TYPE, computeMachineLeaf, type FinalityStage } from "@heph/anamnesis";
+import {
+  ANAMNESIS_EVENT_TYPE,
+  computeMachineLeaf,
+  evidenceLabel,
+  type EvidenceLabel,
+  type FinalityStage,
+} from "@heph/anamnesis";
 import { getActiveChainId, getExplorerBaseUrl } from "@heph/shared/chains";
 import { findContractAddress } from "@heph/shared/contracts";
 import { APP_SCHEMA, PONDER_SCHEMA } from "../db/connection";
 import { REFERENCE_MACHINES_STATIC } from "./fleet";
+import { excludeSimSql } from "./sim/identity";
 
 export interface MemoryRecordListItem {
   seq: number;
@@ -12,7 +19,7 @@ export interface MemoryRecordListItem {
   typeName: string;
   timestamp: number;
   summary: string;
-  evidence: "enforced";
+  evidence: EvidenceLabel;
   finality: FinalityStage;
   epoch: number | null;
   txHash: string | null;
@@ -397,12 +404,13 @@ export function createPgMemoryReadStore(
         tx_hash: string | null;
         record_hash: string;
         prev_hash: string;
+        evidence: number;
         epoch: number | null;
         epoch_status: string | null;
         anchor_tx_hash: string | null;
         shredded: boolean | null;
       }>(
-        `SELECT r.seq, r.type, r.type_name, r.timestamp, r.summary, r.tx_hash,
+        `SELECT r.seq, r.type, r.type_name, r.evidence, r.timestamp, r.summary, r.tx_hash,
                 r.record_hash, r.prev_hash, e.epoch, e.status as epoch_status,
                 e.tx_hash as anchor_tx_hash, s.shredded
          FROM "${APP_SCHEMA}".memory_records r
@@ -448,7 +456,7 @@ export function createPgMemoryReadStore(
           typeName: r.type_name,
           timestamp: Number(r.timestamp),
           summary: r.summary,
-          evidence: "enforced",
+          evidence: evidenceLabel(Number(r.evidence)),
           finality: normalizeEpochFinality(r.epoch_status, r.anchor_tx_hash),
           epoch: r.epoch === null ? null : Number(r.epoch),
           txHash: r.tx_hash,
@@ -522,7 +530,7 @@ export function createPgMemoryReadStore(
         timestamp: Number(r.timestamp),
         type: Number(r.type),
         typeName: r.type_name,
-        evidence: "enforced",
+        evidence: evidenceLabel(Number(r.evidence)),
         sourceRef: r.source_ref,
         payloadHash: r.payload_hash,
         canonicalPayload: parsedPayload,
@@ -637,6 +645,7 @@ export function createPgMemoryReadStore(
         timestamp: number;
         type: number;
         type_name: string;
+        evidence: number;
         source_ref: string;
         payload_hash: string;
         summary: string;
@@ -676,7 +685,7 @@ export function createPgMemoryReadStore(
       const res = await pool.query<JoinedProofRow>(
         `SELECT DISTINCT ON (r.seq)
                 r.version, r.machine_id, r.seq, r.prev_hash, r.record_hash, r.timestamp,
-                r.type, r.type_name, r.source_ref, r.payload_hash, r.summary,
+                r.type, r.type_name, r.evidence, r.source_ref, r.payload_hash, r.summary,
                 r.tx_hash, r.log_index, r.block_number,
                 s.canonical_payload, s.salt, s.is_public, s.shredded,
                 e.epoch, e.status as epoch_status, e.tx_hash as anchor_tx_hash,
@@ -720,7 +729,7 @@ export function createPgMemoryReadStore(
           timestamp: Number(r.timestamp),
           type: Number(r.type),
           typeName: r.type_name,
-          evidence: "enforced",
+          evidence: evidenceLabel(Number(r.evidence)),
           sourceRef: r.source_ref,
           payloadHash: r.payload_hash,
           canonicalPayload: parsedPayload,
@@ -860,7 +869,8 @@ export function createPgMemoryReadStore(
       }>(`
         SELECT
           (SELECT count(*) FROM "${APP_SCHEMA}".memory_records) as total_records,
-          (SELECT count(DISTINCT machine_id) FROM "${APP_SCHEMA}".memory_records) as tracked_machines,
+          (SELECT count(DISTINCT machine_id) FROM "${APP_SCHEMA}".memory_records
+            WHERE ${excludeSimSql("machine_id")}) as tracked_machines,
           (SELECT count(*) FROM "${APP_SCHEMA}".memory_epochs WHERE tx_hash IS NOT NULL) as total_epochs,
           (SELECT count(*) FROM "${APP_SCHEMA}".memory_epochs WHERE tx_hash IS NOT NULL) as anchored_epochs
       `);
@@ -992,6 +1002,7 @@ export function createPgMemoryReadStore(
         seq: number;
         type: number;
         type_name: string;
+        evidence: number;
         timestamp: number;
         summary: string;
         tx_hash: string | null;
@@ -1002,7 +1013,7 @@ export function createPgMemoryReadStore(
         anchor_tx_hash: string | null;
         shredded: boolean | null;
       }>(
-        `SELECT r.machine_id, r.seq, r.type, r.type_name, r.timestamp, r.summary, r.tx_hash,
+        `SELECT r.machine_id, r.seq, r.type, r.type_name, r.evidence, r.timestamp, r.summary, r.tx_hash,
                 r.record_hash, r.prev_hash, e.epoch, e.status as epoch_status,
                 e.tx_hash as anchor_tx_hash, s.shredded
          FROM "${APP_SCHEMA}".memory_records r
@@ -1030,7 +1041,7 @@ export function createPgMemoryReadStore(
             typeName: r.type_name,
             timestamp: Number(r.timestamp),
             summary: r.summary,
-            evidence: "enforced",
+            evidence: evidenceLabel(Number(r.evidence)),
             finality: normalizeEpochFinality(r.epoch_status, r.anchor_tx_hash),
             epoch: r.epoch === null ? null : Number(r.epoch),
             txHash: r.tx_hash,

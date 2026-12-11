@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { HEPH_TOKEN_ADDRESS } from "@heph/shared/contracts";
+import { ECOSYSTEM_CONTRACTS } from "@/lib/token-contracts";
 
 interface EthereumRpcProvider {
   request(args: { method: string; params?: unknown[] | Record<string, unknown> }): Promise<unknown>;
@@ -87,68 +88,6 @@ const TOKEN_LIST_JSON = JSON.stringify(
   null,
   2,
 );
-
-interface EcosystemContract {
-  id: string;
-  name: string;
-  role: string;
-  address: string;
-  status: string;
-  badge: string;
-  description: string;
-  securityNote: string;
-}
-
-const ECOSYSTEM_CONTRACTS: EcosystemContract[] = [
-  {
-    id: "token",
-    name: "$HEPH Token",
-    role: "Utility, Trust-Bond & Gas Fuel",
-    address: HEPH_TOKEN_ADDRESS,
-    status: "Active Mainnet (4663)",
-    badge: "OWNERLESS & IMMUTABLE",
-    description:
-      "Standard ERC-20 token serving as the economic bond and gas currency for physical autonomous machines.",
-    securityNote:
-      "0.00% Transfer fee. Zero minting functions in bytecode. No pause, blacklist, or proxy admin backdoor.",
-  },
-  {
-    id: "registry",
-    name: "MachineRegistry",
-    role: "Hardware Identity & Talos Policy Caps",
-    address: "0x45a17360216260B5F456747A137F736F50b15b31",
-    status: "Active Mainnet (4663)",
-    badge: "HARDWARE SSOT",
-    description:
-      "Stores physical module identities, nonces, and hardware daily spend caps (Talos Policy).",
-    securityNote:
-      "Stateless verification engine. Holds zero user or token funds; verifies EIP-712 cryptographic proofs.",
-  },
-  {
-    id: "paymaster",
-    name: "HephPaymaster",
-    role: "ERC-4337 Gas Sponsorship Relayer",
-    address: "0xa1739bc3483df2320b33534d8ef929c362080973",
-    status: "Active Mainnet (4663)",
-    badge: "ACCOUNT ABSTRACTION",
-    description:
-      "Sponsors native Robinhood Chain ETH gas for machines and accounts quotas in prepaid USDG balances.",
-    securityNote:
-      "Entrypoint v0.7 compliant. Cannot transfer or access tokens from external accounts or machine wallets.",
-  },
-  {
-    id: "burnvault",
-    name: "BurnVault & Hook Router",
-    role: "AMM Protocol Fee Buyback & Burning",
-    address: "0xeadd04d55b0a34b220d1c7648f8a8bb231a073af",
-    status: "Stage 2 Architecture (46630)",
-    badge: "DEFLATIONARY SINK",
-    description:
-      "Collects 30% creator fee and 20% protocol fee from Uniswap v4 pools, permanently burning $HEPH.",
-    securityNote:
-      "One-way deflationary sink. Every executed burn emits the on-chain Forged(uint256 amount) event.",
-  },
-];
 
 export default function TokenPage() {
   const [copied, setCopied] = useState(false);
@@ -773,7 +712,7 @@ export default function TokenPage() {
                 <div style={{ display: "flex", justifyContent: "space-between" }}>
                   <span>Deflationary Sink</span>
                   <span style={{ color: "var(--ink)", fontWeight: 500 }}>
-                    BurnVault Fee Buyback & Burn
+                    BurnVault (planned, Stage 2)
                   </span>
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between" }}>
@@ -1077,7 +1016,7 @@ export default function TokenPage() {
                         lineHeight: 1.45,
                       }}
                     >
-                      <span style={{ color: "var(--hot)", fontWeight: 600 }}>AUDITOR NOTE: </span>
+                      <span style={{ color: "var(--hot)", fontWeight: 600 }}>SECURITY NOTE: </span>
                       {contract.securityNote}
                     </div>
                   </div>
@@ -1102,39 +1041,43 @@ export default function TokenPage() {
                         wordBreak: "break-all",
                       }}
                     >
-                      {contract.address.slice(0, 10)}…{contract.address.slice(-8)}
+                      {contract.address
+                        ? `${contract.address.slice(0, 10)}…${contract.address.slice(-8)}`
+                        : "—"}
                     </code>
-                    <div style={{ display: "flex", gap: "6px" }}>
-                      <button
-                        type="button"
-                        onClick={() => copyContractAddress(contract.address, contract.id)}
-                        className="btn ghost"
-                        style={{
-                          minHeight: "28px",
-                          padding: "0 10px",
-                          fontSize: "11px",
-                          fontFamily: "var(--m)",
-                          borderColor: isCopied ? "var(--hot)" : undefined,
-                          color: isCopied ? "var(--hot)" : undefined,
-                        }}
-                      >
-                        {isCopied ? "COPIED! ✓" : "COPY"}
-                      </button>
-                      <a
-                        href={`https://robinhoodchain.blockscout.com/address/${contract.address}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn ghost"
-                        style={{
-                          minHeight: "28px",
-                          padding: "0 10px",
-                          fontSize: "11px",
-                          fontFamily: "var(--m)",
-                        }}
-                      >
-                        EXPLORER ↗
-                      </a>
-                    </div>
+                    {contract.address && contract.explorerUrl ? (
+                      <div style={{ display: "flex", gap: "6px" }}>
+                        <button
+                          type="button"
+                          onClick={() => copyContractAddress(contract.address!, contract.id)}
+                          className="btn ghost"
+                          style={{
+                            minHeight: "28px",
+                            padding: "0 10px",
+                            fontSize: "11px",
+                            fontFamily: "var(--m)",
+                            borderColor: isCopied ? "var(--hot)" : undefined,
+                            color: isCopied ? "var(--hot)" : undefined,
+                          }}
+                        >
+                          {isCopied ? "COPIED! ✓" : "COPY"}
+                        </button>
+                        <a
+                          href={contract.explorerUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn ghost"
+                          style={{
+                            minHeight: "28px",
+                            padding: "0 10px",
+                            fontSize: "11px",
+                            fontFamily: "var(--m)",
+                          }}
+                        >
+                          EXPLORER ↗
+                        </a>
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               );

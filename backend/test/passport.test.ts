@@ -380,6 +380,23 @@ describe("createPassportService.list / activity", () => {
     expect(out2.meta.nextCursor).toBeNull();
   });
 
+  it("shows a capped account's own limits and payments instead of the registry's", async () => {
+    const own: LiveReader = {
+      chainId: 4663,
+      read: async () => ({
+        ...(await liveOk.read("", "", "", 0)),
+        accountLimits: { perPaymentUsdg: "50000", dailyUsdg: "150000", paidTodayUsdg: "100000" },
+      }),
+    };
+    const p = await svc(own).get(ID_REF);
+    expect(p.policy).toMatchObject({
+      dailyCapUsdg: "150000",
+      perTxCapUsdg: "50000",
+      usedTodayUsdg: "100000",
+      enforcement: "account",
+    });
+  });
+
   it("integrates settled payments into usedTodayUsdg for Stage 1 M2M payments", async () => {
     const store: PassportStore = {
       getMachine: async () => machine(ID_REF),
@@ -439,5 +456,49 @@ describe("createPassportService.list / activity", () => {
     expect(res.data[1]?.note).toBe("Blocked by cap");
     expect(res.data[2]?.kind).toBe("payment_received");
     expect(res.data[2]?.note).toBe("Received 0.80 USDG from HEPH-REF-001");
+  });
+});
+
+describe("Passport agent URI", () => {
+  const onchain = `data:application/json;base64,${"e".repeat(600)}`;
+  const registered = "https://example.test/agent.json";
+  const store = () => fakeStore({ [ID_REF]: machine(ID_REF, { agentUri: registered }) });
+  const reader = (agentUri: string | null): LiveReader => ({
+    chainId: 4663,
+    read: async () => ({
+      chainId: 4663,
+      machineFrozen: false,
+      fleetFrozen: false,
+      usdgBalance: "0",
+      gasPrepaidUsdg: "0",
+      accountDeployed: true,
+      usedTodayUsdg: "0",
+      hookActive: false,
+      agentUri,
+    }),
+  });
+  const uriOf = async (live: LiveReader | null) =>
+    (
+      await createPassportService({
+        store: store(),
+        live,
+        config,
+        chainId: 4663,
+        now: () => NOW,
+      }).get(ID_REF)
+    ).agentUri;
+
+  it("reports the current on-chain URI, whole", async () => {
+    expect(await uriOf(reader(onchain))).toBe(onchain);
+  });
+
+  it("falls back to the registration URI when the chain cannot be read", async () => {
+    expect(await uriOf(reader(null))).toBe(registered);
+    expect(await uriOf(null)).toBe(registered);
+  });
+
+  it("reports no URI when it was cleared or is oversized", async () => {
+    expect(await uriOf(reader(""))).toBeNull();
+    expect(await uriOf(reader(`data:${"a".repeat(9000)}`))).toBeNull();
   });
 });

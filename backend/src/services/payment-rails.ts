@@ -8,6 +8,7 @@ import {
   http,
   isAddress,
   keccak256,
+  parseAbi,
   recoverTypedDataAddress,
   toBytes,
 } from "viem";
@@ -15,8 +16,10 @@ import { defaultChain } from "@heph/shared/chains";
 import { findContractAddress, hephPaymasterAbi, machineRegistryAbi } from "@heph/shared/contracts";
 import { getHephFacilitatorDomain, PAYMENT_402_TYPES } from "@heph/forge-sdk";
 import { APP_SCHEMA, pool } from "../db/connection";
+import { isLocalEnvironment } from "../lib/environment";
 import { getDynamicMachineFreeze, recordSimulationActivityItem } from "./fleet";
 import { isSentinelHeld } from "./sentinel-detector";
+import { isSentinelStateAvailable } from "./sentinel-state";
 
 export type PaymentRail = "eip3009" | "erc4337-paymaster";
 
@@ -337,6 +340,8 @@ export type SettlementErrorCode =
   | "BUNDLER_REJECTED"
   | "RAIL_NOT_SUPPORTED"
   | "NOT_REGISTERED"
+  | "SIGNER_NOT_AUTHORIZED"
+  | "ACCOUNT_MISMATCH"
   | "MACHINE_FROZEN"
   | "FLEET_FROZEN"
   | "CAP_EXCEEDED_PER_TX"
@@ -394,11 +399,149 @@ export function assertValidMerchant(merchant: string | undefined): Address {
 }
 
 /**
- * Mock settlement mode is only active when explicit (PAYMENT_SETTLEMENT_MODE=mock)
- * and NEVER in production (fail-closed by default).
+ * Mock settlement mode is only active when explicit (PAYMENT_SETTLEMENT_MODE=mock) AND the
+ * environment is explicitly local. A deployed service without NODE_ENV never mocks.
  */
 export function isMockSettlementEnabled(): boolean {
-  return process.env.NODE_ENV !== "production" && process.env.PAYMENT_SETTLEMENT_MODE === "mock";
+  return isLocalEnvironment() && process.env.PAYMENT_SETTLEMENT_MODE === "mock";
+}
+
+/** Onchain keys that may authorise a payment for a machine. */
+export interface MachineKeys {
+  account: Address;
+  operator: Address;
+  /** Signer recorded in MachineRegistry. */
+  signer: Address;
+  /** Session key of the machine account, when the account exposes one. */
+  sessionKey?: { address: Address; validAfter: number; validUntil: number };
+}
+
+/** Resolves to null when the machine is not registered; throws when the chain cannot be read. */
+export type MachineKeyReader = (machineId: Hash, chainId: number) => Promise<MachineKeys | null>;
+
+const SESSION_KEY_ABI = parseAbi([
+  "function sessionKey() view returns (address)",
+  "function sessionKeyValidAfter() view returns (uint48)",
+  "function sessionKeyValidUntil() view returns (uint48)",
+]);
+
+const readMachineKeysOnchain: MachineKeyReader = async (machineId, chainId) => {
+  const rpcUrl =
+    process.env.RPC_URL ??
+    (chainId === 4663 ? "https://rpc.mainnet.chain.robinhood.com" : undefined);
+  const registry = findContractAddress(chainId, "MachineRegistry");
+  if (!rpcUrl || !registry) {
+    throw new SettlementError(
+      "SETTLEMENT_UNAVAILABLE",
+      "Chain access is required to verify the machine signer.",
+      503,
+    );
+  }
+  const client = createPublicClient({
+    chain: defaultChain,
+    transport: http(rpcUrl, { timeout: 8_000, retryCount: 1 }),
+  });
+
+  let machine: { account: Address; operator: Address; signer: Address };
+  try {
+    machine = (await client.readContract({
+      address: registry,
+      abi: machineRegistryAbi,
+      functionName: "getMachine",
+      args: [machineId],
+    })) as typeof machine;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (message.includes("MachineNotFound") || message.includes("0x8b8930a0")) return null;
+    throw new SettlementError(
+      "SETTLEMENT_UNAVAILABLE",
+      "Could not read the machine from MachineRegistry.",
+      503,
+    );
+  }
+  if (!machine || machine.account === "0x0000000000000000000000000000000000000000") return null;
+
+  const keys: MachineKeys = {
+    account: machine.account,
+    operator: machine.operator,
+    signer: machine.signer,
+  };
+  try {
+    const read = <T>(
+      functionName: "sessionKey" | "sessionKeyValidAfter" | "sessionKeyValidUntil",
+    ) =>
+      client.readContract({
+        address: machine.account,
+        abi: SESSION_KEY_ABI,
+        functionName,
+      }) as Promise<T>;
+    const [address, validAfter, validUntil] = await Promise.all([
+      read<Address>("sessionKey"),
+      read<number>("sessionKeyValidAfter"),
+      read<number>("sessionKeyValidUntil"),
+    ]);
+    keys.sessionKey = { address, validAfter: Number(validAfter), validUntil: Number(validUntil) };
+  } catch {
+    // Not a HephAccount, or unreadable: only the registry signer can authorise (fail-closed).
+  }
+  return keys;
+};
+
+let machineKeyReader: MachineKeyReader = readMachineKeysOnchain;
+
+/** Replaces the chain reader in tests. Not reachable over HTTP; pass null to restore. */
+export function setMachineKeyReader(reader: MachineKeyReader | null): void {
+  machineKeyReader = reader ?? readMachineKeysOnchain;
+}
+
+/**
+ * Requires that a payment intent was signed by a key the machine actually uses: the registry
+ * signer, or the account's session key inside its validity window. A recovered address alone
+ * proves nothing, so this must run before anything is recorded or acted upon.
+ */
+export async function authorizeMachineSigner(params: {
+  machineId: Hash;
+  signer: Address;
+  machineAccount?: Address;
+  chainId?: number;
+  nowSec?: number;
+}): Promise<{ account: Address; operator: Address }> {
+  if (!/^0x[0-9a-fA-F]{64}$/.test(params.machineId)) {
+    throw new SettlementError("NOT_REGISTERED", "machineId must be a bytes32 value.", 400);
+  }
+  const chainId = params.chainId ?? Number(process.env.CHAIN_ID ?? defaultChain.id);
+  const keys = await machineKeyReader(params.machineId, chainId);
+  if (!keys) {
+    throw new SettlementError(
+      "NOT_REGISTERED",
+      "Machine is not registered in MachineRegistry.",
+      400,
+    );
+  }
+
+  const signer = params.signer.toLowerCase();
+  const now = params.nowSec ?? Math.floor(Date.now() / 1000);
+  const session = keys.sessionKey;
+  const isSessionKey =
+    !!session &&
+    session.address.toLowerCase() === signer &&
+    now >= session.validAfter &&
+    (session.validUntil === 0 || now <= session.validUntil);
+  if (keys.signer.toLowerCase() !== signer && !isSessionKey) {
+    throw new SettlementError(
+      "SIGNER_NOT_AUTHORIZED",
+      "The signature does not belong to this machine's signer or active session key.",
+      403,
+    );
+  }
+  if (params.machineAccount && params.machineAccount.toLowerCase() !== keys.account.toLowerCase()) {
+    throw new SettlementError(
+      "ACCOUNT_MISMATCH",
+      "machineAccount does not match the account registered for this machine.",
+      400,
+    );
+  }
+  return { account: keys.account, operator: keys.operator };
 }
 
 export interface MachinePreCheckOverride {
@@ -453,6 +596,15 @@ export async function verifyMachinePreChecks(params: PreCheckParams): Promise<Pr
     params.rpcUrl ??
     process.env.RPC_URL ??
     (chainId === 4663 ? "https://rpc.mainnet.chain.robinhood.com" : undefined);
+
+  // Until the saved holds are read, no machine can be assumed free to pay.
+  if (!isSentinelStateAvailable()) {
+    throw new SettlementError(
+      "SETTLEMENT_UNAVAILABLE",
+      "The machine state could not be verified.",
+      503,
+    );
+  }
 
   const holdState = isSentinelHeld(params.machineId);
   if (holdState.held) {
@@ -577,7 +729,7 @@ export async function verifyMachinePreChecks(params: PreCheckParams): Promise<Pr
         if (err instanceof SettlementError) throw err;
         const msg = err instanceof Error ? err.message : String(err);
         if (msg.includes("MachineNotFound") || msg.includes("0x8b8930a0")) {
-          if (process.env.NODE_ENV === "production") {
+          if (!isLocalEnvironment()) {
             throw new SettlementError(
               "NOT_REGISTERED",
               "Machine is not registered in MachineRegistry.",
@@ -585,7 +737,7 @@ export async function verifyMachinePreChecks(params: PreCheckParams): Promise<Pr
             );
           }
           // In development and test environments with mock/dummy machine IDs, allow pre-checks to pass
-        } else if (!isMockSettlementEnabled() && process.env.NODE_ENV === "production") {
+        } else if (!isLocalEnvironment()) {
           throw err;
         }
       }
@@ -626,7 +778,7 @@ export async function verifyMachinePreChecks(params: PreCheckParams): Promise<Pr
 
   // If machineId is the standard unit-test dummy outside production, pass precheck
   if (
-    process.env.NODE_ENV !== "production" &&
+    isLocalEnvironment() &&
     params.machineId.toLowerCase().startsWith("0x1234567890abcdef") &&
     !mockPreCheckOverride
   ) {
@@ -826,7 +978,6 @@ export async function executePaymentSettlement(params: {
   paymasterAddress?: Address;
   entryPointNonce?: bigint;
   bundlerRpcUrl?: string;
-  txHash?: Hash;
 }): Promise<SettlementResult> {
   const { intent, signature } = params;
   const rail: PaymentRail = params.rail ?? "erc4337-paymaster";
@@ -866,7 +1017,12 @@ export async function executePaymentSettlement(params: {
 
   // 4. Pre-checks: registration, kill-switch freeze, daily cap, per-tx cap, balance
   const chainId = Number(process.env.CHAIN_ID ?? defaultChain.id);
-  const targetAccount = params.machineAccount ?? params.signerAddress;
+  const { account: targetAccount } = await authorizeMachineSigner({
+    machineId: intent.machineId,
+    signer: params.signerAddress,
+    machineAccount: params.machineAccount,
+    chainId,
+  });
   let preCheck: Awaited<ReturnType<typeof verifyMachinePreChecks>> | undefined;
   try {
     preCheck = await verifyMachinePreChecks({
@@ -916,10 +1072,8 @@ export async function executePaymentSettlement(params: {
     signature: params.signature,
   });
 
-  if (params.txHash) {
-    txHash = params.txHash;
-    onChain = true;
-  } else if (mock) {
+  // A transaction hash is never accepted from the caller: it only comes from the bundler.
+  if (mock) {
     txHash = mockHash();
   } else {
     if (!bundlerRpcUrl) {

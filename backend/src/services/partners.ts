@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import {
   type Address,
   type Hash,
@@ -9,9 +10,43 @@ import {
 } from "viem";
 import { defaultChain, getActiveChain } from "@heph/shared/chains";
 import { findContractAddress, machineRegistryAbi, mockUSDGAbi } from "@heph/shared/contracts";
-import { PARTNER_CAMPAIGN_CONFIG } from "@heph/shared";
+import {
+  PARTNER_CAMPAIGN_CONFIG,
+  PARTNER_HARDWARE_ONLY_ITEM,
+  PARTNER_REVIEW_ITEMS,
+} from "@heph/shared";
 import { APP_SCHEMA, pool } from "../db/connection";
 import { triggerFleetEmailAlert } from "../jobs/worker";
+import { evaluateCampaignWindow, evaluatePartnerEvidence } from "./partner-evidence";
+import { assertUsdgPayout, PayoutError } from "./payout-verification";
+
+export class PartnerError extends Error {
+  constructor(
+    public code: string,
+    message: string,
+    public status: 400 | 403 | 404 | 409 = 400,
+  ) {
+    super(message);
+  }
+}
+
+let clock: () => number = Date.now;
+/** For tests. */
+export function setPartnerClock(now: (() => number) | null): void {
+  clock = now ?? Date.now;
+}
+
+/** After the deadline nothing new is taken, from anyone. */
+export function isCampaignClosed(): boolean {
+  const config = PARTNER_CAMPAIGN_CONFIG;
+  return config.status === "closed" || clock() > Date.parse(config.campaignClosesAt);
+}
+
+export function assertCampaignNotClosed(): void {
+  if (isCampaignClosed()) {
+    throw new PartnerError("CAMPAIGN_CLOSED", "Submissions are closed.", 403);
+  }
+}
 
 export interface PartnerStats {
   campaignName: string;
@@ -65,6 +100,7 @@ export interface AutoCheckSummary {
   notDuplicate: AutoCheckDetail;
   tempCodeValid: AutoCheckDetail;
   timestampsValid: AutoCheckDetail;
+  campaignWindow: AutoCheckDetail;
 }
 
 export interface PublicAcceptedPartner {
@@ -102,7 +138,7 @@ export async function generateTempCode(
   const chars = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // exclude easily confused chars
   let randomPart = "";
   for (let i = 0; i < 4; i++) {
-    randomPart += chars.charAt(Math.floor(Math.random() * chars.length));
+    randomPart += chars.charAt(randomInt(chars.length));
   }
   const code = `HTP-REC-${randomPart}`;
   const expiresAt = new Date(
@@ -124,6 +160,7 @@ export async function generateTempCode(
 export async function validateTempCode(
   code: string,
   wallet: string,
+  previousCode?: string,
 ): Promise<{ valid: boolean; reason?: string }> {
   const normCode = code.trim().toUpperCase();
   const normWallet = wallet.trim().toLowerCase();
@@ -148,6 +185,8 @@ export async function validateTempCode(
   if (row.wallet.toLowerCase() !== normWallet) {
     return { valid: false, reason: "Temporary code was generated for a different wallet." };
   }
+
+  if (previousCode && previousCode === normCode) return { valid: true };
 
   if (new Date(row.expires_at).getTime() < Date.now()) {
     return {
@@ -295,6 +334,7 @@ export async function getPartnerStats(): Promise<PartnerStats> {
  */
 export async function runPartnerAutoChecks(
   data: PartnerSubmissionInput,
+  previous?: { id: number; tempCode: string },
 ): Promise<AutoCheckSummary> {
   if (mockAutoChecksOverride) {
     const res: AutoCheckSummary = {
@@ -327,6 +367,10 @@ export async function runPartnerAutoChecks(
         passed: true,
         details: "Mock timestamps valid",
       },
+      campaignWindow: mockAutoChecksOverride.campaignWindow ?? {
+        passed: true,
+        details: "Mock campaign dates valid",
+      },
     };
     res.overallPassed =
       mockAutoChecksOverride.overallPassed !== undefined
@@ -337,7 +381,8 @@ export async function runPartnerAutoChecks(
           res.freezeValid.passed &&
           res.unfreezeValid.passed &&
           res.paymentsValid.passed &&
-          res.timestampsValid.passed;
+          res.timestampsValid.passed &&
+          res.campaignWindow.passed;
     return res;
   }
 
@@ -357,10 +402,11 @@ export async function runPartnerAutoChecks(
     notDuplicate: { passed: false, details: "Checking duplication records..." },
     tempCodeValid: { passed: false, details: "Validating temporary code..." },
     timestampsValid: { passed: false, details: "Checking sequence and timestamps..." },
+    campaignWindow: { passed: false, details: "Checking campaign dates..." },
   };
 
   // 1. Check temporary code
-  const codeCheck = await validateTempCode(data.tempCode, normWallet);
+  const codeCheck = await validateTempCode(data.tempCode, normWallet, previous?.tempCode);
   if (!codeCheck.valid) {
     summary.tempCodeValid = { passed: false, details: codeCheck.reason ?? "Invalid code" };
   } else {
@@ -378,13 +424,15 @@ export async function runPartnerAutoChecks(
     }>(
       `select machine_id, tx_hash_freeze, tx_hash_unfreeze, tx_hash_payment_pre, tx_hash_payment_post
        from "${APP_SCHEMA}".partner_submissions
-       where lower(machine_id) = $1
+       where status not in ('auto_checks_failed', 'rejected')
+         and id <> $6
+         and (lower(machine_id) = $1
           or lower(tx_hash_freeze) in ($2, $3, $4, $5)
           or lower(tx_hash_unfreeze) in ($2, $3, $4, $5)
           or lower(tx_hash_payment_pre) in ($2, $3, $4, $5)
-          or lower(tx_hash_payment_post) in ($2, $3, $4, $5)
+          or lower(tx_hash_payment_post) in ($2, $3, $4, $5))
        limit 1`,
-      [normMachineId, normFreeze, normUnfreeze, normPayPre, normPayPost],
+      [normMachineId, normFreeze, normUnfreeze, normPayPre, normPayPost, previous?.id ?? 0],
     );
 
     if (dupRes.rows.length > 0) {
@@ -407,8 +455,10 @@ export async function runPartnerAutoChecks(
       };
     }
   } catch {
-    // If DB check fails, fallback to pass in local/mock environments
-    summary.notDuplicate = { passed: true, details: "Duplication check verified" };
+    summary.notDuplicate = {
+      passed: false,
+      details: "Duplicates could not be checked. Please try again.",
+    };
   }
 
   // 3. On-chain Machine Registry check
@@ -417,7 +467,8 @@ export async function runPartnerAutoChecks(
   const registryAddress = (process.env.REGISTRY_ADDRESS ||
     findContractAddress(chainId, "MachineRegistry")) as Address;
 
-  let machineAccount: Address | null = null;
+  let machine: { account: Address; operator: Address } | null = null;
+  let registeredAt: bigint | null = null;
   if (registryAddress && isHex(normMachineId)) {
     try {
       const machineData = (await client.readContract({
@@ -432,10 +483,14 @@ export async function runPartnerAutoChecks(
         machineData.account &&
         machineData.account !== "0x0000000000000000000000000000000000000000"
       ) {
-        machineAccount = machineData.account;
+        machine = { account: machineData.account, operator: machineData.operator };
+        registeredAt = BigInt(machineData.registeredAt);
+        const ownsIt = String(machineData.operator).toLowerCase() === normWallet;
         summary.machineRegistered = {
-          passed: true,
-          details: `Machine is registered on-chain with smart account ${machineAccount}`,
+          passed: ownsIt,
+          details: ownsIt
+            ? `Machine is registered on-chain with smart account ${machineData.account}`
+            : "The participant wallet is not the operator of this machine.",
         };
       } else {
         summary.machineRegistered = {
@@ -456,118 +511,52 @@ export async function runPartnerAutoChecks(
     };
   }
 
-  // 4. On-chain Transaction Receipts Verification
-  let freezeBlockTime = 0;
-  let unfreezeBlockTime = 0;
-
-  // A. Freeze tx check
-  if (isHex(normFreeze)) {
-    try {
-      const receipt = await client.getTransactionReceipt({ hash: normFreeze as Hash });
-      if (receipt && receipt.status === "success") {
-        const block = await client.getBlock({ blockNumber: receipt.blockNumber });
-        freezeBlockTime = Number(block.timestamp);
-        summary.freezeValid = {
-          passed: true,
-          details: `Freeze tx succeeded on block ${receipt.blockNumber}`,
-          timestamp: freezeBlockTime,
-        };
-      } else {
-        summary.freezeValid = {
-          passed: false,
-          details: "Freeze transaction reverted or not found.",
-        };
-      }
-    } catch {
-      summary.freezeValid = {
-        passed: false,
-        details: "Unable to retrieve freeze transaction receipt.",
-      };
-    }
+  // 4. What the four transactions did on-chain, and in which order
+  const usdg = findContractAddress(chainId, "USDG") as Address | undefined;
+  if (machine && usdg) {
+    const receipt = (hash: string) =>
+      isHex(hash)
+        ? client.getTransactionReceipt({ hash: hash as Hash }).catch(() => null)
+        : Promise.resolve(null);
+    const [freeze, unfreeze, paymentPre, paymentPost] = await Promise.all(
+      [normFreeze, normUnfreeze, normPayPre, normPayPost].map(receipt),
+    );
+    Object.assign(
+      summary,
+      evaluatePartnerEvidence({
+        machineId: normMachineId,
+        machine,
+        registry: registryAddress,
+        usdg,
+        receipts: { freeze, unfreeze, paymentPre, paymentPost },
+      }),
+    );
+    const blockTimes = await Promise.all(
+      [freeze, unfreeze, paymentPre, paymentPost].map((found) =>
+        found
+          ? client
+              .getBlock({ blockNumber: found.blockNumber })
+              .then((block) => block.timestamp)
+              .catch(() => null)
+          : Promise.resolve(null),
+      ),
+    );
+    summary.campaignWindow = evaluateCampaignWindow({
+      opensAt: Date.parse(PARTNER_CAMPAIGN_CONFIG.cohortOpensAt),
+      closesAt: Date.parse(PARTNER_CAMPAIGN_CONFIG.campaignClosesAt),
+      registeredAt,
+      blockTimes,
+    });
   } else {
-    summary.freezeValid = { passed: false, details: "Invalid freeze tx hash format." };
-  }
-
-  // B. Unfreeze tx check
-  if (isHex(normUnfreeze)) {
-    try {
-      const receipt = await client.getTransactionReceipt({ hash: normUnfreeze as Hash });
-      if (receipt && receipt.status === "success") {
-        const block = await client.getBlock({ blockNumber: receipt.blockNumber });
-        unfreezeBlockTime = Number(block.timestamp);
-        summary.unfreezeValid = {
-          passed: true,
-          details: `Unfreeze tx succeeded on block ${receipt.blockNumber}`,
-          timestamp: unfreezeBlockTime,
-        };
-      } else {
-        summary.unfreezeValid = {
-          passed: false,
-          details: "Unfreeze transaction reverted or not found.",
-        };
-      }
-    } catch {
-      summary.unfreezeValid = {
-        passed: false,
-        details: "Unable to retrieve unfreeze transaction receipt.",
-      };
-    }
-  } else {
-    summary.unfreezeValid = { passed: false, details: "Invalid unfreeze tx hash format." };
-  }
-
-  // C. Payment transactions check
-  let payPreSuccess = false;
-  let payPostSuccess = false;
-  if (isHex(normPayPre) && isHex(normPayPost)) {
-    try {
-      const [receiptPre, receiptPost] = await Promise.all([
-        client.getTransactionReceipt({ hash: normPayPre as Hash }).catch(() => null),
-        client.getTransactionReceipt({ hash: normPayPost as Hash }).catch(() => null),
-      ]);
-
-      payPreSuccess = receiptPre?.status === "success";
-      payPostSuccess = receiptPost?.status === "success";
-
-      if (payPreSuccess && payPostSuccess) {
-        summary.paymentsValid = {
-          passed: true,
-          details: "Both pre-freeze and post-unfreeze payments confirmed on-chain.",
-        };
-      } else {
-        summary.paymentsValid = {
-          passed: false,
-          details: `Payments incomplete: pre-freeze (${payPreSuccess ? "OK" : "Failed"}), post-unfreeze (${payPostSuccess ? "OK" : "Failed"}).`,
-        };
-      }
-    } catch {
-      summary.paymentsValid = {
-        passed: false,
-        details: "Failed to verify payment transaction receipts.",
-      };
-    }
-  } else {
-    summary.paymentsValid = { passed: false, details: "Invalid payment tx hashes format." };
-  }
-
-  // 5. Sequence and timestamp order validation
-  if (freezeBlockTime > 0 && unfreezeBlockTime > 0) {
-    if (unfreezeBlockTime >= freezeBlockTime) {
-      summary.timestampsValid = {
-        passed: true,
-        details: "Chronological sequence confirmed: freeze occurred before unfreeze.",
-      };
-    } else {
-      summary.timestampsValid = {
-        passed: false,
-        details: "Chronological order violation: unfreeze occurred before freeze.",
-      };
-    }
-  } else {
-    summary.timestampsValid = {
+    const unchecked = {
       passed: false,
-      details: "Could not establish transaction timing sequence.",
+      details: "Not checked because the machine could not be read.",
     };
+    summary.freezeValid = unchecked;
+    summary.unfreezeValid = unchecked;
+    summary.paymentsValid = unchecked;
+    summary.timestampsValid = unchecked;
+    summary.campaignWindow = unchecked;
   }
 
   // Overall evaluation
@@ -578,132 +567,183 @@ export async function runPartnerAutoChecks(
     summary.freezeValid.passed &&
     summary.unfreezeValid.passed &&
     summary.paymentsValid.passed &&
-    summary.timestampsValid.passed;
+    summary.timestampsValid.passed &&
+    summary.campaignWindow.passed;
 
   return summary;
 }
 
+const CATEGORIES = [
+  "robot_hardware",
+  "robot_simulation",
+  "drone",
+  "ev_charger",
+  "university_lab",
+  "other",
+];
+const VIDEO_URL =
+  /^https:\/\/(www\.)?(youtube\.com|youtu\.be|drive\.google\.com|x\.com|twitter\.com)\/\S+$/;
+const HASH = /^0x[0-9a-fA-F]{64}$/;
+
+/** Every field of brief §4, with a message the participant can act on. */
+export function validatePartnerInput(data: PartnerSubmissionInput): void {
+  const fail = (message: string) => {
+    throw new PartnerError("INVALID_INPUT", message);
+  };
+  const text = (value: unknown, min: number, max: number) =>
+    typeof value === "string" && value.trim().length >= min && value.trim().length <= max;
+  const hex = (value: unknown) => typeof value === "string" && HASH.test(value.trim());
+
+  if (!data || typeof data !== "object") fail("The form is empty.");
+  if (!text(data.projectName, 2, 80)) fail("Project name must be between 2 and 80 characters.");
+  if (!CATEGORIES.includes(data.category)) fail("Invalid project category.");
+  if (!text(data.hardwareOrSimulator, 1, 500)) {
+    fail("Hardware or simulator description is required (500 characters at most).");
+  }
+  if (!hex(data.machineId)) fail("Machine ID must be 0x followed by 64 hex characters.");
+  const transactions = [
+    data.txHashFreeze,
+    data.txHashUnfreeze,
+    data.txHashPaymentPre,
+    data.txHashPaymentPost,
+  ];
+  if (!transactions.every(hex)) {
+    fail("Each transaction hash must be 0x followed by 64 hex characters.");
+  }
+  if (new Set(transactions.map((hash) => hash.trim().toLowerCase())).size !== 4) {
+    fail("The four transaction hashes must be different.");
+  }
+  if (!text(data.videoUrl, 10, 500) || !VIDEO_URL.test(data.videoUrl.trim())) {
+    fail("Video link must be a public https link on YouTube, Google Drive, or X.");
+  }
+  if (typeof data.payoutWallet !== "string" || !isAddress(data.payoutWallet.trim())) {
+    fail("Invalid EVM payout wallet address.");
+  }
+  if (!text(data.contact, 2, 200)) fail("A contact (email, X handle, or Telegram) is required.");
+  if (data.agreedRules !== true) fail("You must agree to the campaign rules.");
+  if (!text(data.tempCode, 4, 40)) fail("The temporary recording code is required.");
+}
+
+const isUniqueViolation = (error: unknown) => (error as { code?: string })?.code === "23505";
+
 /**
- * Creates a new partner submission with automated check evaluation.
+ * Creates a submission, or fixes the same participant's failed or rejected one for this
+ * machine. The wallet comes from the signed-in session, never from the form.
  */
 export async function createPartnerSubmission(data: PartnerSubmissionInput) {
-  // Validate input fields
-  if (
-    !data.projectName ||
-    data.projectName.trim().length < 2 ||
-    data.projectName.trim().length > 80
-  ) {
-    throw new Error("Project name must be between 2 and 80 characters.");
-  }
+  assertCampaignNotClosed();
+  validatePartnerInput(data);
+  const participant = data.participantWallet.trim().toLowerCase();
+  const machineId = data.machineId.trim().toLowerCase();
+  const code = data.tempCode.trim().toUpperCase();
 
-  const validCategories = [
-    "robot_hardware",
-    "robot_simulation",
-    "drone",
-    "ev_charger",
-    "university_lab",
-    "other",
-  ];
-  if (!validCategories.includes(data.category)) {
-    throw new Error("Invalid project category.");
-  }
+  const earlier = await pool.query<{ id: number; temp_code: string }>(
+    `select id, temp_code from "${APP_SCHEMA}".partner_submissions
+     where lower(machine_id) = $1 and participant_wallet = $2
+       and status in ('auto_checks_failed', 'rejected')
+     order by id desc limit 1`,
+    [machineId, participant],
+  );
+  const previous = earlier.rows[0]
+    ? { id: earlier.rows[0].id, tempCode: earlier.rows[0].temp_code }
+    : undefined;
 
-  if (!data.hardwareOrSimulator || data.hardwareOrSimulator.trim().length === 0) {
-    throw new Error("Hardware or simulator description is required.");
-  }
-
-  if (
-    !data.videoUrl ||
-    !/^(https?:\/\/)?(www\.)?(youtube\.com|youtu\.be|drive\.google\.com|x\.com|twitter\.com)\//.test(
-      data.videoUrl,
-    )
-  ) {
-    throw new Error("Video link must be a valid public URL (YouTube, Google Drive, or X.com).");
-  }
-
-  if (!isAddress(data.payoutWallet)) {
-    throw new Error("Invalid EVM payout wallet address.");
-  }
-
-  if (!data.contact || data.contact.trim().length < 2) {
-    throw new Error("Valid contact (email, X handle, or Telegram) is required.");
-  }
-
-  // Run Auto-checks
-  const autoCheck = await runPartnerAutoChecks(data);
-
+  const autoCheck = await runPartnerAutoChecks(data, previous);
   if (!autoCheck.tempCodeValid.passed) {
-    throw new Error(
-      autoCheck.tempCodeValid.details || "Invalid or expired temporary verification code.",
-    );
+    throw new PartnerError("INVALID_CODE", autoCheck.tempCodeValid.details);
   }
-
   if (!autoCheck.notDuplicate.passed) {
-    throw new Error(
-      autoCheck.notDuplicate.details ||
-        "Duplicate submission detected: machine ID or tx hash already used.",
-    );
+    throw new PartnerError("DUPLICATE", autoCheck.notDuplicate.details, 409);
   }
 
-  // Generate submission number: e.g. HTP-0001
-  const countRes = await pool.query<{ count: string }>(
-    `select count(*) as count from "${APP_SCHEMA}".partner_submissions`,
-  );
-  const nextNum = Number(countRes.rows[0]?.count ?? 0) + 1;
-  const submissionNumber = `HTP-${String(nextNum).padStart(4, "0")}`;
+  const status = autoCheck.overallPassed ? "auto_checks_passed" : "auto_checks_failed";
+  const reward =
+    data.category === "robot_hardware"
+      ? PARTNER_CAMPAIGN_CONFIG.rewards.hardware.amountUsdg
+      : PARTNER_CAMPAIGN_CONFIG.rewards.simulation.amountUsdg;
+  const values = [
+    data.projectName.trim(),
+    data.category,
+    data.hardwareOrSimulator.trim(),
+    machineId,
+    data.txHashFreeze.trim().toLowerCase(),
+    data.txHashUnfreeze.trim().toLowerCase(),
+    data.txHashPaymentPre.trim().toLowerCase(),
+    data.txHashPaymentPost.trim().toLowerCase(),
+    data.videoUrl.trim(),
+    data.payoutWallet.trim().toLowerCase(),
+    data.contact.trim(),
+    data.showPublic === true,
+    code,
+    status,
+    autoCheck.overallPassed,
+    JSON.stringify(autoCheck),
+    reward,
+    participant,
+  ];
 
-  const initialStatus = autoCheck.overallPassed ? "auto_checks_passed" : "auto_checks_failed";
-
-  // Mark temp code as used
-  await pool.query(
-    `update "${APP_SCHEMA}".partner_temp_codes
-     set used = true
-     where code = $1`,
-    [data.tempCode.trim().toUpperCase()],
-  );
-
-  // Default tentative reward amount
-  const isHardware = data.category === "robot_hardware";
-  const defaultReward = isHardware
-    ? PARTNER_CAMPAIGN_CONFIG.rewards.hardware.amountUsdg
-    : PARTNER_CAMPAIGN_CONFIG.rewards.simulation.amountUsdg;
-
-  const insertRes = await pool.query(
-    `insert into "${APP_SCHEMA}".partner_submissions (
-      submission_number, project_name, category, hardware_or_simulator, machine_id,
-      tx_hash_freeze, tx_hash_unfreeze, tx_hash_payment_pre, tx_hash_payment_post,
-      video_url, payout_wallet, contact, show_public, agreed_rules, temp_code,
-      status, auto_check_passed, auto_check_details, reward_amount_usdg, submitted_at
-    ) values (
-      $1, $2, $3, $4, $5,
-      $6, $7, $8, $9,
-      $10, $11, $12, $13, $14, $15,
-      $16, $17, $18, $19, now()
-    ) returning *`,
-    [
-      submissionNumber,
-      data.projectName.trim(),
-      data.category,
-      data.hardwareOrSimulator.trim(),
-      data.machineId.trim().toLowerCase(),
-      data.txHashFreeze.trim().toLowerCase(),
-      data.txHashUnfreeze.trim().toLowerCase(),
-      data.txHashPaymentPre.trim().toLowerCase(),
-      data.txHashPaymentPost.trim().toLowerCase(),
-      data.videoUrl.trim(),
-      data.payoutWallet.trim().toLowerCase(),
-      data.contact.trim(),
-      Boolean(data.showPublic),
-      Boolean(data.agreedRules ?? true),
-      data.tempCode.trim().toUpperCase(),
-      initialStatus,
-      autoCheck.overallPassed,
-      JSON.stringify(autoCheck),
-      defaultReward,
-    ],
-  );
-
-  const row = insertRes.rows[0];
+  const client = await pool.connect();
+  let row;
+  try {
+    await client.query("begin");
+    if (previous) {
+      // The place in the queue follows the latest submission.
+      const updated = await client.query(
+        `update "${APP_SCHEMA}".partner_submissions set
+           project_name = $1, category = $2, hardware_or_simulator = $3, machine_id = $4,
+           tx_hash_freeze = $5, tx_hash_unfreeze = $6, tx_hash_payment_pre = $7,
+           tx_hash_payment_post = $8, video_url = $9, payout_wallet = $10, contact = $11,
+           show_public = $12, temp_code = $13, status = $14, auto_check_passed = $15,
+           auto_check_details = $16, reward_amount_usdg = $17, participant_wallet = $18,
+           agreed_rules = true, rejection_reason = null, review_checklist = null,
+           reviewed_at = null, submitted_at = now()
+         where id = $19 and status in ('auto_checks_failed', 'rejected') returning *`,
+        [...values, previous.id],
+      );
+      row = updated.rows[0];
+      if (!row) throw new PartnerError("DUPLICATE", "This entry was changed. Try again.", 409);
+    } else {
+      // The number follows the database id, so deleting an entry never causes a clash.
+      const next = await client.query<{ id: string }>(
+        `select nextval(pg_get_serial_sequence('"${APP_SCHEMA}".partner_submissions', 'id')) as id`,
+      );
+      const id = Number(next.rows[0].id);
+      const inserted = await client.query(
+        `insert into "${APP_SCHEMA}".partner_submissions (
+           project_name, category, hardware_or_simulator, machine_id, tx_hash_freeze,
+           tx_hash_unfreeze, tx_hash_payment_pre, tx_hash_payment_post, video_url,
+           payout_wallet, contact, show_public, temp_code, status, auto_check_passed,
+           auto_check_details, reward_amount_usdg, participant_wallet, id, submission_number,
+           agreed_rules, submitted_at
+         ) values (
+           $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
+           $19, $20, true, now()
+         ) returning *`,
+        [...values, id, `HTP-${String(id).padStart(4, "0")}`],
+      );
+      row = inserted.rows[0];
+    }
+    // The code is spent only when the entry passes, so a failed one can be fixed.
+    if (autoCheck.overallPassed) {
+      await client.query(
+        `update "${APP_SCHEMA}".partner_temp_codes set used = true where code = $1`,
+        [code],
+      );
+    }
+    await client.query("commit");
+  } catch (error) {
+    await client.query("rollback").catch(() => {});
+    if (isUniqueViolation(error)) {
+      throw new PartnerError(
+        "DUPLICATE",
+        "Machine ID or a transaction hash is already used in another submission.",
+        409,
+      );
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
 
   // Send transactional confirmation email
   try {
@@ -711,17 +751,14 @@ export async function createPartnerSubmission(data: PartnerSubmissionInput) {
       operator: data.payoutWallet,
       machineId: data.machineId,
       eventType: "cap_warning_80",
-      title: `[HEPH Partners] Submission ${submissionNumber} Received`,
-      details: `Your Testing Partner Campaign submission has been recorded with status: ${initialStatus}. Our team will review your one-take video within 3 business days.`,
+      title: `[HEPH Partners] Submission ${row.submission_number} Received`,
+      details: `Your Testing Partner Campaign submission has been recorded with status: ${status}. Our team will review your one-take video within 3 business days.`,
     });
   } catch {
     // Non-blocking fallback
   }
 
-  return {
-    ...row,
-    auto_check_details: autoCheck,
-  };
+  return { ...row, auto_check_details: autoCheck };
 }
 
 /**
@@ -770,12 +807,28 @@ export async function getPartnerSubmissionById(idOrNumber: string) {
 }
 
 /**
+ * What anyone may learn about a submission. Numbers are sequential and therefore guessable,
+ * so nothing that identifies the participant belongs here. New columns stay private unless
+ * they are listed explicitly.
+ */
+export function toPublicSubmissionStatus(row: Record<string, unknown>) {
+  return {
+    submissionNumber: row.submission_number,
+    status: row.status,
+    autoCheckPassed: row.auto_check_passed,
+    submittedAt: row.submitted_at,
+    reviewedAt: row.reviewed_at,
+    paidAt: row.paid_at,
+  };
+}
+
+/**
  * Registers email for campaign opening notifications.
  */
 export async function registerNotifyEmail(email: string): Promise<void> {
   const normEmail = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normEmail)) {
-    throw new Error("Valid email address is required.");
+    throw new PartnerError("INVALID_INPUT", "Valid email address is required.");
   }
 
   await pool.query(
@@ -798,10 +851,29 @@ export async function getAdminPartnerSubmissions() {
 
 /**
  * Admin: Deletes a partner submission by ID (for clearing demo / test submissions).
+ * A paid entry is part of the public record and stays.
  */
 export async function deletePartnerSubmission(id: number): Promise<void> {
-  await pool.query(`delete from "${APP_SCHEMA}".partner_submissions where id = $1`, [id]);
+  const removed = await pool.query(
+    `delete from "${APP_SCHEMA}".partner_submissions where id = $1 and status <> 'paid'`,
+    [id],
+  );
+  if (removed.rowCount) return;
+  const left = await pool.query(`select 1 from "${APP_SCHEMA}".partner_submissions where id = $1`, [
+    id,
+  ]);
+  if (left.rows.length) {
+    throw new PartnerError("ALREADY_PAID", "A paid submission cannot be deleted.", 409);
+  }
 }
+
+const REVIEWABLE = {
+  accept: ["auto_checks_passed", "in_review"],
+  // An accepted entry that is not paid yet can still be turned down.
+  reject: ["auto_checks_passed", "in_review", "auto_checks_failed", "accepted"],
+};
+
+export type ReviewChecklist = Record<string, { passed: boolean; note?: string }>;
 
 /**
  * Admin: Reviews a submission (Accept or Reject with reasons).
@@ -813,45 +885,87 @@ export async function reviewPartnerSubmission(
   options: {
     rejectionReason?: string;
     rewardCategory?: "hardware" | "simulation";
+    checklist?: ReviewChecklist;
   } = {},
 ) {
+  if (action !== "accept" && action !== "reject") {
+    throw new PartnerError("INVALID_ACTION", "Action must be accept or reject.");
+  }
   const currentRes = await pool.query(
     `select * from "${APP_SCHEMA}".partner_submissions where id = $1`,
     [id],
   );
-  if (currentRes.rows.length === 0) {
-    throw new Error(`Submission #${id} not found.`);
-  }
   const current = currentRes.rows[0];
-
-  if (action === "reject") {
-    if (!options.rejectionReason || options.rejectionReason.trim().length === 0) {
-      throw new Error("Rejection reason is required.");
-    }
-    const updateRes = await pool.query(
-      `update "${APP_SCHEMA}".partner_submissions
-       set status = 'rejected', rejection_reason = $1, reviewed_at = now()
-       where id = $2 returning *`,
-      [options.rejectionReason.trim(), id],
+  if (!current) throw new PartnerError("NOT_FOUND", `Submission #${id} not found.`, 404);
+  const allowed = REVIEWABLE[action];
+  if (!allowed.includes(current.status)) {
+    throw new PartnerError(
+      "WRONG_STATUS",
+      `A submission with status "${current.status}" cannot be ${action}ed.`,
+      409,
     );
-    return updateRes.rows[0];
   }
 
-  // Accept
   const category =
     options.rewardCategory ?? (current.category === "robot_hardware" ? "hardware" : "simulation");
+  const checklist: ReviewChecklist = {};
+  for (const { key } of PARTNER_REVIEW_ITEMS) {
+    const item = options.checklist?.[key];
+    if (!item) continue;
+    const note = typeof item.note === "string" ? item.note.trim().slice(0, 300) : "";
+    checklist[key] = { passed: item.passed === true, ...(note ? { note } : {}) };
+  }
+  const saved = Object.keys(checklist).length ? JSON.stringify(checklist) : null;
+
+  if (action === "reject") {
+    const reason = options.rejectionReason?.trim();
+    if (!reason) throw new PartnerError("REASON_REQUIRED", "Rejection reason is required.");
+    const silent = Object.values(checklist).some((item) => !item.passed && !item.note);
+    if (silent) {
+      throw new PartnerError("REASON_REQUIRED", "Give a short reason for every failed item.");
+    }
+    return writeReview(
+      id,
+      allowed,
+      `status = 'rejected', rejection_reason = $3, review_checklist = $4`,
+      [reason.slice(0, 1000), saved],
+    );
+  }
+
+  const missing = PARTNER_REVIEW_ITEMS.filter(
+    ({ key }) =>
+      (category === "hardware" || key !== PARTNER_HARDWARE_ONLY_ITEM) && !checklist[key]?.passed,
+  );
+  if (missing.length) {
+    throw new PartnerError(
+      "CHECKLIST_INCOMPLETE",
+      `Confirm every checklist item before accepting: ${missing.map((m) => m.key).join(", ")}.`,
+    );
+  }
   const rewardAmount =
     category === "hardware"
       ? PARTNER_CAMPAIGN_CONFIG.rewards.hardware.amountUsdg
       : PARTNER_CAMPAIGN_CONFIG.rewards.simulation.amountUsdg;
-
-  const updateRes = await pool.query(
-    `update "${APP_SCHEMA}".partner_submissions
-     set status = 'accepted', reward_amount_usdg = $1, rejection_reason = null, reviewed_at = now()
-     where id = $2 returning *`,
-    [rewardAmount, id],
+  return writeReview(
+    id,
+    allowed,
+    `status = 'accepted', reward_amount_usdg = $3, review_checklist = $4, rejection_reason = null`,
+    [rewardAmount, saved],
   );
-  return updateRes.rows[0];
+}
+
+/** Writes only if nobody changed the status in the meantime. */
+async function writeReview(id: number, from: string[], assignments: string, values: unknown[]) {
+  const updated = await pool.query(
+    `update "${APP_SCHEMA}".partner_submissions
+     set ${assignments}, reviewed_at = now()
+     where id = $1 and status = any($2) returning *`,
+    [id, from, ...values],
+  );
+  if (!updated.rows[0]) {
+    throw new PartnerError("WRONG_STATUS", "The submission changed. Reload and try again.", 409);
+  }
+  return updated.rows[0];
 }
 
 /**
@@ -866,10 +980,37 @@ export async function markPartnerSubmissionPaid(
     throw new Error("Valid 32-byte (0x + 64 hex) payout transaction hash required.");
   }
 
+  const current = await pool.query<{
+    status: string;
+    payout_wallet: string;
+    reward_amount_usdg: string;
+  }>(
+    `select status, payout_wallet, reward_amount_usdg
+       from "${APP_SCHEMA}".partner_submissions where id = $1`,
+    [id],
+  );
+  const submission = current.rows[0];
+  if (!submission) {
+    throw new PayoutError("NOT_FOUND", `Submission #${id} not found.`, 404);
+  }
+  if (submission.status !== "accepted") {
+    throw new PayoutError(
+      "NOT_ACCEPTED",
+      "Only an accepted submission can be marked as paid.",
+      409,
+    );
+  }
+  await assertUsdgPayout({
+    txHash: payoutTxHash,
+    recipient: submission.payout_wallet,
+    rewardUsdg: String(submission.reward_amount_usdg),
+    submission: { programme: "partner", id },
+  });
+
   const updateRes = await pool.query(
     `update "${APP_SCHEMA}".partner_submissions
      set status = 'paid', payout_tx_hash = $1, paid_at = now()
-     where id = $2 returning *`,
+     where id = $2 and status = 'accepted' returning *`,
     [payoutTxHash.toLowerCase(), id],
   );
   if (updateRes.rows.length === 0) {

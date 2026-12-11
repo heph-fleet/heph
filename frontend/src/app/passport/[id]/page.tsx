@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { bazaarIsOn } from "@/lib/bazaar";
 import { fetchPassport, fetchPassportActivity, shortHex } from "@/lib/passport-server";
 import { PassportDetailView } from "@/components/passport/PassportDetailView";
 
@@ -70,5 +71,5 @@ export default async function PassportDetailPage({ params }: Params) {
   const p = result.data;
   const activity = await fetchPassportActivity(p.alias ?? p.machineIdOnchain, 20);
 
-  return <PassportDetailView passport={p} activity={activity} />;
+  return <PassportDetailView passport={p} activity={activity} bazaar={bazaarIsOn()} />;
 }

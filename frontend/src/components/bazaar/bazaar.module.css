@@ -1,0 +1,67 @@
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.input {
+  width: 160px;
+  padding: 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--ln);
+  color: var(--ink);
+}
+
+@media (max-width: 600px) {
+  .controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .controls > button {
+    justify-content: center;
+  }
+
+  /* One block per row, each value next to its column name, so nothing is cut off. */
+  .table,
+  .table tbody,
+  .table tr,
+  .table td {
+    display: block;
+    width: 100%;
+  }
+
+  table.table {
+    min-width: 0;
+  }
+
+  .table thead {
+    display: none;
+  }
+
+  .table tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--ln);
+  }
+
+  .table td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
+    border: 0;
+    text-align: right;
+  }
+
+  .table td::before {
+    content: attr(data-label);
+    color: var(--mut);
+    text-align: left;
+  }
+}

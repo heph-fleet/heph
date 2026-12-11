@@ -251,7 +251,7 @@ ${c.reset}`);
   const chargeAmount = 2_500_000n; // $2.50 USDG
 
   const payment = await machine.pay({
-    url: "https://dock-station-04.heph.network/charge/10kwh",
+    url: "https://api.hephfleet.tech/demo/charger/ref-002/start",
     maxAmount: chargeAmount,
     dryRun: true, // demo: only signs the intent, no real settlement
   });

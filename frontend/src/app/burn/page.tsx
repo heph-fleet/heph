@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback, useMemo } from "react";
-import { DATA_SOURCE, useBurnEvents } from "@/lib/api";
+import { useEffect, useRef, useState, useMemo } from "react";
+import { useBurnEvents } from "@/lib/api";
+import { burnSourceLabel, formatHeph, wholeHeph } from "@/lib/burn-format";
 import { activeTheme, canvasPalette } from "@/lib/theme";
-import { getActiveChain } from "@heph/shared/chains";
+import { getActiveChain, getExplorerBaseUrl } from "@heph/shared/chains";
+import { findContractAddress } from "@heph/shared/contracts";
 
 interface Ember {
   x: number;
@@ -12,16 +14,8 @@ interface Ember {
   vy: number;
   a: number; // amount
   r: number; // radius
-  c: boolean; // true = creator fee, false = protocol rev
+  c: boolean; // true = BurnVault, false = direct burn
 }
-
-interface BurnEventItem {
-  text: string;
-  tx: string;
-  color?: string;
-}
-
-type StreamMode = "Live on-chain" | "Sample stream" | "Pre-launch";
 
 function AnimatedNumber({ value }: { value: number }) {
   const [display, setDisplay] = useState(0);
@@ -51,137 +45,42 @@ function AnimatedNumber({ value }: { value: number }) {
 
 export default function BurnTrackerPage() {
   const activeChain = useMemo(() => getActiveChain(), []);
-  const isMainnet = activeChain.id === 4663;
+  const explorer = useMemo(() => getExplorerBaseUrl(activeChain.id), [activeChain.id]);
+  const vaultDeployed = Boolean(findContractAddress(activeChain.id, "BurnVault"));
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fwRef = useRef(800);
-  const [streamMode, setStreamMode] = useState<StreamMode>(() =>
-    isMainnet || DATA_SOURCE === "api" ? "Live on-chain" : "Sample stream",
-  );
-  const [totalForged, setTotalForged] = useState<number>(0);
-  const [creatorBurned, setCreatorBurned] = useState<number>(0);
-  const [protocolBurned, setProtocolBurned] = useState<number>(0);
-  const [events, setEvents] = useState<BurnEventItem[]>([]);
 
-  const availableModes = useMemo<readonly StreamMode[]>(() => {
-    if (isMainnet) {
-      return ["Live on-chain", "Pre-launch"] as const;
-    }
-    return DATA_SOURCE === "api"
-      ? (["Live on-chain", "Sample stream", "Pre-launch"] as const)
-      : (["Sample stream", "Pre-launch"] as const);
-  }, [isMainnet]);
+  const { data, isLoading } = useBurnEvents();
 
+  const stateRef = useRef({ embers: [] as Ember[], seenBurnIds: new Set<string>() });
+  const canvasMessage = data
+    ? data.recentBurns.length === 0
+      ? "NO BURNS FOUND ONCHAIN"
+      : null
+    : isLoading
+      ? "READING THE CHAIN…"
+      : "BURN DATA UNAVAILABLE";
+
+  // Embers are spawned only for real burns, so the animation reflects onchain activity.
   useEffect(() => {
-    if (isMainnet && streamMode === "Sample stream") {
-      setStreamMode("Live on-chain");
+    if (!data) return;
+    const fresh = data.recentBurns.filter((b) => !stateRef.current.seenBurnIds.has(b.id));
+    for (const b of fresh) stateRef.current.seenBurnIds.add(b.id);
+    for (const b of fresh.slice(0, 8)) {
+      const amount = wholeHeph(b.amountHeph);
+      const magnitude = Math.log10(amount + 1);
+      stateRef.current.embers.push({
+        // Horizontal position is decorative; ember count and size come from the burn data.
+        x: fwRef.current * (0.35 + Math.random() * 0.3),
+        y: 30,
+        vx: 0,
+        vy: 1 + Math.min(2, magnitude / 6),
+        a: amount,
+        r: 1.5 + Math.min(3, magnitude / 4),
+        c: b.source === "burnvault",
+      });
     }
-  }, [isMainnet, streamMode]);
-
-  const { data: apiBurnData } = useBurnEvents();
-
-  const stateRef = useRef({
-    streamMode,
-    creatorBurned: 0,
-    protocolBurned: 0,
-    shownTotal: 0,
-    embers: [] as Ember[],
-    seenBurnIds: new Set<string>(),
-  });
-
-  stateRef.current.streamMode = streamMode;
-
-  const pushEvent = useCallback((item: BurnEventItem) => {
-    setEvents((prev) => [item, ...prev.slice(0, 6)]);
-  }, []);
-
-  const handleModeChange = (newMode: StreamMode) => {
-    setStreamMode(newMode);
-    stateRef.current.embers = [];
-    stateRef.current.creatorBurned = 0;
-    stateRef.current.protocolBurned = 0;
-    stateRef.current.shownTotal = 0;
-    stateRef.current.seenBurnIds.clear();
-    stateRef.current.protocolBurned = 0;
-    stateRef.current.shownTotal = 0;
-    setCreatorBurned(0);
-    setProtocolBurned(0);
-    setTotalForged(0);
-    setEvents([]);
-
-    if (newMode === "Pre-launch") {
-      setEvents([
-        {
-          text: "No Forged events yet",
-          tx: "launch WK 10",
-        },
-      ]);
-    } else if (
-      newMode === "Live on-chain" &&
-      (!apiBurnData || apiBurnData.recentBurns.length === 0)
-    ) {
-      setEvents([
-        {
-          text: "No Forged events yet",
-          tx: `${activeChain.name} (Chain ${activeChain.id})`,
-          color: "var(--mut)",
-        },
-      ]);
-    }
-  };
-
-  // Sync live burns when streamMode is Live on-chain.
-  // Visual embers are only spawned for NEW burns (not random) so the animation
-  // reflects real on-chain activity.
-  useEffect(() => {
-    if (streamMode === "Live on-chain" && apiBurnData) {
-      const rawTotal = BigInt(apiBurnData.totalBurnedHeph || "0");
-      const numTotal = rawTotal > 10n ** 15n ? Number(rawTotal / 10n ** 18n) : Number(rawTotal);
-      setTotalForged(numTotal);
-
-      // Estimate 30% creator fee / 20% protocol fee distribution
-      setCreatorBurned(Math.round(numTotal * 0.6));
-      setProtocolBurned(Math.round(numTotal * 0.4));
-
-      if (apiBurnData.recentBurns.length > 0) {
-        const fresh = apiBurnData.recentBurns.filter(
-          (b) => !stateRef.current.seenBurnIds.has(`${b.txHash}:${b.amountHeph}`),
-        );
-        for (const b of fresh) {
-          stateRef.current.seenBurnIds.add(`${b.txHash}:${b.amountHeph}`);
-        }
-        // Spawn one ember per new burn, size proportional to the amount (log scale).
-        for (const b of fresh.slice(0, 8)) {
-          const amt = Number(b.amountHeph || "0");
-          const mag = Number.isFinite(amt) && amt > 0 ? Math.log10(amt + 1) : 1;
-          stateRef.current.embers.push({
-            // Horizontal position is decorative; ember count & size = real burn data.
-            x: fwRef.current * (0.35 + Math.random() * 0.3),
-            y: 30,
-            vx: 0,
-            vy: 1 + Math.min(2, mag / 6),
-            a: amt,
-            r: 1.5 + Math.min(3, mag / 4),
-            c: false,
-          });
-        }
-        setEvents(
-          apiBurnData.recentBurns.slice(0, 6).map((b) => ({
-            text: `Forged(${b.amountHeph}) · ${b.source}`,
-            tx: `tx ${b.txHash.slice(0, 10)}…`,
-            color: b.source.toLowerCase().includes("creator") ? "#FF9A6B" : "#FFD27A",
-          })),
-        );
-      } else {
-        setEvents([
-          {
-            text: "No Forged events yet",
-            tx: `${activeChain.name} (Chain ${activeChain.id})`,
-            color: "var(--mut)",
-          },
-        ]);
-      }
-    }
-  }, [streamMode, apiBurnData, activeChain.id, activeChain.name]);
+  }, [data]);
 
   useEffect(() => {
     const cv = canvasRef.current;
@@ -211,11 +110,7 @@ export default function BurnTrackerPage() {
       ctx.clearRect(0, 0, FW, FH);
       const cx = FW / 2;
       const fy = FH - 70;
-      const currentMode = stateRef.current.streamMode;
-      const isPrelaunch = currentMode === "Pre-launch";
       const currentLabel = canvasPalette(activeTheme()).label;
-      const isLiveEmpty =
-        currentMode === "Live on-chain" && (!apiBurnData || apiBurnData.recentBurns.length === 0);
 
       // Radiant glow at bottom
       const gr = ctx.createRadialGradient(cx, FH, 10, cx, FH, FW * 0.45);
@@ -241,35 +136,11 @@ export default function BurnTrackerPage() {
       ctx.fillStyle = currentLabel;
       ctx.font = "11px Geist Mono, monospace";
       ctx.textAlign = "center";
-      ctx.fillText("BURNVAULT", cx, fy + 40);
-      ctx.fillText("CREATOR FEE 30%", FW * 0.25, 24);
-      ctx.fillText("PROTOCOL REV 20%", FW * 0.75, 24);
+      ctx.fillText("0x…dEaD", cx, fy + 40);
 
-      if (isPrelaunch) {
-        ctx.fillText("NO BURNS YET · $HEPH LAUNCHES WK 10 (PONS V2)", cx, FH / 2);
-      } else if (isLiveEmpty) {
-        ctx.fillText(
-          `NO BURNS YET ON ${activeChain.name.toUpperCase()} · BURNVAULT READY`,
-          cx,
-          FH / 2,
-        );
+      if (canvasMessage) {
+        ctx.fillText(canvasMessage, cx, FH / 2);
       } else {
-        // Only Sample stream mode spawns random embers. Live mode
-        // only shows embers from real on-chain burns (pushed by
-        // the sync effect above), so there is no fake activity.
-        if (currentMode === "Sample stream" && Math.random() < 0.25) {
-          const isCreator = Math.random() < 0.5;
-          stateRef.current.embers.push({
-            x: FW * (isCreator ? 0.25 : 0.75) + (Math.random() - 0.5) * 60,
-            y: 30,
-            vx: 0,
-            vy: 1 + Math.random() * 1.5,
-            a: 50 + Math.floor(Math.random() * 350),
-            r: 1.5 + Math.random() * 2.5,
-            c: isCreator,
-          });
-        }
-
         // Update and draw embers
         stateRef.current.embers = stateRef.current.embers.filter((p) => {
           p.vx += (cx - p.x) * 0.0006;
@@ -284,34 +155,8 @@ export default function BurnTrackerPage() {
           ctx.fill();
           ctx.shadowBlur = 0;
 
-          if (p.y >= fy) {
-            if (currentMode === "Sample stream") {
-              if (p.c) {
-                stateRef.current.creatorBurned += p.a;
-              } else {
-                stateRef.current.protocolBurned += p.a;
-              }
-
-              const randHex = Math.floor(Math.random() * 1e8).toString(16);
-              pushEvent({
-                text: `Forged(${p.a}) · ${p.c ? "creator fee" : "protocol rev"}`,
-                tx: `tx 0x${randHex}`,
-                color: p.c ? "#FF9A6B" : "#FFD27A",
-              });
-            }
-            return false;
-          }
-          return true;
+          return p.y < fy;
         });
-
-        if (currentMode === "Sample stream") {
-          const currentTotal = stateRef.current.creatorBurned + stateRef.current.protocolBurned;
-          stateRef.current.shownTotal += (currentTotal - stateRef.current.shownTotal) * 0.1;
-
-          setTotalForged(Math.round(stateRef.current.shownTotal));
-          setCreatorBurned(stateRef.current.creatorBurned);
-          setProtocolBurned(stateRef.current.protocolBurned);
-        }
       }
 
       animId = requestAnimationFrame(render);
@@ -323,10 +168,11 @@ export default function BurnTrackerPage() {
       cancelAnimationFrame(animId);
       window.removeEventListener("resize", fitCanvas);
     };
-  }, [pushEvent, apiBurnData, activeChain.name]);
+  }, [canvasMessage]);
 
-  const totalSum = creatorBurned + protocolBurned;
-  const creatorPct = totalSum > 0 ? (creatorBurned / totalSum) * 100 : 0;
+  const total = data ? wholeHeph(data.totalHephBurned) : null;
+  const directShare =
+    data && total ? Math.min(100, (wholeHeph(data.bySource.direct) / total) * 100) : 0;
 
   return (
     <main id="v-burn" className="view on">
@@ -335,18 +181,14 @@ export default function BurnTrackerPage() {
         <div className="terminal-status-strip hardware-boot stagger-1">
           <div className="terminal-status-left">
             <span className="terminal-led active" />
-            <span style={{ color: "var(--ink)", fontWeight: 700 }}>
-              BURNVAULT INCINERATION ENGINE
-            </span>
+            <span style={{ color: "var(--ink)", fontWeight: 700 }}>$HEPH BURN TRACKER</span>
             <span className="terminal-divider">/</span>
             <span style={{ color: "var(--hot)" }}>
-              {streamMode === "Live on-chain"
-                ? `${activeChain.name.toUpperCase()} ${activeChain.id}`
-                : "EMBERS SIMULATION"}
+              {activeChain.name.toUpperCase()} {activeChain.id}
             </span>
             <span className="terminal-divider">/</span>
             <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-              <span style={{ color: "var(--mut)" }}>Forged(uint256) STREAM</span>
+              <span style={{ color: "var(--mut)" }}>ONCHAIN BURN STREAM</span>
               <span className="live-waveform" title="Live Burn Telemetry">
                 <span className="live-waveform-bar" />
                 <span className="live-waveform-bar" />
@@ -357,21 +199,20 @@ export default function BurnTrackerPage() {
           </div>
           <div className="terminal-status-right">
             <span style={{ color: "var(--dim)", fontSize: "11px" }}>
-              MODE: <b style={{ color: "var(--ink)" }}>{streamMode.toUpperCase()}</b>
+              SOURCE: <b style={{ color: "var(--ink)" }}>{data ? "ONCHAIN" : "UNAVAILABLE"}</b>
             </span>
           </div>
         </div>
 
         <span className="cap hardware-boot stagger-1">
-          {streamMode === "Live on-chain"
-            ? `${activeChain.name.toUpperCase()} · EVERY BURN EMITS Forged(uint256 amount)`
-            : "SAMPLE DATA · EVERY BURN EMITS Forged(uint256 amount)"}
+          {activeChain.name.toUpperCase()} · $HEPH SENT TO THE BURN ADDRESS 0x…dEaD
         </span>
         <h2 className="hardware-boot stagger-1">
           Burn <span className="hot">Tracker</span>
         </h2>
         <p className="lead hardware-boot stagger-1">
-          Fees fall into the BurnVault as embers and $HEPH is burned, split by fee source.
+          $HEPH sent to the burn address is out of circulation for good. Total supply stays the
+          same; the burned tokens can never move again.
         </p>
 
         <div className="split hardware-boot stagger-2">
@@ -382,31 +223,15 @@ export default function BurnTrackerPage() {
             <div className="map-corner-marker bl" />
             <div className="map-corner-marker br" />
             <div className="map-radar-hud-bar">
-              <span>[ BURNVAULT INCINERATOR CORE // 100% BURN RECORD ]</span>
-              <span style={{ color: "var(--hot)" }}>● RECEPTOR ACTIVE</span>
+              <span>[ BURN ADDRESS // ONCHAIN RECORD ]</span>
+              <span style={{ color: "var(--hot)" }}>{data ? "● LIVE" : "○ WAITING"}</span>
             </div>
-            <canvas ref={canvasRef} id="fire" aria-label="Embers falling into the BurnVault" />
+            <canvas ref={canvasRef} id="fire" aria-label="Embers falling into the burn address" />
           </div>
 
           {/* Panel */}
           <div className="panel hardware-boot stagger-3">
-            <div className="pills">
-              {availableModes.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className="pill"
-                  aria-pressed={streamMode === m}
-                  onClick={() => handleModeChange(m)}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
-
-            <div className="cap" style={{ marginTop: "16px" }}>
-              $HEPH FORGED
-            </div>
+            <div className="cap">$HEPH BURNED</div>
             <div
               id="total"
               className="hot"
@@ -415,33 +240,41 @@ export default function BurnTrackerPage() {
                 wordBreak: "break-all",
               }}
             >
-              <AnimatedNumber value={totalForged} />
+              {total === null ? "—" : <AnimatedNumber value={total} />}
             </div>
+            {!data && (
+              <p className="cap" role="status" style={{ marginTop: "8px" }}>
+                {isLoading ? "Reading the chain…" : "Burn data is unavailable right now."}
+              </p>
+            )}
 
             <div className="cap" style={{ marginTop: "24px" }}>
-              BY SOURCE {streamMode === "Live on-chain" ? "(ESTIMATED SPLIT)" : ""}
+              BY SOURCE
             </div>
             <dl>
               <dt>
+                <span className="sw" style={{ background: "#FFD27A" }} />
+                Direct burns
+              </dt>
+              <dd id="t-p">{data ? formatHeph(data.bySource.direct) : "—"}</dd>
+              <dt>
                 <span className="sw" style={{ background: "#FF9A6B" }} />
-                Creator fee
+                BurnVault
               </dt>
               <dd id="t-c">
-                <AnimatedNumber value={creatorBurned} />
-              </dd>
-              <dt>
-                <span className="sw" style={{ background: "#FFD27A" }} />
-                Protocol revenue
-              </dt>
-              <dd id="t-p">
-                <AnimatedNumber value={protocolBurned} />
+                {!vaultDeployed
+                  ? "Not deployed yet"
+                  : data
+                    ? formatHeph(data.bySource.burnvault)
+                    : "—"}
               </dd>
             </dl>
 
             <div className="bar2" style={{ marginTop: "12px", marginBottom: "20px" }}>
-              <i id="bc" style={{ width: `${creatorPct}%` }} />
+              <i id="bc" style={{ width: `${directShare}%` }} />
             </div>
 
+            <div className="cap">PLANNED FEE RULES (STAGE 2)</div>
             <dl>
               <dt>Creator fee</dt>
               <dd>30% burn · 70% treasury</dd>
@@ -449,22 +282,37 @@ export default function BurnTrackerPage() {
               <dd>20% burn · 80% operations</dd>
             </dl>
 
-            <p className="cap" style={{ margin: "16px 0 0" }}>
-              Forged(uint256) carries only the amount. Splitting by source needs the sender path or
-              an extra event field (a proposal, not in the brief).
-            </p>
-
             <div className="cap" style={{ marginTop: "24px" }}>
-              EVENTS
+              BURNS{data ? ` (${data.totalBurnEvents})` : ""}
             </div>
             <ul className="feed" id="ev">
-              {events.map((ev, idx) => (
-                <li key={idx}>
-                  <span>{ev.text}</span>
-                  <span style={{ color: ev.color }}>{ev.tx}</span>
+              {data?.recentBurns.slice(0, 10).map((b) => (
+                <li key={b.id}>
+                  <span>
+                    {formatHeph(b.amountHeph)} HEPH · {burnSourceLabel(b.source)} ·{" "}
+                    {new Date(b.blockTimestamp * 1000).toISOString().slice(0, 10)}
+                  </span>
+                  <a
+                    href={`${explorer}/tx/${b.txHash}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ color: "var(--hot)", textDecoration: "underline" }}
+                  >
+                    tx {b.txHash.slice(0, 10)}…
+                  </a>
                 </li>
               ))}
+              {data && data.recentBurns.length === 0 && (
+                <li>
+                  <span>No burns found</span>
+                </li>
+              )}
             </ul>
+            {data && !data.historyComplete && (
+              <p className="cap" style={{ marginTop: "8px" }}>
+                The total is read from the burn address balance. This list may be incomplete.
+              </p>
+            )}
           </div>
         </div>
       </div>

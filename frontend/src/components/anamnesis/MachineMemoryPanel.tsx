@@ -5,6 +5,9 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { getActiveChain, getExplorerBaseUrl } from "@heph/shared/chains";
 import { useScrollLock } from "@/lib/useScrollLock";
+import { EvidenceBadge } from "@/components/histor/HistorParts";
+import { OFFROUTER_RECEIPT_LABEL } from "@heph/shared/config/offrouter";
+import { recordNote } from "@heph/shared/record-notes";
 import {
   API_BASE_URL,
   exportMachineMemoryJsonl,
@@ -916,19 +919,23 @@ export function MachineMemoryPanel({
                           >
                             {item.typeName}
                           </span>
-                          <span
-                            style={{
-                              fontFamily: "var(--m)",
-                              fontSize: "9px",
-                              padding: "1px 5px",
-                              border: "1px solid var(--ln)",
-                              color: "var(--dim)",
-                              textTransform: "uppercase",
-                            }}
-                            title="Written from verified contract event or backend policy check"
-                          >
-                            {item.evidence}
-                          </span>
+                          {recordNote(item.recordHash) ? (
+                            <span
+                              style={{
+                                fontFamily: "var(--m)",
+                                fontSize: "10px",
+                                fontWeight: 800,
+                                padding: "2px 7px",
+                                color: "var(--mut)",
+                                border: "1px solid var(--ln)",
+                                textTransform: "uppercase",
+                              }}
+                            >
+                              Not counted
+                            </span>
+                          ) : (
+                            <EvidenceBadge evidence={item.evidence} typeName={item.typeName} />
+                          )}
                         </div>
                       </td>
                       <td
@@ -948,6 +955,16 @@ export function MachineMemoryPanel({
                             ? "Payload cryptographically shredded (erasure)"
                             : item.summary}
                         </div>
+                        {recordNote(item.recordHash) && (
+                          <div style={{ fontSize: "11px", color: "var(--mut)", marginTop: "3px" }}>
+                            {recordNote(item.recordHash)}
+                          </div>
+                        )}
+                        {item.typeName === "VENDOR_RECEIPT" && (
+                          <div style={{ fontSize: "11px", color: "var(--mut)", marginTop: "3px" }}>
+                            {OFFROUTER_RECEIPT_LABEL}
+                          </div>
+                        )}
                         <div
                           style={{
                             fontSize: "10px",
@@ -957,7 +974,7 @@ export function MachineMemoryPanel({
                           }}
                         >
                           hash: {shortHex(item.recordHash, 10, 6)}
-                          {item.txHash && (
+                          {item.txHash && !recordNote(item.recordHash) && (
                             <>
                               {" · "}
                               <a

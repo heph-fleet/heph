@@ -11,6 +11,7 @@ import {
 import { createViemLiveReader } from "../services/passport-live";
 import { createPgPassportStore } from "../services/passport-store";
 import { createRateLimiter } from "../services/rate-limit";
+import { isLocalEnvironment } from "../lib/environment";
 
 /** GET /v1/passports, /v1/passports/:id, /v1/passports/:id/activity. Public, read-only. */
 export function createPassportsRoute(deps?: {
@@ -121,7 +122,7 @@ export function createPassportsRoute(deps?: {
     }
   });
 
-  if (process.env.NODE_ENV !== "production") {
+  if (isLocalEnvironment()) {
     route.post("/:id/demo-override", async (c) => {
       const id = c.req.param("id");
       const body = await c.req.json().catch(() => ({}));

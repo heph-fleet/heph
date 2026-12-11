@@ -121,7 +121,8 @@ export function AmbientSwarmFleet() {
 
   useEffect(() => {
     // The landing page route "/" uses the standalone SwarmFleet that composes the page
-    if (!mounted || pathname === "/") return;
+    // The simulator draws its own 3D scene: no ambient cursors on top of it.
+    if (!mounted || pathname === "/" || pathname === "/sim") return;
 
     // Respect the user's accessibility preferences
     if (
@@ -380,7 +381,7 @@ export function AmbientSwarmFleet() {
   }, [mounted, pathname]);
 
   // Avoid rendering on the landing page "/"
-  if (!mounted || pathname === "/") return null;
+  if (!mounted || pathname === "/" || pathname === "/sim") return null;
 
   return (
     <div

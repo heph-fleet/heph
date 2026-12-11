@@ -3,6 +3,7 @@ import { createPublicClient, http, type Hex } from "viem";
 import type { AnamnesisEventTypeCode } from "@heph/anamnesis";
 import { getActiveChain } from "@heph/shared/chains";
 import { findContractAddress } from "@heph/shared/contracts";
+import { ACCOUNT_V3_FIRST_BLOCK } from "@heph/shared/config/account-v3";
 import { createMemoryWriterPool, ensureSchemas } from "../db/connection";
 import {
   advanceEpochFinality,
@@ -12,6 +13,9 @@ import {
   runChainIntegritySweep,
   type AnchorSubmitter,
 } from "../services/anamnesis-anchorer";
+import { fetchBazaarMemoryCandidates } from "../services/bazaar-memory";
+import { fetchHireMemoryCandidates } from "../services/hire-memory";
+import { HIRE_ESCROW_FIRST_BLOCK } from "@heph/shared/config/hire";
 import {
   appendMemoryRecords,
   createPgMemoryWriterStore,
@@ -70,6 +74,15 @@ export async function runMemoryWriterCycle(params: {
   let fromBlock = 0;
   let toBlock = 0;
   let onchainCandidates: NormalizedMemoryCandidate[] = [];
+  // Bazaar events have their own cursor, so their history is read even though the main one
+  // had already passed those blocks.
+  const bazaarCursorKey = `bazaar:${chainId}`;
+  let bazaarCandidates: NormalizedMemoryCandidate[] = [];
+  let bazaarToBlock = 0;
+  // Hire job events likewise; nothing is read until `HireEscrow` is deployed (`HIRE_ESCROW_FIRST_BLOCK`).
+  const hireCursorKey = `hire:${chainId}`;
+  let hireCandidates: NormalizedMemoryCandidate[] = [];
+  let hireToBlock = 0;
 
   if (params.rpcUrl) {
     const chain = getActiveChain(chainId);
@@ -104,13 +117,72 @@ export async function runMemoryWriterCycle(params: {
       fromBlock = Number(startBlockNum);
       toBlock = Number(endBlockNum);
     }
+
+    const bazaarFirst = ACCOUNT_V3_FIRST_BLOCK[chainId];
+    if (bazaarFirst !== undefined) {
+      const saved = await store.getCursor(bazaarCursorKey);
+      const from = BigInt(saved > 0 ? saved + 1 : bazaarFirst);
+      if (from <= safeHead) {
+        const end = from + MAX_BLOCK_CHUNK - 1n < safeHead ? from + MAX_BLOCK_CHUNK - 1n : safeHead;
+        try {
+          bazaarCandidates = await fetchBazaarMemoryCandidates({
+            client,
+            chainId,
+            fromBlock: from,
+            toBlock: end,
+          });
+          bazaarToBlock = Number(end);
+        } catch (err) {
+          // The cursor stays, so the same blocks are read again; other records are not held up.
+          console.error(
+            "[MemoryWriter] Bazaar scan failed:",
+            err instanceof Error ? err.message : err,
+          );
+        }
+      }
+    }
+
+    const hireFirst = HIRE_ESCROW_FIRST_BLOCK[chainId];
+    if (hireFirst !== undefined) {
+      const saved = await store.getCursor(hireCursorKey);
+      const from = BigInt(saved > 0 ? saved + 1 : hireFirst);
+      if (from <= safeHead) {
+        const end = from + MAX_BLOCK_CHUNK - 1n < safeHead ? from + MAX_BLOCK_CHUNK - 1n : safeHead;
+        try {
+          hireCandidates = await fetchHireMemoryCandidates({
+            client,
+            chainId,
+            fromBlock: from,
+            toBlock: end,
+          });
+          hireToBlock = Number(end);
+        } catch (err) {
+          // The cursor stays, so the same blocks are read again; other records are not held up.
+          console.error(
+            "[MemoryWriter] Hire scan failed:",
+            err instanceof Error ? err.message : err,
+          );
+        }
+      }
+    }
   }
 
-  const allCandidates = [...onchainCandidates, ...outboxCandidates];
+  const allCandidates = [
+    ...onchainCandidates,
+    ...bazaarCandidates,
+    ...hireCandidates,
+    ...outboxCandidates,
+  ];
   const result = await appendMemoryRecords(store, allCandidates);
 
   if (toBlock > 0) {
     await store.setCursor(cursorKey, toBlock);
+  }
+  if (bazaarToBlock > 0) {
+    await store.setCursor(bazaarCursorKey, bazaarToBlock);
+  }
+  if (hireToBlock > 0) {
+    await store.setCursor(hireCursorKey, hireToBlock);
   }
 
   if (result.urgentTriggered && params.onUrgentTrigger) {
@@ -121,7 +193,7 @@ export async function runMemoryWriterCycle(params: {
     fromBlock,
     toBlock,
     outboxCount: outboxCandidates.length,
-    onchainCount: onchainCandidates.length,
+    onchainCount: onchainCandidates.length + bazaarCandidates.length + hireCandidates.length,
     insertedCount: result.inserted.length,
     skippedDuplicates: result.skippedDuplicates,
     urgentTriggered: result.urgentTriggered,
@@ -146,7 +218,9 @@ export function startMemoryWriterWorker(options?: {
     const chainId = Number(process.env.CHAIN_ID ?? getActiveChain().id);
     const rpcUrl =
       process.env.RPC_URL ??
-      (chainId === 31337 ? "http://127.0.0.1:8545" : getActiveChain(chainId).rpcUrls.default.http[0]);
+      (chainId === 31337
+        ? "http://127.0.0.1:8545"
+        : getActiveChain(chainId).rpcUrls.default.http[0]);
     const initialStartBlock = process.env.START_BLOCK ? Number(process.env.START_BLOCK) : undefined;
 
     writerPool = createMemoryWriterPool();
@@ -196,7 +270,9 @@ export function startMemoryWriterWorker(options?: {
           initialStartBlock,
           onUrgentTrigger: async () => {
             if (!submitter) return;
-            console.log("[AnamnesisAnchorer] Urgent trigger received (<= 60s freeze/policy SLA)...");
+            console.log(
+              "[AnamnesisAnchorer] Urgent trigger received (<= 60s freeze/policy SLA)...",
+            );
             const anchorRes = await runAnchorCycle({
               store: anchorStore,
               submitter,

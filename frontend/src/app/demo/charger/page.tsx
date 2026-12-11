@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { API_BASE_URL } from "@/lib/api";
+import { formatRemainingCap } from "@/lib/passport-format";
 
 interface ChargerStatusData {
   stationId: string;
@@ -37,6 +38,24 @@ export default function ChargerDemoPage() {
   const [data, setData] = useState<ChargerStatusData | null>(null);
   const [resetting, setResetting] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [payerCap, setPayerCap] = useState<string | null>(null);
+
+  // The payer's remaining daily cap, as declared onchain. Fetched once: it rarely changes.
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_BASE_URL}/v1/passports/heph-ref-001`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        const policy = json?.data?.policy;
+        if (active && policy) {
+          setPayerCap(formatRemainingCap(policy.dailyCapUsdg, policy.usedTodayUsdg));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const fetchStatus = async () => {
     try {
@@ -71,7 +90,7 @@ export default function ChargerDemoPage() {
     }
   };
 
-  const commandSnippet = `forge pay ${API_BASE_URL}/demo/charger/ref-002/start --max-usdg 1.0`;
+  const commandSnippet = `npx @heph/forge-sdk pay ${API_BASE_URL}/demo/charger/ref-002/start --max-usdg 1.0`;
 
   const copyCommand = () => {
     navigator.clipboard.writeText(commandSnippet);
@@ -312,17 +331,17 @@ export default function ChargerDemoPage() {
             >
               {data?.pricing.rateUsdg ?? "0.80"} USDG
             </strong>
-            <span style={{ fontSize: "12px", color: "var(--mut)" }}>
-              Gas: 0 ETH (Covered by Paymaster)
-            </span>
+            <span style={{ fontSize: "12px", color: "var(--mut)" }}>Priced and paid in USDG</span>
           </div>
 
           <div className="panel" style={{ padding: "20px" }}>
             <span className="cap">DAILY CAP BALANCE</span>
             <strong style={{ display: "block", fontSize: "20px", margin: "8px 0 4px" }}>
-              {session?.remainingDailyCap ? `${session.remainingDailyCap} USDG` : "50.00 USDG"}
+              {session?.remainingDailyCap ? `${session.remainingDailyCap} USDG` : (payerCap ?? "—")}
             </strong>
-            <span style={{ fontSize: "12px", color: "var(--mut)" }}>Enforced by Talos Policy</span>
+            <span style={{ fontSize: "12px", color: "var(--mut)" }}>
+              HEPH-REF-001 · declared onchain (Talos Policy)
+            </span>
           </div>
         </div>
 
@@ -388,8 +407,7 @@ export default function ChargerDemoPage() {
             Trigger payment from robot terminal
           </h3>
           <p style={{ color: "var(--mut)", fontSize: "14px", margin: "0 0 16px" }}>
-            Run the following command from the monorepo root to trigger the automated HTTP 402
-            negotiation flow from HEPH-REF-001:
+            The Forge CLI command for the HTTP 402 negotiation flow with this station:
           </p>
           <div
             style={{

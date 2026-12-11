@@ -3,6 +3,9 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { useAccount } from "wagmi";
+import { useWallet } from "@/providers/WalletContext";
+import { getAuthHeaders } from "@/lib/api";
+import { PARTNER_HARDWARE_ONLY_ITEM, PARTNER_REVIEW_ITEMS } from "@heph/shared";
 
 interface AdminPartnerSubmission {
   id: number;
@@ -31,6 +34,7 @@ interface AdminPartnerSubmission {
   auto_check_passed: boolean;
   auto_check_details?: Record<string, { passed?: boolean; details?: string; timestamp?: number }>;
   rejection_reason?: string;
+  review_checklist?: Record<string, { passed: boolean; note?: string }> | null;
   reward_amount_usdg: string;
   payout_tx_hash?: string;
   submitted_at: string;
@@ -42,6 +46,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
 
 export function AdminPartnersView() {
   const { address } = useAccount();
+  const { signInWithEthereum } = useWallet();
   const [adminKey, setAdminKey] = useState("");
   const [authenticated, setAuthenticated] = useState(false);
   const [isTeamWallet, setIsTeamWallet] = useState(false);
@@ -64,17 +69,21 @@ export function AdminPartnersView() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
 
-  // Manual Review Checklist state
-  const [manualChecklist, setManualChecklist] = useState({
-    oneTakeNoCuts: false,
-    tempCodeVisible: false,
-    machineRunning: false,
-    firstPaymentSuccess: false,
-    freezeRejectionVisible: false,
-    unfreezeRestored: false,
-    blockscoutVerified: false,
-    hardwarePhysicalReaction: false,
-  });
+  // Manual Review Checklist state, kept with the entry when it is accepted or rejected
+  const [checklist, setChecklist] = useState<Record<string, { passed: boolean; note?: string }>>(
+    {},
+  );
+  const status = selectedSubmission?.status ?? "";
+  const canAccept = status === "auto_checks_passed" || status === "in_review";
+  const canReject = canAccept || status === "auto_checks_failed" || status === "accepted";
+  const required = PARTNER_REVIEW_ITEMS.filter(
+    (item) => rewardCategory === "hardware" || item.key !== PARTNER_HARDWARE_ONLY_ITEM,
+  );
+  const checklistComplete = required.every((item) => checklist[item.key]?.passed);
+  // A reviewer who used the checklist explains every item that failed.
+  const failedWithoutNote =
+    Object.values(checklist).some((item) => item.passed) &&
+    required.some((item) => !checklist[item.key]?.passed && !checklist[item.key]?.note?.trim());
 
   // Check Team Wallet Authentication
   const checkTeamWallet = useCallback(async () => {
@@ -85,10 +94,8 @@ export function AdminPartnersView() {
     try {
       const res = await fetch(`${API_BASE}/v1/partners/admin/is-team-wallet?address=${address}`);
       const json = await res.json();
-      if (json.ok && json.isTeam) {
-        setIsTeamWallet(true);
-        setAuthenticated(true);
-      }
+      // Being on the team list is only a hint; access still needs a signature.
+      setIsTeamWallet(Boolean(json.ok && json.isTeam));
     } catch {
       // offline fallback
     }
@@ -103,11 +110,13 @@ export function AdminPartnersView() {
     setLoading(true);
     setError(null);
     try {
-      const headers: Record<string, string> = {};
-      if (address) headers["x-admin-wallet"] = address;
+      const headers: Record<string, string> = { ...getAuthHeaders() };
       if (adminKey) headers["x-admin-key"] = adminKey;
 
-      const res = await fetch(`${API_BASE}/v1/partners/admin/submissions`, { headers });
+      const res = await fetch(`${API_BASE}/v1/partners/admin/submissions`, {
+        headers,
+        credentials: "include",
+      });
       const json = await res.json();
       if (json.ok) {
         setSubmissions(json.data);
@@ -120,7 +129,7 @@ export function AdminPartnersView() {
     } finally {
       setLoading(false);
     }
-  }, [address, adminKey]);
+  }, [adminKey]);
 
   useEffect(() => {
     if (authenticated) {
@@ -133,18 +142,27 @@ export function AdminPartnersView() {
     if (!selectedSubmission) return;
     setActionLoading(true);
     try {
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (address) headers["x-admin-wallet"] = address;
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        ...getAuthHeaders(),
+      };
       if (adminKey) headers["x-admin-key"] = adminKey;
 
       const res = await fetch(`${API_BASE}/v1/partners/admin/review`, {
         method: "POST",
         headers,
+        credentials: "include",
         body: JSON.stringify({
           id: selectedSubmission.id,
           action: reviewAction,
           rejectionReason,
           rewardCategory,
+          // Once the checklist is used, every item is sent, ticked or not.
+          checklist: Object.keys(checklist).length
+            ? Object.fromEntries(
+                required.map((item) => [item.key, checklist[item.key] ?? { passed: false }]),
+              )
+            : undefined,
         }),
       });
 
@@ -170,13 +188,16 @@ export function AdminPartnersView() {
     setActionLoading(true);
     setModalError(null);
     try {
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (address) headers["x-admin-wallet"] = address;
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        ...getAuthHeaders(),
+      };
       if (adminKey) headers["x-admin-key"] = adminKey;
 
       const res = await fetch(`${API_BASE}/v1/partners/admin/pay`, {
         method: "POST",
         headers,
+        credentials: "include",
         body: JSON.stringify({
           id: selectedSubmission.id,
           payoutTxHash,
@@ -210,8 +231,7 @@ export function AdminPartnersView() {
     setActionLoading(true);
     setModalError(null);
     try {
-      const headers: Record<string, string> = {};
-      if (address) headers["x-admin-wallet"] = address;
+      const headers: Record<string, string> = { ...getAuthHeaders() };
       if (adminKey) headers["x-admin-key"] = adminKey;
 
       const res = await fetch(
@@ -219,6 +239,7 @@ export function AdminPartnersView() {
         {
           method: "DELETE",
           headers,
+          credentials: "include",
         },
       );
 
@@ -259,7 +280,7 @@ export function AdminPartnersView() {
   }, [submissions, selectedCategory, selectedStatus, searchQuery]);
 
   return (
-    <main className="view on min-h-screen text-[var(--ink)] font-sans">
+    <main className="view on partners-admin min-h-screen text-[var(--ink)] font-sans">
       <div className="wrap page" style={{ maxWidth: 1360, margin: "0 auto", paddingBottom: 80 }}>
         {/* Top Status Strip */}
         <div className="terminal-status-strip hardware-boot stagger-1 mb-8">
@@ -422,6 +443,24 @@ export function AdminPartnersView() {
                   {loading ? "VERIFYING..." : "ENTER DASHBOARD →"}
                 </button>
               </form>
+
+              {address && isTeamWallet && (
+                <button
+                  type="button"
+                  className="btn ghost"
+                  disabled={loading}
+                  onClick={async () => {
+                    if (await signInWithEthereum(address)) {
+                      await fetchSubmissions();
+                    } else {
+                      setError("Wallet sign-in was not completed.");
+                    }
+                  }}
+                  style={{ width: "100%", justifyContent: "center", marginTop: 12 }}
+                >
+                  SIGN IN AS TEAM WALLET →
+                </button>
+              )}
 
               {error && (
                 <div
@@ -624,6 +663,10 @@ export function AdminPartnersView() {
                               type="button"
                               onClick={() => {
                                 setSelectedSubmission(sub);
+                                setChecklist(sub.review_checklist ?? {});
+                                setReviewAction(null);
+                                setModalError(null);
+                                setConfirmDelete(false);
                                 setRejectionReason(sub.rejection_reason || "");
                                 setRewardCategory(
                                   sub.category === "robot_hardware" ? "hardware" : "simulation",
@@ -935,56 +978,54 @@ export function AdminPartnersView() {
                     fontFamily: "var(--m)",
                   }}
                 >
-                  {[
-                    {
-                      k: "oneTakeNoCuts",
-                      l: "1. One continuous take, 2–5 min, no cuts or edits.",
-                    },
-                    {
-                      k: "tempCodeVisible",
-                      l: "2. Temporary code & clock visible at start of video.",
-                    },
-                    { k: "machineRunning", l: "3. Machine or simulator clearly operating." },
-                    {
-                      k: "firstPaymentSuccess",
-                      l: "4. Step 3: First Machine Pay tx succeeds.",
-                    },
-                    {
-                      k: "freezeRejectionVisible",
-                      l: "5. Step 4: Machine frozen, payment attempt rejected.",
-                    },
-                    {
-                      k: "unfreezeRestored",
-                      l: "6. Step 5: Machine unfrozen, payment succeeds.",
-                    },
-                    {
-                      k: "blockscoutVerified",
-                      l: "7. Step 6: Tx hashes opened on Blockscout match.",
-                    },
-                    {
-                      k: "hardwarePhysicalReaction",
-                      l: "8. Hardware check: Physical reaction visible when frozen.",
-                    },
-                  ].map(({ k, l }) => (
-                    <label
-                      key={k}
-                      style={{
-                        display: "flex",
-                        alignItems: "flex-start",
-                        gap: 8,
-                        cursor: "pointer",
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={manualChecklist[k as keyof typeof manualChecklist]}
-                        onChange={(e) =>
-                          setManualChecklist({ ...manualChecklist, [k]: e.target.checked })
-                        }
-                        style={{ marginTop: 2, accentColor: "var(--hot)" }}
-                      />
-                      <span style={{ color: "var(--ink)", lineHeight: 1.4 }}>{l}</span>
-                    </label>
+                  {PARTNER_REVIEW_ITEMS.map(({ key, label }) => (
+                    <div key={key} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                      <label
+                        style={{
+                          display: "flex",
+                          alignItems: "flex-start",
+                          gap: 8,
+                          cursor: "pointer",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checklist[key]?.passed ?? false}
+                          onChange={(e) =>
+                            setChecklist({
+                              ...checklist,
+                              [key]: { ...checklist[key], passed: e.target.checked },
+                            })
+                          }
+                          style={{ marginTop: 2, accentColor: "var(--hot)" }}
+                        />
+                        <span style={{ color: "var(--ink)", lineHeight: 1.4 }}>{label}</span>
+                      </label>
+                      {reviewAction === "reject" && !checklist[key]?.passed && (
+                        <input
+                          type="text"
+                          aria-label={`Why it failed: ${label}`}
+                          placeholder="Why did this item fail?"
+                          maxLength={300}
+                          value={checklist[key]?.note ?? ""}
+                          onChange={(e) =>
+                            setChecklist({
+                              ...checklist,
+                              [key]: { passed: false, note: e.target.value },
+                            })
+                          }
+                          style={{
+                            marginLeft: 22,
+                            padding: "6px 8px",
+                            background: "var(--bg-input)",
+                            border: "1px solid var(--ln)",
+                            color: "var(--ink)",
+                            fontFamily: "var(--m)",
+                            fontSize: "11px",
+                          }}
+                        />
+                      )}
+                    </div>
                   ))}
                 </div>
               </div>
@@ -1010,6 +1051,7 @@ export function AdminPartnersView() {
                   <button
                     type="button"
                     onClick={() => setReviewAction("accept")}
+                    disabled={!canAccept}
                     style={{
                       padding: "8px 16px",
                       fontSize: "12px",
@@ -1032,6 +1074,7 @@ export function AdminPartnersView() {
                   <button
                     type="button"
                     onClick={() => setReviewAction("reject")}
+                    disabled={!canReject}
                     style={{
                       padding: "8px 16px",
                       fontSize: "12px",
@@ -1054,6 +1097,7 @@ export function AdminPartnersView() {
                   <button
                     type="button"
                     onClick={() => setReviewAction("pay")}
+                    disabled={status !== "accepted"}
                     style={{
                       padding: "8px 16px",
                       fontSize: "12px",
@@ -1077,7 +1121,7 @@ export function AdminPartnersView() {
                   <button
                     type="button"
                     onClick={handleDeleteSubmit}
-                    disabled={actionLoading}
+                    disabled={actionLoading || status === "paid"}
                     style={{
                       marginLeft: "auto",
                       padding: "8px 14px",
@@ -1141,7 +1185,7 @@ export function AdminPartnersView() {
                     <button
                       type="button"
                       onClick={handleReviewSubmit}
-                      disabled={actionLoading}
+                      disabled={actionLoading || !checklistComplete}
                       style={{
                         alignSelf: "flex-start",
                         padding: "8px 16px",
@@ -1193,7 +1237,7 @@ export function AdminPartnersView() {
                     <button
                       type="button"
                       onClick={handleReviewSubmit}
-                      disabled={actionLoading || !rejectionReason.trim()}
+                      disabled={actionLoading || !rejectionReason.trim() || failedWithoutNote}
                       style={{
                         alignSelf: "flex-start",
                         padding: "8px 16px",

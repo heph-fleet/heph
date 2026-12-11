@@ -43,9 +43,16 @@ export default function AnamnesisDocsPage() {
 
   return (
     <main className="view on">
-      <div className="wrap page doc" style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+      <div
+        className="wrap page doc"
+        style={{ display: "flex", flexDirection: "column", gap: "20px" }}
+      >
         <div>
-          <Link href="/docs" className="btn ghost" style={{ fontSize: "11px", padding: "5px 10px" }}>
+          <Link
+            href="/docs"
+            className="btn ghost"
+            style={{ fontSize: "11px", padding: "5px 10px" }}
+          >
             ← BACK TO DOCS
           </Link>
         </div>
@@ -59,10 +66,9 @@ export default function AnamnesisDocsPage() {
           </h1>
           <p style={{ margin: 0, color: "var(--mut)", lineHeight: 1.65 }}>
             Anamnesis records what autonomous machines actually did in a strictly ordered,
-            hash-chained ledger. Every epoch&apos;s root is anchored to{" "}
-            <code>AnamnesisAnchor</code> on {activeChain.name} (Chain ID {activeChain.id}) so any
-            third party can verify inclusion and chain continuity without trusting HEPH&apos;s
-            operator database alone.
+            hash-chained ledger. Every epoch&apos;s root is anchored to <code>AnamnesisAnchor</code>{" "}
+            on {activeChain.name} (Chain ID {activeChain.id}) so any third party can verify
+            inclusion and chain continuity without trusting HEPH&apos;s operator database alone.
           </p>
         </section>
 
@@ -72,7 +78,8 @@ export default function AnamnesisDocsPage() {
           <p style={{ color: "var(--mut)", fontSize: "13px", lineHeight: 1.65 }}>
             Each record belongs to a single machine <code>bytes32</code> ID and increments{" "}
             <code>seq</code> contiguously from <code>1</code>. Payloads are canonicalized using RFC
-            8785 deterministic JSON and salted with a private 32-byte per-record salt before hashing.
+            8785 deterministic JSON and salted with a private 32-byte per-record salt before
+            hashing.
           </p>
           <pre
             style={{
@@ -99,12 +106,23 @@ recordHash  = keccak256(abi.encode(version, machineId, seq, prevHash, timestamp,
         <section className="card">
           <h2 style={{ marginTop: 0 }}>2. Event Taxonomy &amp; Evidence Levels</h2>
           <p style={{ color: "var(--mut)", fontSize: "13px", lineHeight: 1.65 }}>
-            All 10 recorded event types carry <code>evidence = enforced</code>{" "}
-            (derived from indexed smart contract logs on Robinhood Chain or enforced backend/Sentinel
-            policy evaluations). Hardware-attested (<code>attested</code>) and unsigned telemetry (
-            <code>reported</code>) enums are reserved for future network extensions.
+            Event types 1–10 carry <code>evidence = enforced</code> (derived from indexed smart
+            contract logs on Robinhood Chain or enforced backend/Sentinel policy evaluations). HEPH
+            v1.7 Histor adds witness events: <code>FIRMWARE_REPORTED</code> and{" "}
+            <code>HEALTH_REPORT</code> are <code>attested</code> (signed by the machine&apos;s own
+            software witness key; HEPH checks signature, order and time, not the content), while key
+            registrations and rejections are <code>enforced</code>. <code>reported</code> is
+            reserved.
           </p>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "8px", fontFamily: "var(--m)", fontSize: "12px" }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+              gap: "8px",
+              fontFamily: "var(--m)",
+              fontSize: "12px",
+            }}
+          >
             {eventTypes.map(([name, code]) => (
               <div
                 key={name}
@@ -126,7 +144,9 @@ recordHash  = keccak256(abi.encode(version, machineId, seq, prevHash, timestamp,
         {/* 3. Two-Tier Merkle & Urgent Anchoring */}
         <section className="card">
           <h2 style={{ marginTop: 0 }}>3. Two-Tier Merkle Tree &amp; Urgent Freeze Anchoring</h2>
-          <ul style={{ color: "var(--mut)", fontSize: "13px", lineHeight: 1.75, paddingLeft: "18px" }}>
+          <ul
+            style={{ color: "var(--mut)", fontSize: "13px", lineHeight: 1.75, paddingLeft: "18px" }}
+          >
             <li>
               <strong>Per-Machine Tier:</strong> Leaves in an epoch for machine <code>m</code> are{" "}
               <code>recordHash</code> values folded with OpenZeppelin-compatible sorted-pair{" "}
@@ -145,8 +165,8 @@ recordHash  = keccak256(abi.encode(version, machineId, seq, prevHash, timestamp,
             </li>
             <li>
               <strong>Urgent SLA (&le; 60s):</strong> Any <code>FROZEN</code>,{" "}
-              <code>POLICY_UPDATED</code>, or freeze-mode <code>SENTINEL_TRIGGER</code>{" "}
-              event triggers an immediate epoch seal so critical safety events are committed on-chain
+              <code>POLICY_UPDATED</code>, or freeze-mode <code>SENTINEL_TRIGGER</code> event
+              triggers an immediate epoch seal so critical safety events are committed on-chain
               within 60 seconds.
             </li>
           </ul>
@@ -156,12 +176,11 @@ recordHash  = keccak256(abi.encode(version, machineId, seq, prevHash, timestamp,
         <section className="card">
           <h2 style={{ marginTop: 0 }}>4. Honest Finality Progression &amp; Crypto-Shredding</h2>
           <p style={{ color: "var(--mut)", fontSize: "13px", lineHeight: 1.65 }}>
-            Every record tracks honest finality across four stages:{" "}
-            <code>Recorded</code> &rarr; <code>Anchored</code> &rarr;{" "}
-            <code>Posted to Ethereum</code> &rarr; <code>Final</code>. Under GDPR Article 17 /
-            operator erasure, deleting a record&apos;s secret salt destroys the payload preimage and
-            appends a <code>CORRECTION</code> record without breaking surrounding hash-chain or Merkle
-            proofs.
+            Every record tracks honest finality across four stages: <code>Recorded</code> &rarr;{" "}
+            <code>Anchored</code> &rarr; <code>Posted to Ethereum</code> &rarr; <code>Final</code>.
+            Under GDPR Article 17 / operator erasure, deleting a record&apos;s secret salt destroys
+            the payload preimage and appends a <code>CORRECTION</code> record without breaking
+            surrounding hash-chain or Merkle proofs.
           </p>
         </section>
 
@@ -202,7 +221,10 @@ GET  /v1/memory/:machineId/export      # SIWE auth (raw payload + salts as JSONL
         </section>
 
         {/* 6. Disclaimers */}
-        <section className="panel" style={{ fontSize: "12px", color: "var(--mut)", lineHeight: 1.65 }}>
+        <section
+          className="panel"
+          style={{ fontSize: "12px", color: "var(--mut)", lineHeight: 1.65 }}
+        >
           <strong>Disclosures:</strong> Robinhood Chain is a rollup at Stage 0; see L2BEAT for its
           trust assumptions. Designed to support machine logging requirements. Not legal advice.
         </section>

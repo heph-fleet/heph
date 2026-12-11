@@ -2,12 +2,15 @@ import "dotenv/config";
 import { createConfig } from "@ponder/core";
 import { getAbiItem, http } from "viem";
 import { defaultChain, getActiveChainId } from "@heph/shared/chains";
+import { ACCOUNT_V2_FIRST_BLOCK } from "@heph/shared/config/account-v2";
 import {
   burnVaultAbi,
   findContractAddress,
   fleetSubscriptionAbi,
   hephAccountAbi,
   hephAccountFactoryAbi,
+  hephAccountFactoryV2Abi,
+  hephAccountV2Abi,
   hephHookAbi,
   hephPaymasterAbi,
   hephRouterAbi,
@@ -54,6 +57,10 @@ const accountFactoryAddress = getContract(
   "HephAccountFactory",
   "0x9999999999999999999999999999999999999999",
 );
+const accountFactoryV2Address = getContract(
+  "HephAccountFactoryV2",
+  "0xcccc000000000000000000000000000000000003",
+);
 const routerAddress = getContract("HephRouter", "0x2222222222222222222222222222222222222222");
 const hookAddress = getContract("HephHook", "0x3333333333333333333333333333333333333333");
 const stakeAddress = getContract("HephStake", "0x4444444444444444444444444444444444444444");
@@ -76,8 +83,7 @@ const passportBroadcasterAddress = getContract(
   "0xbbbb000000000000000000000000000000000002",
 );
 
-const defaultStartBlock =
-  chainId === 4663 ? 107813662 : chainId === 46630 ? 149295800 : 0;
+const defaultStartBlock = chainId === 4663 ? 107813662 : chainId === 46630 ? 149295800 : 0;
 // A zero start-block is forbidden on public chains.
 // START_BLOCK must equal the deploy block on mainnet.
 if (chainId !== 31337 && !process.env.START_BLOCK && defaultStartBlock === 0) {
@@ -86,6 +92,9 @@ if (chainId !== 31337 && !process.env.START_BLOCK && defaultStartBlock === 0) {
   );
 }
 const startBlock = Number(process.env.START_BLOCK ?? defaultStartBlock);
+
+// V2 accounts did not exist before this block, so their events are not searched earlier.
+const accountV2StartBlock = Math.max(startBlock, ACCOUNT_V2_FIRST_BLOCK[chainId] ?? 0);
 
 // Ensure search_path matches PONDER_SCHEMA (default: ponder) on DATABASE_URL
 const ponderSchema = process.env.PONDER_SCHEMA ?? "ponder";
@@ -146,6 +155,22 @@ export default createConfig({
       abi: hephAccountFactoryAbi,
       address: accountFactoryAddress,
       startBlock,
+    },
+    HephAccountV2: {
+      network: "robinhoodChain",
+      abi: hephAccountV2Abi,
+      factory: {
+        address: accountFactoryV2Address,
+        event: getAbiItem({ abi: hephAccountFactoryV2Abi, name: "AccountCreated" }),
+        parameter: "account",
+      },
+      startBlock: accountV2StartBlock,
+    },
+    HephAccountFactoryV2: {
+      network: "robinhoodChain",
+      abi: hephAccountFactoryV2Abi,
+      address: accountFactoryV2Address,
+      startBlock: accountV2StartBlock,
     },
     HephRouter: {
       network: "robinhoodChain",

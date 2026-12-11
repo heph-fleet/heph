@@ -15,6 +15,7 @@ import {
   ANAMNESIS_RECORD_VERSION,
   EVENT_NAME_BY_CODE,
   EVIDENCE_LEVEL,
+  evidenceForEventType,
   ZERO_BYTES32,
   canonicalizeJson,
   computeOffchainSourceRef,
@@ -98,6 +99,7 @@ export interface MemoryWriterStore {
 }
 
 export interface MemoryWriterTx {
+  /** A record is unique per machine and source: one log may be a record on each machine it concerns. */
   findBySourceRef(sourceRef: Hex): Promise<{ seq: number; recordHash: Hex } | null>;
   getLatestRecord(machineId: Hex): Promise<{ seq: number; recordHash: Hex } | null>;
   findRecentFreezeOrTriggerSeq(
@@ -271,6 +273,8 @@ export async function appendMemoryRecords(
           }
         }
 
+        // Derived from the event type only, so a candidate can never choose its evidence level.
+        const evidence = evidenceForEventType(item.type);
         const salt = generateSalt();
         const canonicalPayload = canonicalizeJson(enrichedPayload);
         const payloadHash = computePayloadHash(salt, canonicalPayload);
@@ -281,7 +285,7 @@ export async function appendMemoryRecords(
           prevHash,
           timestamp: BigInt(item.timestamp),
           type: item.type,
-          evidence: EVIDENCE_LEVEL.ENFORCED,
+          evidence,
           sourceRef: normSourceRef,
           payloadHash,
         });
@@ -296,7 +300,7 @@ export async function appendMemoryRecords(
           timestamp: item.timestamp,
           type: item.type,
           typeName: EVENT_NAME_BY_CODE[item.type],
-          evidence: EVIDENCE_LEVEL.ENFORCED,
+          evidence,
           sourceRef: normSourceRef,
           payloadHash,
           summary: item.summary,
@@ -750,68 +754,85 @@ export async function fetchOnchainMemoryCandidates(params: {
     }
   }
 
-  // 4. HephAccount Executed USDG transfers (Machine Pay settled transfers — batched in chunks of 50)
+  // 4. Machine account USDG payments (`Executed` transfers, and `Paid` of HephAccountV2)
+  // (Machine Pay settled transfers, read in chunks of 50 accounts)
   const accountList = Array.from(accountToMachine.keys()) as Address[];
   if (accountList.length > 0 && usdgAddr) {
-    const executedAbiItem = hephAccountAbi.find(
-      (item) => item.type === "event" && item.name === "Executed",
-    );
-    if (executedAbiItem) {
-      const ACCOUNT_CHUNK_SIZE = 50;
-      for (let i = 0; i < accountList.length; i += ACCOUNT_CHUNK_SIZE) {
-        const chunk = accountList.slice(i, i + ACCOUNT_CHUNK_SIZE);
-        const logs = await client.getLogs({
-          address: chunk.length === 1 ? chunk[0] : chunk,
-          fromBlock,
-          toBlock,
+    const ACCOUNT_CHUNK_SIZE = 50;
+    for (let i = 0; i < accountList.length; i += ACCOUNT_CHUNK_SIZE) {
+      const chunk = accountList.slice(i, i + ACCOUNT_CHUNK_SIZE);
+      const logs = await client.getLogs({
+        address: chunk.length === 1 ? chunk[0] : chunk,
+        fromBlock,
+        toBlock,
+      });
+
+      for (const log of logs) {
+        const machineId = accountToMachine.get(log.address.toLowerCase());
+        if (!machineId || !shouldKeep(machineId)) continue;
+
+        const payment = readAccountPayment(log, usdgAddr);
+        if (!payment) continue;
+        const [recipient, amountRaw] = payment;
+        const amountUsdg = formatUnits(amountRaw, 6);
+        const timestamp = await getBlockTimestamp(log.blockNumber);
+        const logIndex = Number(log.logIndex ?? 0);
+
+        candidates.push({
+          machineId,
+          timestamp,
+          type: ANAMNESIS_EVENT_TYPE.PAYMENT_SETTLED,
+          sourceRef: computeOnchainSourceRef(chainId, log.transactionHash, logIndex),
+          txHash: log.transactionHash,
+          logIndex,
+          blockNumber: Number(log.blockNumber ?? 0n),
+          payload: {
+            amountUsdg,
+            recipient: recipient.toLowerCase(),
+            txHash: log.transactionHash.toLowerCase(),
+            rail: "erc4337-paymaster",
+          },
+          summary: `Paid $${amountUsdg} USDG to ${recipient.slice(0, 10)}...`,
         });
-
-        for (const log of logs) {
-          const machineId = accountToMachine.get(log.address.toLowerCase());
-          if (!machineId || !shouldKeep(machineId)) continue;
-
-          let decoded: ReturnType<typeof decodeEventLog<typeof hephAccountAbi>>;
-          try {
-            decoded = decodeEventLog({ abi: hephAccountAbi, data: log.data, topics: log.topics });
-          } catch {
-            continue;
-          }
-          if (decoded.eventName !== "Executed") continue;
-          if (decoded.args.dest.toLowerCase() !== usdgAddr) continue;
-
-          try {
-            const call = decodeFunctionData({ abi: erc20Abi, data: decoded.args.data });
-            if (call.functionName !== "transfer") continue;
-            const [recipient, amountRaw] = call.args;
-            const amountUsdg = formatUnits(amountRaw, 6);
-            const timestamp = await getBlockTimestamp(log.blockNumber);
-            const logIndex = Number(log.logIndex ?? 0);
-
-            candidates.push({
-              machineId,
-              timestamp,
-              type: ANAMNESIS_EVENT_TYPE.PAYMENT_SETTLED,
-              sourceRef: computeOnchainSourceRef(chainId, log.transactionHash, logIndex),
-              txHash: log.transactionHash,
-              logIndex,
-              blockNumber: Number(log.blockNumber ?? 0n),
-              payload: {
-                amountUsdg,
-                recipient: recipient.toLowerCase(),
-                txHash: log.transactionHash.toLowerCase(),
-                rail: "erc4337-paymaster",
-              },
-              summary: `Paid $${amountUsdg} USDG to ${recipient.slice(0, 10)}...`,
-            });
-          } catch {
-            // Non-ERC20 transfer call: ignored for PAYMENT_SETTLED
-          }
-        }
       }
     }
   }
 
   return candidates;
+}
+
+/** `HephAccountV2.pay`: the account's own, capped payment. */
+const accountV2PaidEvent = parseAbiItem(
+  "event Paid(address indexed recipient, uint256 amount, uint256 indexed day, uint256 paidToday)",
+);
+
+/**
+ * The recipient and amount of a USDG payment a machine account made, from one of its logs:
+ * a `transfer` it executed, or the `Paid` event of `HephAccountV2`. Null for anything else.
+ */
+export function readAccountPayment(
+  log: { data: Hex; topics: [] | [Hex, ...Hex[]] },
+  usdgAddress: string,
+): readonly [Address, bigint] | null {
+  try {
+    const { args } = decodeEventLog({
+      abi: [accountV2PaidEvent],
+      data: log.data,
+      topics: log.topics,
+    });
+    return [args.recipient, args.amount];
+  } catch {
+    // Not `Paid`.
+  }
+  try {
+    const decoded = decodeEventLog({ abi: hephAccountAbi, data: log.data, topics: log.topics });
+    if (decoded.eventName !== "Executed") return null;
+    if (decoded.args.dest.toLowerCase() !== usdgAddress.toLowerCase()) return null;
+    const call = decodeFunctionData({ abi: erc20Abi, data: decoded.args.data });
+    return call.functionName === "transfer" ? call.args : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -835,8 +856,8 @@ export function createPgMemoryWriterStore(
         const txAdapter: MemoryWriterTx = {
           async findBySourceRef(sourceRef: Hex) {
             const res = await client.query<{ seq: number; record_hash: string }>(
-              `SELECT seq, record_hash FROM "${APP_SCHEMA}".memory_records WHERE source_ref = $1 LIMIT 1`,
-              [sourceRef.toLowerCase()],
+              `SELECT seq, record_hash FROM "${APP_SCHEMA}".memory_records WHERE machine_id = $1 AND source_ref = $2 LIMIT 1`,
+              [machineId.toLowerCase(), sourceRef.toLowerCase()],
             );
             const row = res.rows[0];
             return row
@@ -884,7 +905,7 @@ export function createPgMemoryWriterStore(
               `INSERT INTO "${APP_SCHEMA}".memory_records
                (id, version, machine_id, seq, prev_hash, record_hash, timestamp, type, type_name, evidence, source_ref, payload_hash, summary, tx_hash, log_index, block_number)
                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
-               ON CONFLICT (source_ref) DO NOTHING`,
+               ON CONFLICT (machine_id, source_ref) DO NOTHING`,
               [
                 record.id,
                 record.version,
@@ -1078,10 +1099,13 @@ export function createInMemoryWriterStore(): MemoryWriterStore & {
     records,
     salts,
     outbox,
-    async withMachineTransaction<T>(_machineId: Hex, fn: (tx: MemoryWriterTx) => Promise<T>) {
+    async withMachineTransaction<T>(machineId: Hex, fn: (tx: MemoryWriterTx) => Promise<T>) {
       const tx: MemoryWriterTx = {
         async findBySourceRef(sourceRef) {
-          const found = records.find((r) => r.sourceRef === sourceRef.toLowerCase());
+          const found = records.find(
+            (r) =>
+              r.machineId === machineId.toLowerCase() && r.sourceRef === sourceRef.toLowerCase(),
+          );
           return found ? { seq: found.seq, recordHash: found.recordHash } : null;
         },
         async getLatestRecord(mid) {
@@ -1100,7 +1124,12 @@ export function createInMemoryWriterStore(): MemoryWriterStore & {
           return matches.length > 0 ? matches[matches.length - 1].seq : null;
         },
         async insertRecord({ record, canonicalPayload, salt }) {
-          if (records.some((r) => r.sourceRef === record.sourceRef)) return false;
+          if (
+            records.some(
+              (r) => r.machineId === record.machineId && r.sourceRef === record.sourceRef,
+            )
+          )
+            return false;
           records.push(record);
           salts.set(record.id, { canonicalPayload, salt, shredded: false });
           return true;

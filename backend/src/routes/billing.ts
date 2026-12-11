@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { getCookie } from "hono/cookie";
 import { isAddress, type Address } from "viem";
-import { APP_SCHEMA, pool } from "../db/connection";
+import { APP_SCHEMA, PONDER_SQL, pool } from "../db/connection";
 import { getSessionUser } from "./auth";
 
 const billingRoute = new Hono();
@@ -92,7 +92,7 @@ billingRoute.get("/subscription/:operator", async (c) => {
   let machineCount = 0;
   try {
     const res = await pool.query(
-      `select count(*)::int as count from ponder.machines where lower(operator) = $1`,
+      `select count(*)::int as count from ${PONDER_SQL}.machines where lower(operator) = $1`,
       [normalized],
     );
     machineCount = res.rows[0]?.count ?? 0;
@@ -142,8 +142,8 @@ billingRoute.get("/quota/:operator", async (c) => {
 
   try {
     const res = await pool.query(
-      `select coalesce(sum(usdg_out), 0)::text as total from ponder.swaps s
-       join ponder.machines m on s.machine_id = m.id
+      `select coalesce(sum(usdg_out), 0)::text as total from ${PONDER_SQL}.swaps s
+       join ${PONDER_SQL}.machines m on s.machine_id = m.id
        where lower(m.operator) = $1 and s.block_timestamp >= $2`,
       [normalized, startOfMonth],
     );

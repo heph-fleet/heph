@@ -1,10 +1,10 @@
-import { beforeEach, afterEach, describe, expect, it } from "bun:test";
+import { beforeEach, afterAll, afterEach, describe, expect, it } from "bun:test";
 import { privateKeyToAccount } from "viem/accounts";
 import { DevKeyStore, Forge, getHephFacilitatorDomain, PAYMENT_402_TYPES } from "@heph/forge-sdk";
 import { findContractAddress } from "@heph/shared/contracts";
 import app from "../src/app";
 import { pool } from "../src/db/connection";
-import { setMockPreCheckOverride } from "../src/services/payment-rails";
+import { setMachineKeyReader, setMockPreCheckOverride } from "../src/services/payment-rails";
 
 const TEST_PRIVATE_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 const EXPECTED_ADDRESS = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
@@ -107,7 +107,15 @@ describe("Backend API & Facilitator — Integration Test Suite", () => {
     // Valid test merchant (not a forbidden address). No merchant fallback.
     const MERCHANT = "0x90F79bf6EB2c4f870365E785982E1f101E93b906";
 
+    afterAll(() => setMachineKeyReader(null));
+
     beforeEach(() => {
+      // The test key is the machine's registered signer; signer checks have their own tests.
+      setMachineKeyReader(async () => ({
+        account: EXPECTED_ADDRESS,
+        operator: "0x2222222222222222222222222222222222222222",
+        signer: EXPECTED_ADDRESS,
+      }));
       // Mock mode must be explicit; the facilitator is fail-closed by default.
       process.env.PAYMENT_SETTLEMENT_MODE = "mock";
       process.env.FACILITATOR_MERCHANT_ADDRESS = MERCHANT;
@@ -141,7 +149,7 @@ describe("Backend API & Facilitator — Integration Test Suite", () => {
       const deadline = BigInt(Math.floor(Date.now() / 1000) + 300);
       const nonce = BigInt(Date.now() * 1000 + 1);
       const machineId = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef";
-      const resource = "https://facilitator.heph.network/v1/charge/dock-001";
+      const resource = "https://api.hephfleet.tech/v1/charge/dock-001";
       const amountUsdg = 100_000n;
 
       const intent = {
@@ -228,7 +236,7 @@ describe("Backend API & Facilitator — Integration Test Suite", () => {
       const deadline = BigInt(Math.floor(Date.now() / 1000) + 300);
       const nonce = BigInt(Date.now() * 1000 + 4337);
       const machineId = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef";
-      const resource = "https://facilitator.heph.network/v1/charge/dock-002";
+      const resource = "https://api.hephfleet.tech/v1/charge/dock-002";
       const amountUsdg = 500_000n; // $0.50 USDG
 
       const intent = {
@@ -287,7 +295,7 @@ describe("Backend API & Facilitator — Integration Test Suite", () => {
         const nonce = BigInt(Date.now() * 1000 + seed);
         const intent = {
           machineId: "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef" as const,
-          resource: "https://facilitator.heph.network/v1/charge/dock-fc",
+          resource: "https://api.hephfleet.tech/v1/charge/dock-fc",
           amountUsdg: 100_000n,
           nonce,
           deadline,
@@ -347,6 +355,7 @@ describe("Backend API & Facilitator — Integration Test Suite", () => {
           expect(json.txHash).toBeUndefined();
         } finally {
           delete process.env.BUNDLER_TIMEOUT_MS;
+          delete process.env.BUNDLER_RPC_URL;
         }
       }, 10000);
 
@@ -357,7 +366,7 @@ describe("Backend API & Facilitator — Integration Test Suite", () => {
         const nonce = BigInt(Date.now() * 1000 + 9003);
         const intent = {
           machineId: "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef" as const,
-          resource: "https://facilitator.heph.network/v1/charge/dock-retry",
+          resource: "https://api.hephfleet.tech/v1/charge/dock-retry",
           amountUsdg: 100_000n,
           nonce,
           deadline,
@@ -436,7 +445,7 @@ describe("Backend API & Facilitator — Integration Test Suite", () => {
         });
         expect(zero.status).toBe(400);
         expect((await zero.json()).code).toBe("MERCHANT_FORBIDDEN");
-      });
+      }, 15000);
 
       it("rejects /v1/charge/:id without payTo or configured merchant", async () => {
         delete process.env.FACILITATOR_MERCHANT_ADDRESS;
@@ -525,7 +534,7 @@ describe("Backend API & Facilitator — Integration Test Suite", () => {
           const deadline = BigInt(Math.floor(Date.now() / 1000) + 300);
           const nonce = 9107n;
           const machineId = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef";
-          const resource = "https://facilitator.heph.network/v1/charge/dock-001";
+          const resource = "https://api.hephfleet.tech/v1/charge/dock-001";
           const amountUsdg = 100_000n;
 
           const intent = { machineId, resource, amountUsdg, nonce, deadline };

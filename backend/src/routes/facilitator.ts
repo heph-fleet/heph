@@ -2,9 +2,11 @@ import { Hono } from "hono";
 import { type Address, type Hash, type Hex } from "viem";
 import { defaultChain, isPublicChainId } from "@heph/shared/chains";
 import { findContractAddress } from "@heph/shared/contracts";
+import { getPublicBaseUrl } from "../lib/origins";
 import {
   SettlementError,
   assertValidMerchant,
+  authorizeMachineSigner,
   detectPaymentRailCapability,
   executePaymentSettlement,
   isPaymentNonceSettled,
@@ -64,6 +66,34 @@ const defaultRouter = resolveContractAddress(
 );
 const defaultUsdg = resolveContractAddress("USDG", "0x4444444444444444444444444444444444444444");
 
+/** Authorises the recovered signer, or returns the refusal to send back. */
+async function authorizeOrRefuse(
+  machineId: Hash,
+  signer: Address,
+  machineAccount?: Address,
+): Promise<
+  | { ok: true; account: Address; operator: Address }
+  | { ok: false; code: string; error: string; status: 400 | 403 | 409 | 501 | 502 | 503 }
+> {
+  try {
+    return { ok: true, ...(await authorizeMachineSigner({ machineId, signer, machineAccount })) };
+  } catch (err) {
+    if (err instanceof SettlementError) {
+      return { ok: false, code: err.code, error: err.message, status: err.httpStatus };
+    }
+    console.error(
+      "[HEPH Facilitator] Signer check failed:",
+      err instanceof Error ? err.message : String(err),
+    );
+    return {
+      ok: false,
+      code: "SETTLEMENT_UNAVAILABLE",
+      error: "The machine signer could not be verified.",
+      status: 503,
+    };
+  }
+}
+
 /**
  * Detects the on-chain USDG payment rail capability (EIP-3009 vs Paymaster)
  */
@@ -103,7 +133,7 @@ facilitatorRoute.get("/charge/:id", (c) => {
         maxAmountRequired: amount,
         asset: defaultUsdg,
         payTo,
-        resource: `https://facilitator.heph.network/v1/charge/${id}`,
+        resource: `${getPublicBaseUrl(c.req.raw)}/v1/charge/${id}`,
         description: `HEPH autonomous charging for hardware id: ${id}`,
         mimeType: "application/json",
         maxTimeoutSeconds: 300,
@@ -169,8 +199,21 @@ facilitatorRoute.post("/charge", async (c) => {
     verifyingContract: defaultRouter,
   });
 
-  if (!verifyResult.valid) {
+  if (!verifyResult.valid || !verifyResult.recoveredAddress) {
     return c.json({ valid: false, error: verifyResult.error, code: "INVALID_SIGNATURE" }, 400);
+  }
+
+  // Nothing below may be recorded or acted upon for a signer the machine does not use.
+  const authorization = await authorizeOrRefuse(
+    body.intent.machineId,
+    verifyResult.recoveredAddress,
+    body.machineAccount,
+  );
+  if (!authorization.ok) {
+    return c.json(
+      { valid: false, error: authorization.error, code: authorization.code },
+      authorization.status,
+    );
   }
 
   // 2. Perform pre-checks (registration, freeze, caps, balance)
@@ -178,7 +221,7 @@ facilitatorRoute.post("/charge", async (c) => {
     const preCheck = await verifyMachinePreChecks({
       machineId: body.intent.machineId,
       amountUsdg: BigInt(body.intent.amountUsdg),
-      machineAccount: body.machineAccount,
+      machineAccount: authorization.account,
     });
 
     // Sentinel Autonomous Watchdog evaluation
@@ -239,7 +282,8 @@ facilitatorRoute.post("/charge", async (c) => {
     });
   } catch (err) {
     if (err instanceof SettlementError) {
-      recordPaymentRejection(body.intent.machineId, err.code);
+      // An unavailable service is not the machine's fault and must not count against it.
+      if (err.httpStatus !== 503) recordPaymentRejection(body.intent.machineId, err.code);
       if (
         err.code === "CAP_EXCEEDED_PER_TX" ||
         err.code === "CAP_EXCEEDED_DAILY" ||
@@ -317,15 +361,27 @@ facilitatorRoute.post("/verify", async (c) => {
     verifyingContract: defaultRouter,
   });
 
-  if (!result.valid) {
+  if (!result.valid || !result.recoveredAddress) {
     return c.json({ valid: false, error: result.error }, 400);
+  }
+
+  const authorization = await authorizeOrRefuse(
+    body.intent.machineId,
+    result.recoveredAddress,
+    body.machineAccount,
+  );
+  if (!authorization.ok) {
+    return c.json(
+      { valid: false, error: authorization.error, code: authorization.code },
+      authorization.status,
+    );
   }
 
   try {
     const preCheck = await verifyMachinePreChecks({
       machineId: body.intent.machineId,
       amountUsdg: BigInt(body.intent.amountUsdg),
-      machineAccount: body.machineAccount,
+      machineAccount: authorization.account,
     });
 
     return c.json({
@@ -340,12 +396,14 @@ facilitatorRoute.post("/verify", async (c) => {
     if (err instanceof SettlementError) {
       return c.json({ valid: false, error: err.message, code: err.code }, err.httpStatus);
     }
-    return c.json({
-      valid: true,
-      machineId: body.intent.machineId,
-      amountUsdg: body.intent.amountUsdg,
-      signer: result.recoveredAddress,
-    });
+    return c.json(
+      {
+        valid: false,
+        error: "The machine state could not be verified.",
+        code: "SETTLEMENT_UNAVAILABLE",
+      },
+      503,
+    );
   }
 });
 
@@ -366,7 +424,6 @@ facilitatorRoute.post("/settle", async (c) => {
     rail?: "eip3009" | "erc4337-paymaster";
     machineAccount?: Address;
     merchantAddress?: Address;
-    txHash?: Hash;
   }>();
 
   if (!body.intent || !body.signature) {
@@ -404,17 +461,30 @@ facilitatorRoute.post("/settle", async (c) => {
     return c.json({ status: "failed", error: verifyResult.error }, 400);
   }
 
+  const authorization = await authorizeOrRefuse(
+    body.intent.machineId,
+    verifyResult.recoveredAddress,
+    body.machineAccount,
+  );
+  if (!authorization.ok) {
+    return c.json(
+      { status: "failed", error: authorization.error, code: authorization.code },
+      authorization.status,
+    );
+  }
+
   // 3. Pre-checks and Sentinel Autonomous Watchdog evaluation
   let preCheck: Awaited<ReturnType<typeof verifyMachinePreChecks>> | undefined;
   try {
     preCheck = await verifyMachinePreChecks({
       machineId: body.intent.machineId,
       amountUsdg: BigInt(body.intent.amountUsdg),
-      machineAccount: body.machineAccount,
+      machineAccount: authorization.account,
     });
   } catch (err) {
     if (err instanceof SettlementError) {
-      recordPaymentRejection(body.intent.machineId, err.code);
+      // An unavailable service is not the machine's fault and must not count against it.
+      if (err.httpStatus !== 503) recordPaymentRejection(body.intent.machineId, err.code);
       if (
         err.code === "CAP_EXCEEDED_PER_TX" ||
         err.code === "CAP_EXCEEDED_DAILY" ||
@@ -436,12 +506,21 @@ facilitatorRoute.post("/settle", async (c) => {
         err.httpStatus,
       );
     }
+    return c.json(
+      {
+        status: "failed",
+        error: "The machine state could not be verified.",
+        code: "SETTLEMENT_UNAVAILABLE",
+        requestId: facilitatorRequestId,
+      },
+      503,
+    );
   }
 
   const sentinelEval = await evaluatePaymentAttempt({
     machineId: body.intent.machineId,
-    machineAccount: preCheck?.account ?? body.machineAccount,
-    operator: preCheck?.operator,
+    machineAccount: authorization.account,
+    operator: preCheck.operator,
     amountUsdg: BigInt(body.intent.amountUsdg),
     recipient: body.merchantAddress ?? "0x0000000000000000000000000000000000000000",
     dailyCap: preCheck?.dailyCap,
@@ -484,10 +563,9 @@ facilitatorRoute.post("/settle", async (c) => {
       signerAddress: verifyResult.recoveredAddress,
       verifyingContract: defaultRouter,
       rail: body.rail,
-      machineAccount: body.machineAccount,
+      machineAccount: authorization.account,
       merchantAddress:
         body.merchantAddress ?? (process.env.FACILITATOR_MERCHANT_ADDRESS as Address),
-      txHash: body.txHash,
     });
 
     clearPaymentRejections(body.intent.machineId);

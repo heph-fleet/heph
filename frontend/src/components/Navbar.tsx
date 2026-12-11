@@ -1,18 +1,20 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useWallet } from "@/providers/WalletContext";
 import { useTheme, THEMES } from "@/providers/ThemeContext";
 import { useScrollLock } from "@/lib/useScrollLock";
+import { navEntries, isNavActive } from "@/lib/navigation";
+import { NavIcon } from "./NavIcons";
 
 function shorten(addr: string) {
   return `${addr.slice(0, 6)}…${addr.slice(-4)}`;
 }
 
-export function Navbar() {
+export function Navbar({ bazaar = false, stats = false }: { bazaar?: boolean; stats?: boolean }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const isHome = pathname === "/";
@@ -20,14 +22,38 @@ export function Navbar() {
     useWallet();
   const { theme, setTheme } = useTheme();
   const [themeOpen, setThemeOpen] = useState(false);
+  // The open dropdown. "pinned" means it was clicked, so leaving it with the mouse keeps it.
+  const [menu, setMenu] = useState<{ id: string; pinned: boolean } | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
 
   // Lock background scrolling while the theme picker modal or mobile drawer is open
   useScrollLock(themeOpen || mobileOpen);
 
-  // Close mobile drawer on route change
+  // Close the mobile drawer and any dropdown on route change
   useEffect(() => {
     setMobileOpen(false);
+    setMenu(null);
   }, [pathname]);
+
+  // A dropdown closes on Escape (focus returns to its button) and on a click elsewhere
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const group = navRef.current?.querySelector(`[data-group="${menu.id}"]`);
+      if (group?.contains(document.activeElement)) group.querySelector("button")?.focus();
+      setMenu(null);
+    };
+    const onPointer = (e: PointerEvent) => {
+      if (!navRef.current?.contains(e.target as Node)) setMenu(null);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPointer);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPointer);
+    };
+  }, [menu]);
 
   // Close theme modal or mobile drawer on ESC key
   useEffect(() => {
@@ -42,19 +68,13 @@ export function Navbar() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [themeOpen, mobileOpen]);
 
-  const navLinks = [
-    { href: "/#rules", label: "Protocol" },
-    { href: "/#tiers", label: "Tiers" },
-    { href: "/token", label: "$HEPH" },
-    { href: "/map", label: "Map" },
-    { href: "/passport", label: "Passport" },
-    { href: "/anamnesis", label: "Memory" },
-    { href: "/partners", label: "Partners" },
-    { href: "/fleet", label: "Fleet Pro" },
-    { href: "/stake", label: "Stake" },
-    { href: "/burn", label: "Burn" },
-    { href: "/docs", label: "Docs" },
-  ];
+  function closeAll() {
+    setMobileOpen(false);
+    setMenu(null);
+  }
+
+  const swarm = isHome ? "swarm-target" : "";
+  const swarmStage = isHome ? "header-item" : undefined;
 
   return (
     <>
@@ -87,25 +107,86 @@ export function Navbar() {
           {/* Navigation */}
           <nav
             id="nv"
+            ref={navRef}
             className={`heph-nav ${mobileOpen ? "open" : ""}`}
             aria-label="Main navigation"
           >
-            {navLinks.map((link) => {
-              const isPageActive =
-                link.href === pathname ||
-                (link.href === "/passport" &&
-                  (pathname.startsWith("/passport") || pathname.startsWith("/machines")));
+            {navEntries(bazaar, stats).map((entry) => {
+              if (entry.kind === "link") {
+                const active = isNavActive(entry.href, pathname);
+                return (
+                  <Link
+                    key={entry.href}
+                    href={entry.href}
+                    aria-current={active ? "page" : undefined}
+                    className={`nav-top ${active ? "active" : ""} ${swarm}`.trim()}
+                    data-swarm-stage={swarmStage}
+                    onClick={closeAll}
+                  >
+                    <NavIcon name={entry.icon} />
+                    {entry.label}
+                  </Link>
+                );
+              }
+              const open = menu?.id === entry.id;
+              const here = entry.items.some((item) => isNavActive(item.href, pathname));
               return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  aria-current={isPageActive ? "page" : undefined}
-                  className={`${isPageActive ? "active" : ""} ${isHome ? "swarm-target" : ""}`.trim()}
-                  data-swarm-stage={isHome ? "header-item" : undefined}
-                  onClick={() => setMobileOpen(false)}
+                <div
+                  key={entry.id}
+                  data-group={entry.id}
+                  className={`nav-group ${open ? "open" : ""} ${here ? "here" : ""}`.trim()}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === "mouse" && !open) {
+                      setMenu({ id: entry.id, pinned: false });
+                    }
+                  }}
+                  onPointerLeave={(e) => {
+                    if (e.pointerType === "mouse") {
+                      setMenu((now) => (now?.id === entry.id && !now.pinned ? null : now));
+                    }
+                  }}
+                  onBlur={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget)) {
+                      setMenu((now) => (now?.id === entry.id ? null : now));
+                    }
+                  }}
                 >
-                  {link.label}
-                </Link>
+                  <button
+                    type="button"
+                    className={`nav-trigger ${swarm}`.trim()}
+                    data-swarm-stage={swarmStage}
+                    aria-expanded={open}
+                    aria-controls={`nav-${entry.id}`}
+                    onClick={() =>
+                      setMenu(open && menu.pinned ? null : { id: entry.id, pinned: true })
+                    }
+                  >
+                    {entry.label}
+                  </button>
+                  <span className="nav-heading">{entry.label}</span>
+                  <div className="nav-menu" id={`nav-${entry.id}`}>
+                    {entry.items.map((item) => {
+                      const active = isNavActive(item.href, pathname);
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          aria-current={active ? "page" : undefined}
+                          className={`nav-item ${active ? "active" : ""}`.trim()}
+                          onClick={closeAll}
+                        >
+                          <span className="nav-tile">
+                            <NavIcon name={item.icon} />
+                          </span>
+                          <span>
+                            <b>{item.label}</b>
+                            <small>{item.hint}</small>
+                          </span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
               );
             })}
 
@@ -114,7 +195,7 @@ export function Navbar() {
               href="https://x.com/heph_ai"
               target="_blank"
               rel="noopener noreferrer"
-              className={`nav-link-x ${isHome ? "swarm-target" : ""}`.trim()}
+              className={`nav-top nav-link-x ${swarm}`.trim()}
               data-swarm-stage={isHome ? "header-item" : undefined}
               title="Follow HEPH on X (@heph_ai)"
               aria-label="Follow HEPH on X (@heph_ai)"
@@ -129,6 +210,7 @@ export function Navbar() {
               >
                 <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
               </svg>
+              <span className="nav-x-text">Follow on X</span>
             </a>
 
             {/* Mobile-only CTA in drawer */}

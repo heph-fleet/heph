@@ -37,11 +37,18 @@ const EXPLORER_FALLBACK: Record<number, string> = {
   46630: "https://explorer.testnet.chain.robinhood.com",
 };
 
+/** Explorers of chains HEPH only reads from; they are not selectable app chains. */
+const EXTERNAL_EXPLORERS: Record<number, string> = {
+  42161: "https://arbiscan.io",
+};
+
 /**
  * Explorer base URL (without trailing slash) for the active chain or a specific chain.
  * The only place explorer URLs are defined; components must not hardcode them.
  */
 export function getExplorerBaseUrl(explicitChainId?: number): string {
+  const external = explicitChainId ? EXTERNAL_EXPLORERS[explicitChainId] : undefined;
+  if (external) return external;
   const chain = getActiveChain(explicitChainId);
   const url =
     chain.blockExplorers?.default.url ?? EXPLORER_FALLBACK[chain.id] ?? EXPLORER_FALLBACK[4663];

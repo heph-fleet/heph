@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { getAdminIdentity, getTeamWallets } from "../lib/admin-auth";
 import { generateSiweNonce } from "../lib/siwe";
 import {
   getCampaignStatus,
@@ -10,39 +11,6 @@ import {
 } from "../services/campaign";
 
 const campaignRoute = new Hono();
-
-// Team admin authentication helper (Secret Key or Team Operator Wallet)
-export function getTeamWallets(): Set<string> {
-  const envAdminWallets = (process.env.HEPH_ADMIN_WALLETS || "")
-    .toLowerCase()
-    .split(",")
-    .map((w) => w.trim())
-    .filter(Boolean);
-
-  return new Set([
-    "0x2222222222222222222222222222222222222222",
-    "0x911bf0fd05a53ec2d06952ee2fca8b17cbea3bad",
-    "0x883a333986124fbf2a66d9a2780a8b185a370d00",
-    "0x1111111111111111111111111111111111111111",
-    ...envAdminWallets,
-  ]);
-}
-
-function checkAdminAuth(c: any): boolean {
-  const adminKey = process.env.ADMIN_API_KEY ?? "heph_admin_local_secret";
-  const authHeader = c.req.header("x-admin-key") || c.req.header("authorization");
-  const adminWallet = c.req.header("x-admin-wallet")?.toLowerCase();
-
-  const KNOWN_TEAM_WALLETS = getTeamWallets();
-
-  if (adminWallet && KNOWN_TEAM_WALLETS.has(adminWallet)) {
-    return true;
-  }
-
-  if (!authHeader) return false;
-  const token = authHeader.replace(/^Bearer\s+/i, "").trim();
-  return token === adminKey;
-}
 
 /**
  * GET /v1/campaign/admin/is-team-wallet
@@ -139,7 +107,7 @@ campaignRoute.get("/community", async (c) => {
  * Admin view: lists submissions with full detail for review.
  */
 campaignRoute.get("/admin/submissions", async (c) => {
-  if (!checkAdminAuth(c)) {
+  if (!getAdminIdentity(c)) {
     return c.json({ ok: false, error: "Unauthorized admin access", code: "UNAUTHORIZED" }, 401);
   }
 
@@ -159,7 +127,7 @@ campaignRoute.get("/admin/submissions", async (c) => {
  * Admin action: approve, reject, or mark paid a submission.
  */
 campaignRoute.post("/admin/review", async (c) => {
-  if (!checkAdminAuth(c)) {
+  if (!getAdminIdentity(c)) {
     return c.json({ ok: false, error: "Unauthorized admin access", code: "UNAUTHORIZED" }, 401);
   }
 

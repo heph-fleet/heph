@@ -16,7 +16,7 @@
       "machineId": "0x3d3e122788f9ef4df923b71b39fea1b162bccc9a97386520290883feeaf4bc4e",
       "account": "0x5f1d9B02222b3aa48Ec81aEb32bF4109EE7f4175",
       "sessionKey": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
-      "agentUri": "https://heph.xyz/agents/ref-001.json"
+      "agentUri": "data:application/json;base64,eyJuYW1lIjoiSEVQSC1SRUYtMDAxIiwibGFiZWwiOiJSZWZlcmVuY2UgRGV2aWNlIMK3IERlbGl2ZXJ5IFJvYm90IiwiZGVzY3JpcHRpb24iOiJIRVBIIFJlZmVyZW5jZSBEZWxpdmVyeSBSb2JvdCBkZW1vbnN0cmF0aW5nIGF1dG9ub21vdXMgcGh5c2ljYWwgbWljcm8tcGF5bWVudHMgYW5kIFRhbG9zIHNwZW5kIGNhcCBwb2xpY2llcyBvbiBSb2Jpbmhvb2QgQ2hhaW4uIiwiaXNSZWZlcmVuY2VEZXZpY2UiOnRydWUsImtleVR5cGUiOiJzb2Z0d2FyZS11bmF0dGVzdGVkIiwibW9kZWwiOiJBdXRvbm9tb3VzIERlbGl2ZXJ5IFVuaXQgR2VuLTIiLCJ2ZXJzaW9uIjoiMS4wLjAiLCJtZW1vcnkiOnsicHJvdG9jb2wiOiJoZXBoLWFuYW1uZXNpcy12MSIsImVuZHBvaW50IjoiL3YxL21lbW9yeSIsInZlcmlmaWVyUGFja2FnZSI6IkBoZXBoL2FuYW1uZXNpcyIsInBvcnRhbFBhdGgiOiIvYW5hbW5lc2lzIn0sImhlcGgiOnsid2l0bmVzc0tleSI6IjB4NzFEOWMxMmZjNmRBRjZhMkM1OGU3RTA3NEIzMUY1REJGNTI3M0QzZCJ9fQ=="
     },
     {
       "alias": "heph-ref-002",
@@ -25,7 +25,7 @@
       "machineId": "0x4af66fd69d3953f6e8c829f0c2d4e3f01dc5ad8c4c359297aa2dc6f2be9e6d4e",
       "account": "0x8E358e4b9135B99e501bA38391076293E7f2457D",
       "sessionKey": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
-      "agentUri": "https://heph.xyz/agents/ref-002.json"
+      "agentUri": "data:application/json;base64,eyJuYW1lIjoiSEVQSC1SRUYtMDAyIiwibGFiZWwiOiJSZWZlcmVuY2UgRGV2aWNlIMK3IEVWIENoYXJnZXIiLCJkZXNjcmlwdGlvbiI6IkhFUEggUmVmZXJlbmNlIEVWIENoYXJnaW5nIFN0YXRpb24gZGVtb25zdHJhdGluZyBhdXRvbm9tb3VzIG1hY2hpbmUgcmV2ZW51ZSBjb2xsZWN0aW9uLCBzZXNzaW9uIGtleXMsIGFuZCBhdXRvLXN3ZWVwaW5nLiIsImlzUmVmZXJlbmNlRGV2aWNlIjp0cnVlLCJrZXlUeXBlIjoic29mdHdhcmUtdW5hdHRlc3RlZCIsIm1vZGVsIjoiU21hcnQgSHlwZXJDaGFyZ2UgU3RhdGlvbiA1MGtXIiwidmVyc2lvbiI6IjEuMC4wIiwibWVtb3J5Ijp7InByb3RvY29sIjoiaGVwaC1hbmFtbmVzaXMtdjEiLCJlbmRwb2ludCI6Ii92MS9tZW1vcnkiLCJ2ZXJpZmllclBhY2thZ2UiOiJAaGVwaC9hbmFtbmVzaXMiLCJwb3J0YWxQYXRoIjoiL2FuYW1uZXNpcyJ9fQ=="
     },
     {
       "alias": "heph-ref-003",
@@ -34,7 +34,7 @@
       "machineId": "0x03335fa3fc66d354bb2a96cb77212b43ad5e8cdd00106c9ab6bfe2118304cf1e",
       "account": "0xCbD0eDdE71Ef8Ba2D04C34d212aF863b8a02616d",
       "sessionKey": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
-      "agentUri": "https://heph.xyz/agents/ref-003.json"
+      "agentUri": "data:application/json;base64,eyJuYW1lIjoiSEVQSC1SRUYtMDAzIiwibGFiZWwiOiJSZWZlcmVuY2UgRGV2aWNlIMK3IERyb25lIiwiZGVzY3JpcHRpb24iOiJIRVBIIFJlZmVyZW5jZSBTdXJ2ZWlsbGFuY2UgJiBEZWxpdmVyeSBEcm9uZSBkZW1vbnN0cmF0aW5nIGVtZXJnZW5jeSByZW1vdGUga2lsbCBzd2l0Y2ggLyBtYWNoaW5lIGZyZWV6ZSBjYXBhYmlsaXR5LiIsImlzUmVmZXJlbmNlRGV2aWNlIjp0cnVlLCJrZXlUeXBlIjoic29mdHdhcmUtdW5hdHRlc3RlZCIsIm1vZGVsIjoiSGV4YWNvcHRlciBTdXJ2ZWlsbGFuY2UgUGxhdGZvcm0iLCJ2ZXJzaW9uIjoiMS4wLjAiLCJtZW1vcnkiOnsicHJvdG9jb2wiOiJoZXBoLWFuYW1uZXNpcy12MSIsImVuZHBvaW50IjoiL3YxL21lbW9yeSIsInZlcmlmaWVyUGFja2FnZSI6IkBoZXBoL2FuYW1uZXNpcyIsInBvcnRhbFBhdGgiOiIvYW5hbW5lc2lzIn19"
     }
   ]
 }

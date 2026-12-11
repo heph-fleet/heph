@@ -2130,14 +2130,17 @@ footer {
   animation: swarm-lock-flash 0.35s ease-out;
 }
 
-/* Above-the-fold Header & Hero remain immediately visible at 0ms for instant paint & headless crawlers */
-header.heph-header.swarm-target,
-header.heph-header .swarm-target,
-section#top.swarm-target,
-section#top .swarm-target {
-  opacity: 1 !important;
-  transform: none !important;
-  pointer-events: auto !important;
+/* Header and hero start hidden too, and are built by the swarm */
+header.heph-header.swarm-target {
+  transform: translateY(-6px) !important;
+}
+
+header.heph-header .swarm-target {
+  transform: translateY(4px) scale(0.98) !important;
+}
+
+section#top.swarm-target {
+  transform: translateY(6px) !important;
 }
 
 header.heph-header.swarm-target.swarm-revealed {
@@ -2211,6 +2214,18 @@ section#top.swarm-target.swarm-revealed {
 
 .mq.swarm-target.swarm-revealed {
   transform: translateY(0) !important;
+}
+
+/* Finished page at once: automated clients, or an animation that never started */
+html.swarm-off .swarm-target.swarm-target {
+  opacity: 1 !important;
+  transform: none !important;
+  pointer-events: auto !important;
+}
+
+html.swarm-off #gl.swarm-bg-target,
+html.swarm-off .spot.swarm-bg-target {
+  opacity: 1 !important;
 }
 
 @keyframes swarm-lock-flash {
@@ -3620,6 +3635,135 @@ pre {
   display: none;
 }
 
+/* Header dropdowns */
+.nav-group {
+  position: relative;
+}
+
+header.heph-header .nav-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--mut);
+  font: 500 13px var(--m);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.nav-trigger::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.15s;
+}
+
+.nav-group.open .nav-trigger::after {
+  transform: translateY(1px) rotate(225deg);
+}
+
+header.heph-header .nav-group.open .nav-trigger {
+  color: var(--ink);
+}
+
+header.heph-header .nav-group.here .nav-trigger {
+  color: var(--hot);
+  border-bottom-color: var(--hot);
+}
+
+.nav-heading,
+.nav-x-text,
+nav.heph-nav .nav-top > .nav-icon {
+  display: none;
+}
+
+.nav-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 13px);
+  left: -6px;
+  width: 278px;
+  padding: 8px;
+  background: var(--bg);
+  border: 1px solid var(--ln);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.18);
+}
+
+.nav-group.open .nav-menu {
+  display: block;
+}
+
+/* Keeps the pointer inside the group on its way from the button to the menu. */
+.nav-menu::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 16px;
+}
+
+/* Corner marks */
+.nav-menu::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--hot), var(--hot)) left top / 9px 2px,
+    linear-gradient(var(--hot), var(--hot)) left top / 2px 9px,
+    linear-gradient(var(--hot), var(--hot)) right top / 9px 2px,
+    linear-gradient(var(--hot), var(--hot)) right top / 2px 9px;
+  background-repeat: no-repeat;
+}
+
+nav.heph-nav a.nav-item {
+  display: flex;
+  gap: 12px;
+  padding: 8px;
+  border: 1px solid transparent;
+  color: var(--ink);
+  white-space: normal;
+}
+
+nav.heph-nav a.nav-item:hover,
+nav.heph-nav a.nav-item:focus-visible,
+nav.heph-nav a.nav-item.active {
+  border-color: var(--hot);
+}
+
+.nav-tile {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--ln);
+  color: var(--hot);
+}
+
+.nav-item b {
+  display: block;
+  font: 700 12.5px var(--m);
+}
+
+.nav-item.active b {
+  color: var(--hot);
+}
+
+.nav-item small {
+  display: block;
+  margin-top: 3px;
+  font: 400 12px var(--s);
+  color: var(--mut);
+}
+
 .bar2 {
   height: 6px;
   background: var(--ln);
@@ -3739,7 +3883,7 @@ pre {
   }
 }
 
-@media (max-width: 1280px) {
+@media (max-width: 1080px) {
   .burger {
     display: inline-flex;
     align-items: center;
@@ -3784,22 +3928,117 @@ pre {
     animation: menu-slide-down 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  header nav a,
-  header.heph-header nav.heph-nav a {
-    min-height: 48px;
+  header.heph-header nav.heph-nav {
+    gap: 0;
+  }
+
+  header.heph-header nav.heph-nav.open {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    column-gap: 8px;
+    row-gap: 8px;
+  }
+
+  .nav-group,
+  .mobile-only-acts {
+    grid-column: 1 / -1;
+  }
+
+  /* The single links follow the groups, side by side. */
+  header.heph-header nav.heph-nav a.nav-top {
+    order: 1;
+    margin-top: 10px;
+  }
+
+  .mobile-only-acts {
+    order: 2;
+  }
+
+  header.heph-header .nav-trigger {
+    display: none;
+  }
+
+  .nav-heading {
+    display: block;
+    margin: 6px 0 8px;
+    font: 700 11px var(--m);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--hot);
+  }
+
+  .nav-heading::before {
+    content: "[ ";
+  }
+
+  .nav-heading::after {
+    content: " ]";
+  }
+
+  .nav-menu,
+  .nav-group.open .nav-menu {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    position: static;
+    width: auto;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: none;
+  }
+
+  .nav-menu::before,
+  .nav-menu::after {
+    display: none;
+  }
+
+  header.heph-header nav.heph-nav a.nav-item,
+  header.heph-header nav.heph-nav a.nav-top {
     display: flex;
     align-items: center;
-    padding: 0 8px;
-    font-size: 15px;
-    font-weight: 600;
-    border-bottom: 1px solid var(--ln);
+    gap: 10px;
+    min-width: 0;
+    min-height: 48px;
+    padding: 0 12px;
+    border: 1px solid var(--ln);
+    color: var(--ink);
+    font: 700 13px var(--m);
     touch-action: manipulation;
   }
 
-  header nav a:hover,
-  header nav a.active {
+  header.heph-header nav.heph-nav a.nav-item.active,
+  header.heph-header nav.heph-nav a.nav-top.active {
     border-color: var(--hot);
     color: var(--hot);
+  }
+
+  .nav-tile {
+    width: auto;
+    height: auto;
+    border: 0;
+  }
+
+  .nav-item small {
+    display: none;
+  }
+
+  .nav-item b {
+    font-size: 13px;
+  }
+
+  nav.heph-nav .nav-top > .nav-icon {
+    display: block;
+    color: var(--hot);
+  }
+
+  nav.heph-nav .nav-link-x > svg {
+    color: var(--hot);
+  }
+
+  .nav-x-text {
+    display: inline;
   }
 
   .mobile-only-acts {
@@ -3808,9 +4047,13 @@ pre {
     padding-top: 8px;
   }
 
-  .mobile-only-acts .btn {
+  header.heph-header nav.heph-nav .mobile-only-acts a.btn {
+    display: flex;
+    justify-content: center;
     width: 100%;
     min-height: 46px;
+    border: 0;
+    color: #141312;
   }
 }
 
@@ -4888,4 +5131,1148 @@ pre {
     grid-template-columns: 1fr !important;
     gap: 16px !important;
   }
+}
+
+/* ---------- /sim: public simulator ---------- */
+/* Same width as the rest of the site, so the content lines up with the header. */
+.sim-page {
+  padding-top: 24px;
+  padding-bottom: 80px;
+}
+
+/* The status strip of the other subpages. It scrolls away with the page. */
+.sim-strip {
+  margin-bottom: 18px;
+}
+
+.sim-strip {
+  text-transform: uppercase;
+}
+
+.sim-strip-name {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* Takes over from the strip, so the label is always in sight. */
+.sim-chiplabel {
+  position: fixed;
+  left: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 25;
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--bg-card);
+  border: 1px solid var(--hot);
+  box-shadow: var(--card-shadow);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.sim-chiplabel-on {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Above the footer, which comes later in the page and would hide the chip. */
+main.sim-page {
+  z-index: 2;
+}
+
+/* Room under the footer, so the chip does not cover its text. */
+body:has(.sim-page) footer {
+  padding-bottom: 72px;
+}
+
+.sim-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 18px;
+}
+
+.sim-head h1 {
+  font-size: clamp(34px, 4.2vw, 56px);
+  margin: 8px 0 6px;
+}
+
+.sim-head .lead {
+  max-width: none;
+  margin: 0;
+  font-size: 16px;
+}
+
+.btn.sim-start {
+  flex: none;
+  min-width: 200px;
+}
+
+.sim-muted {
+  color: var(--mut);
+  margin: 0;
+}
+
+.sim-banner {
+  border: 1px solid var(--hot);
+  background: var(--bg-card);
+  padding: 10px 14px;
+  margin: 0 0 14px;
+}
+
+.sim-grid {
+  display: grid;
+  grid-template-columns: 252px minmax(0, 1fr) 282px;
+  grid-template-areas: "control center side";
+  gap: 16px;
+  align-items: start;
+}
+
+.sim-control {
+  grid-area: control;
+}
+.sim-center {
+  grid-area: center;
+}
+.sim-side {
+  grid-area: side;
+}
+
+.sim-control,
+.sim-center,
+.sim-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sim-stage {
+  container: sim-stage / inline-size;
+  position: relative;
+  background: #dbe9f5;
+  border: 1px solid var(--ln-strong);
+  /* Leaves the head of the transaction log on the first desktop screen. */
+  height: clamp(400px, calc(100vh - 330px), 640px);
+  overflow: hidden;
+}
+
+.sim-canvas,
+.sim-canvas canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.sim-canvas:focus-visible {
+  outline: 2px solid var(--hot);
+  outline-offset: -4px;
+}
+
+.sim-stage-note {
+  position: absolute;
+  inset: 45% 16px auto;
+  text-align: center;
+  color: #141312;
+  margin: 0;
+}
+
+.sim-fps {
+  position: absolute;
+  top: 56px;
+  right: 10px;
+  font-size: 11px;
+  color: #ede8df;
+  background: rgba(5, 5, 5, 0.82);
+  border: 1px solid #ff5a1f;
+  padding: 4px 8px;
+}
+
+/* Overlays on the scene. They sit on a dark backdrop in every theme. */
+.sim-hud {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: min(380px, calc(100% - 20px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.sim-hud > * {
+  pointer-events: auto;
+}
+
+.sim-pad {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: grid;
+  grid-template-columns: repeat(3, 52px);
+  grid-template-areas:
+    ". forward ."
+    "left back right";
+  gap: 6px;
+}
+
+.sim-pad button {
+  height: 52px;
+  background: rgba(5, 5, 5, 0.75);
+  color: #ede8df;
+  border: 1px solid #5a554f;
+  font-size: 18px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sim-pad button:active {
+  background: #ff5a1f;
+  color: #050505;
+}
+
+.sim-pad-forward {
+  grid-area: forward;
+}
+.sim-pad-back {
+  grid-area: back;
+}
+.sim-pad-left {
+  grid-area: left;
+}
+.sim-pad-right {
+  grid-area: right;
+}
+
+.sim-chip,
+.sim-notice,
+.sim-frozen {
+  margin: 0;
+  color: #ede8df;
+  background: rgba(5, 5, 5, 0.86);
+  border: 1px solid #5a554f;
+}
+
+.sim-chip {
+  padding: 4px 10px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-color: #3be08f;
+}
+
+.sim-chip-alarm {
+  border-color: #ff2d2d;
+  background: #7a1010;
+}
+
+.sim-notice {
+  padding: 8px 12px;
+  font-size: 12px;
+}
+
+.sim-notice.sim-ok {
+  border-color: #3be08f;
+}
+.sim-notice.sim-bad {
+  border-color: #ff2d2d;
+}
+
+.sim-frozen {
+  align-self: stretch;
+  padding: 10px 12px;
+  font-size: 12px;
+  border: 2px solid #4fa8ff;
+}
+
+.sim-frozen strong {
+  display: block;
+  font-size: 20px;
+  line-height: 1.15;
+  letter-spacing: 0.06em;
+  color: #8cc8ff;
+}
+
+.sim-keys {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 5px 8px;
+  font-size: 11px;
+  color: #ede8df;
+  background: rgba(5, 5, 5, 0.75);
+  border: 1px solid #5a554f;
+}
+
+.sim-keys kbd {
+  border: 1px solid #8a837b;
+  padding: 0 5px;
+  font: inherit;
+}
+
+@media (pointer: coarse) {
+  .sim-keys {
+    display: none;
+  }
+}
+
+/* Camera, reset and full screen, at the top right of the scene. */
+.sim-views {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 6px;
+  z-index: 2;
+}
+
+.sim-views > div {
+  display: flex;
+}
+
+.sim-views button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12px;
+  color: #ede8df;
+  background: rgba(5, 5, 5, 0.82);
+  border: 1px solid #5a554f;
+  cursor: pointer;
+}
+
+.sim-views div button + button {
+  border-left: 0;
+}
+
+.sim-views button[aria-pressed="true"] {
+  background: #ff5a1f;
+  border-color: #ff5a1f;
+  color: #050505;
+}
+
+.sim-views button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sim-views button:focus-visible {
+  outline: 2px solid #ff5a1f;
+  outline-offset: 2px;
+}
+
+.sim-views .sim-icon {
+  width: 17px;
+  height: 17px;
+}
+
+/* A narrow scene shows icons only, so the buttons and the overlays share the top row. */
+@container sim-stage (max-width: 720px) {
+  .sim-views button {
+    padding: 0;
+  }
+  .sim-views button span {
+    display: none;
+  }
+}
+
+@media (min-width: 641px) {
+  .sim-hud {
+    width: min(380px, calc(100% - 345px));
+  }
+  @container sim-stage (max-width: 720px) {
+    .sim-hud {
+      width: min(380px, calc(100% - 270px));
+    }
+  }
+}
+
+/* In orbit mode a drag turns the view; on touch screens a vertical swipe still scrolls. */
+.sim-canvas.sim-orbit {
+  cursor: grab;
+  touch-action: pan-y;
+}
+.sim-canvas.sim-orbit:active {
+  cursor: grabbing;
+}
+
+/* The robot's panel, moved beside the robot by the scene. */
+.sim-float {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 196px;
+  padding: 8px 10px;
+  color: #141312;
+  background: rgba(252, 250, 247, 0.94);
+  border: 1px solid #ff5a1f;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.sim-float p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 12px;
+}
+
+.sim-float dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  margin: 0;
+  font-size: 10px;
+}
+
+.sim-float dd {
+  margin: 0;
+  text-align: right;
+}
+
+/* Full screen. A fixed layer, because phone browsers do not offer it for every element. */
+.sim-stage.sim-stage-full {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: 100vw;
+  height: 100dvh;
+  border: 0;
+}
+
+.sim-stage-full .sim-hud {
+  top: 64px;
+}
+
+html.sim-expanded .sim-page {
+  position: relative;
+  z-index: 1000;
+}
+
+.sim-full-label {
+  margin: 0;
+  padding: 5px 8px;
+  font-size: 10px;
+  color: #ede8df;
+  background: #050505;
+  border: 1px solid #ff5a1f;
+}
+
+.sim-full-dock {
+  position: absolute;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  width: min(860px, calc(100% - 20px));
+}
+
+.sim-full-dock .sim-actions {
+  flex-direction: row;
+}
+
+.sim-full-dock .sim-action {
+  flex: 1;
+  min-width: 0;
+  min-height: 56px;
+  background-color: rgba(5, 5, 5, 0.86);
+  color: #ede8df;
+}
+.sim-full-dock .sim-action .sim-action-text > span {
+  color: #bdb6ac;
+  /* One line each, so the bar keeps its height below the drive pad. */
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sim-full-dock .sim-action-text b {
+  white-space: nowrap;
+}
+.sim-full-dock .sim-action.sim-charge {
+  background-color: #ff5a1f;
+  color: #050505;
+}
+.sim-full-dock .sim-action.sim-charge .sim-action-text > span {
+  color: #2a1206;
+}
+.sim-full-dock .sim-action.sim-brake {
+  background-color: #c81e1e;
+  color: #fff;
+}
+.sim-full-dock .btn.sim-start {
+  width: auto;
+  margin: 0;
+}
+
+/* The drive pad and the key hint move up, above the actions. */
+.sim-stage-full .sim-pad,
+.sim-stage-full .sim-keys {
+  bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+}
+
+/* The same card surface as the rest of the site, without the tilt effect. */
+.sim-panel,
+.sim-box {
+  position: relative;
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+  padding: 18px;
+}
+
+.sim-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 12px 12px;
+}
+
+/* Terminal style headings: [ ROBOT CONTROL ] */
+.sim-h {
+  margin: 0;
+  line-height: 1.4;
+}
+.sim-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sim-title-icon {
+  flex-shrink: 0;
+  color: var(--hot);
+}
+.sim-step-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 12px;
+  border: 1px solid var(--ln);
+}
+.sim-steps .passport-mod-tag {
+  display: flex;
+}
+.sim-table td:last-child a {
+  white-space: nowrap;
+}
+.sim-x-logo {
+  display: inline-block;
+  vertical-align: -1px;
+}
+.sim-small-btn .sim-x-logo {
+  margin-left: 5px;
+}
+.sim-h::before {
+  content: "[ ";
+}
+.sim-h::after {
+  content: " ]";
+}
+.sim-panel .passport-mod-header {
+  margin-bottom: 2px;
+  padding-bottom: 8px;
+}
+
+.sim-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sim-action,
+.sim-release {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 5px 10px;
+  text-align: left;
+  font-family: var(--m);
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--ln-strong);
+}
+
+.sim-action {
+  cursor: pointer;
+}
+
+.sim-action:hover:not(:disabled) {
+  border-color: var(--hot);
+}
+
+.sim-action:focus-visible {
+  outline: 2px solid var(--hot);
+  outline-offset: 2px;
+}
+
+.sim-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sim-icon {
+  flex: none;
+}
+
+.sim-action-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sim-action-text b {
+  font-size: 12px;
+}
+
+.sim-action-text > span {
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--mut);
+}
+
+.sim-action.sim-charge {
+  background: var(--hot);
+  border-color: var(--hot);
+  color: #050505;
+}
+.sim-action.sim-hijack {
+  border: 2px solid var(--hot);
+}
+.sim-action.sim-hijack .sim-icon {
+  color: var(--hot);
+}
+.sim-action.sim-brake {
+  background: #c81e1e;
+  border-color: #c81e1e;
+  color: #fff;
+}
+.sim-action.sim-charge .sim-action-text > span {
+  color: #2a1206;
+}
+.sim-action.sim-brake .sim-action-text > span {
+  color: #ffe3e3;
+}
+
+/* The step to try while the robot is frozen. */
+.sim-action.sim-next {
+  background: var(--hot);
+  color: #050505;
+  outline: 2px solid #4fa8ff;
+  outline-offset: 2px;
+}
+.sim-action.sim-next .sim-action-text > span {
+  color: #2a1206;
+}
+
+/* Information only: visitors cannot release the robot. */
+.sim-release {
+  border-style: dashed;
+  color: var(--mut);
+}
+.sim-release-on {
+  border: 2px solid #4fa8ff;
+  color: var(--ink);
+}
+
+.sim-links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sim-links > * {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 62px;
+  white-space: normal;
+  padding: 6px 4px;
+  line-height: 1.35;
+  text-align: center;
+  font-size: 10px;
+  border: 1px solid var(--ln);
+}
+
+.sim-links > a:hover {
+  border-color: var(--hot);
+}
+
+.sim-links > span {
+  opacity: 0.45;
+}
+
+.sim-cards,
+.sim-feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sim-cards li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sim-latest {
+  align-self: stretch;
+}
+
+.sim-latest li {
+  background: rgba(5, 5, 5, 0.9);
+  border-color: #ff5a1f;
+  color: #ede8df;
+  padding: 8px 12px;
+}
+
+.sim-latest .sim-hash {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.sim-latest li {
+  flex-wrap: nowrap;
+  border: 1px solid #ff5a1f;
+}
+.sim-card-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sim-card-name b {
+  font-size: 12px;
+}
+.sim-card-name span {
+  font-size: 10px;
+  color: #bdb6ac;
+}
+
+.sim-latest .btn.sim-small-btn {
+  color: #ede8df;
+  border-color: #ede8df;
+}
+
+.sim-cap {
+  height: 8px;
+  margin-top: 12px;
+  border: 1px solid var(--ln-strong);
+}
+
+.sim-cap span {
+  display: block;
+  height: 100%;
+  background: var(--hot);
+  transition: width 0.4s ease;
+}
+
+.sim-box-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-bottom: 8px;
+}
+
+.sim-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 8px;
+  margin: 12px 0;
+  font-size: 11px;
+}
+
+.sim-facts dt {
+  color: var(--dim);
+}
+.sim-facts dd {
+  margin: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sim-feed {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.sim-feed li {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--ln);
+  border-left: 3px solid transparent;
+  font-size: 12px;
+}
+.sim-feed li.sim-feed-ok {
+  border-left-color: var(--ok);
+}
+.sim-feed li.sim-feed-bad {
+  border-left-color: var(--bad);
+}
+
+.sim-feed-meta {
+  display: flex;
+  justify-content: space-between;
+  color: var(--dim);
+  font-size: 11px;
+}
+
+.sim-table {
+  overflow-x: auto;
+}
+
+.sim-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.sim-table th,
+.sim-table td {
+  padding: 8px 10px 8px 0;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--ln);
+}
+
+.sim-table th {
+  color: var(--dim);
+  font-weight: 500;
+}
+
+.sim-row-alarm td {
+  color: var(--bad);
+}
+
+.sim-small {
+  font-size: 12px;
+}
+
+p.sim-small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 10px 0 0;
+}
+
+.btn.sim-small-btn {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.sim-how {
+  margin-top: 36px;
+}
+
+.sim-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.sim-steps p {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--mut);
+}
+
+.sim-more-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.sim-more-links .btn {
+  min-height: 44px;
+  /* The long link wraps on a phone instead of running off the screen. */
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.35;
+}
+
+/* Medium screens: controls beside the scene, the panels in a row below. */
+@media (max-width: 1199px) {
+  .sim-grid {
+    grid-template-columns: 250px minmax(0, 1fr);
+    grid-template-areas:
+      "control center"
+      "side side";
+  }
+  .sim-side {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    align-items: start;
+  }
+}
+
+@media (max-width: 860px) {
+  /* One column. The wrappers dissolve so each part can be ordered, and so the three main
+     actions can stay at the bottom of the screen while the visitor scrolls. */
+  .sim-grid {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .sim-control,
+  .sim-center,
+  .sim-panel {
+    display: contents;
+  }
+  .sim-head {
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .sim-head h1 {
+    font-size: 22px;
+    margin: 0;
+  }
+  /* The label above already says what this is. */
+  .sim-head .lead,
+  .sim-head .cap,
+  .sim-panel > .passport-mod-header,
+  .sim-panel > .map-corner-marker {
+    display: none;
+  }
+  .btn.sim-start {
+    min-width: 0;
+    min-height: 44px;
+  }
+  .sim-page {
+    padding-top: 12px;
+  }
+  .sim-stage {
+    order: 2;
+    /* Where scrolling stops: just below the header. */
+    scroll-margin-top: calc(var(--hh) + 8px);
+    /* Leaves room for the header, the title and the action bar on the first screen. */
+    height: clamp(300px, calc(100svh - 290px), 520px);
+  }
+  /* Fixed to the bottom, so the main actions stay in reach anywhere on the page. */
+  .sim-primary {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 8px 20px calc(8px + env(safe-area-inset-bottom, 0px));
+    background: var(--bg);
+    border-top: 1px solid var(--ln-strong);
+  }
+  /* Room under the footer for the bar. */
+  body:has(.sim-page) footer {
+    padding-bottom: 96px;
+  }
+  .sim-primary .sim-action {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    padding: 6px;
+    text-align: center;
+  }
+  .sim-primary .sim-action-text > span {
+    display: none;
+  }
+  .sim-primary .sim-action-text b {
+    font-size: 12px;
+  }
+  .sim-more {
+    order: 4;
+  }
+  .sim-release {
+    order: 5;
+  }
+  .sim-links {
+    order: 6;
+  }
+  .sim-side {
+    order: 7;
+    display: flex;
+    align-items: stretch;
+  }
+  /* While frozen, the one useful step takes the place of the three disabled actions. */
+  .sim-more .sim-action.sim-next {
+    position: fixed;
+    left: 20px;
+    right: 20px;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    z-index: 31;
+    width: auto;
+    min-height: 76px;
+    justify-content: center;
+  }
+  .sim-log {
+    order: 8;
+  }
+  .sim-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sim-chiplabel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    padding: 4px 8px;
+    font-size: 8.5px;
+    text-align: center;
+    border-width: 1px 0 0;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .sim-strip {
+    gap: 4px;
+    margin-bottom: 8px;
+    padding: 6px 10px;
+    font-size: 9.5px;
+  }
+  .sim-strip .terminal-status-right {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .sim-keys,
+  .sim-float {
+    display: none;
+  }
+  /* Icons only; the overlays start below the buttons. */
+  .sim-views {
+    left: 10px;
+    justify-content: space-between;
+  }
+  .sim-views button {
+    padding: 0;
+  }
+  .sim-views button span {
+    display: none;
+  }
+  .sim-hud {
+    top: 62px;
+  }
+  .sim-stage-full .sim-full-dock .sim-action {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    padding: 6px;
+    text-align: center;
+  }
+  .sim-full-dock .sim-action .sim-action-text > span {
+    display: none;
+  }
+  .sim-full-dock .sim-action .sim-action-text b {
+    font-size: 11px;
+  }
+  .sim-stage-full .sim-pad {
+    bottom: calc(102px + env(safe-area-inset-bottom, 0px));
+  }
+  .sim-pad {
+    grid-template-columns: repeat(3, 48px);
+  }
+  .sim-pad button {
+    height: 48px;
+  }
+  .sim-notice,
+  .sim-frozen {
+    font-size: 11px;
+    padding: 6px 10px;
+  }
+  .sim-frozen strong {
+    font-size: 16px;
+  }
+  /* The message leaves after a while, so the robot stays visible. The activity list keeps it. */
+  .sim-notice {
+    animation: sim-fade 0.6s ease 7s forwards;
+  }
+  /* The frozen banner already explains the state; a refusal still shows. */
+  .sim-frozen ~ .sim-notice:not(.sim-bad) {
+    display: none;
+  }
+  .sim-card-name span {
+    display: none;
+  }
+  .sim-table table {
+    font-size: 11px;
+  }
+  .sim-table th,
+  .sim-table td {
+    padding-right: 6px;
+  }
+  .sim-table td:first-child {
+    white-space: normal;
+  }
+  /* The time is on the card and in the activity list. */
+  .sim-table th:nth-child(3),
+  .sim-table td:nth-child(3) {
+    display: none;
+  }
+  /* Small overlays, so the robot stays visible. The side panel also shows "Active". */
+  .sim-chip:not(.sim-chip-alarm) {
+    display: none;
+  }
+  .sim-hud {
+    gap: 5px;
+  }
+  .sim-latest li {
+    gap: 4px 8px;
+    padding: 6px 8px;
+  }
+  .sim-latest .sim-hash {
+    font-size: 13px;
+  }
+  .sim-latest .btn.sim-small-btn {
+    min-height: 30px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+}
+
+@keyframes sim-fade {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* Partner review buttons that the entry's status does not allow */
+.partners-admin button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }

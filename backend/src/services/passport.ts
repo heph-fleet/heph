@@ -14,11 +14,14 @@ import { computeEffectiveTier } from "./effective-tier";
 import { buildOmnichainStatus, recordSyncEvent } from "./omnichain-keeper";
 import { LAYERZERO_EIDS } from "@heph/shared/chains";
 import { getMachineSentinelFreezeStatus } from "./sentinel-detector";
+import { getSimMachineId, isSimMachine, SIM_ALIAS, SIM_LABEL } from "./sim/identity";
 
 export const BYTES32_RE = /^0x[0-9a-fA-F]{64}$/;
 export const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 export const ALIAS_RE = /^[a-z][a-z0-9-]{0,39}$/; // starts with a letter so it is not ambiguous with hex
 const LABEL_MAX = 80;
+/** The same upper bound a witness-key agent URI has; metadata is stored inside the URI. */
+const AGENT_URI_MAX = 8192;
 const TIER_NAMES = ["Bronze", "Silver", "Gold"] as const;
 const DAY_SEC = 86_400;
 
@@ -69,6 +72,13 @@ export function sanitizeText(input: string): string {
     .replace(/[\u0000-\u001f\u007f<>]/g, "")
     .trim()
     .slice(0, LABEL_MAX);
+}
+
+/** An agent URI is passed on whole or not at all: a shortened data: URI would be corrupt. */
+function sanitizeAgentUri(uri: string | null): string | null {
+  if (!uri || uri.length > AGENT_URI_MAX) return null;
+  // eslint-disable-next-line no-control-regex
+  return uri.replace(/[\u0000-\u001f\u007f<>]/g, "").trim() || null;
 }
 
 export type PassportKey =
@@ -162,6 +172,13 @@ export interface LiveSnapshot {
   usedTodayUsdg: string;
   /** true when registry.hook() is not the zero address (Stage 2 active). */
   hookActive: boolean;
+  /** The agent URI stored on-chain; null or absent when it could not be read. */
+  agentUri?: string | null;
+  /**
+   * Set only for a capped account (`HephAccountV2` or `HephAccountV3`), which holds its own limits and counts
+   * its own payments. Absent for other accounts.
+   */
+  accountLimits?: { perPaymentUsdg: string; dailyUsdg: string; paidTodayUsdg: string } | null;
 }
 
 export interface LiveReader {
@@ -195,6 +212,8 @@ export interface Passport {
   label: string | null;
   labelSource: "config" | null;
   isReference: boolean;
+  /** The machine behind the public simulator: real transactions, not a real device. */
+  isSimulation: boolean;
   operator: string;
   smartAccount: { address: string; deployed: boolean | null };
   keyType: "software-unattested" | "hardware-attested";
@@ -214,8 +233,11 @@ export interface Passport {
     usedTodayUsdg: string | null;
     resetsAt: number;
     declared: boolean;
-    /** "enforced" only when the hook is active; "not_enforced" in Stage 1. */
-    enforcement: "enforced" | "not_enforced" | "unknown";
+    /**
+     * "enforced" only when the hook is active; "not_enforced" in Stage 1; "account" when the
+     * machine's own account enforces the limits shown.
+     */
+    enforcement: "enforced" | "not_enforced" | "account" | "unknown";
   };
   status: {
     machineFrozen: boolean;
@@ -295,6 +317,8 @@ export function createPassportService(opts: PassportServiceOptions) {
         "ID must be bytes32 (0x + 64 hex), a smart account address (0x + 40 hex), or an alias",
       );
     if (key.kind === "alias") {
+      const simId = key.alias === SIM_ALIAS ? getSimMachineId() : null;
+      if (simId) return { machineId: simId, ref: null };
       const ref = byAlias.get(key.alias);
       if (!ref) throw new PassportError(404, "NOT_FOUND", "Passport not found");
       return { machineId: ref.machineId, ref };
@@ -376,7 +400,12 @@ export function createPassportService(opts: PassportServiceOptions) {
     const settledToday = opts.store.getTodaySettledUsdg
       ? await opts.store.getTodaySettledUsdg(machineId).catch(() => 0n)
       : 0n;
-    const onchainSpent = live?.usedTodayUsdg ? BigInt(live.usedTodayUsdg) : 0n;
+    const own = live?.accountLimits ?? null;
+    const onchainSpent = own
+      ? BigInt(own.paidTodayUsdg)
+      : live?.usedTodayUsdg
+        ? BigInt(live.usedTodayUsdg)
+        : 0n;
     const totalUsedToday = onchainSpent > settledToday ? onchainSpent : settledToday;
     const usedTodayUsdg =
       live !== null
@@ -395,12 +424,13 @@ export function createPassportService(opts: PassportServiceOptions) {
     const sentinelStatus = await getMachineSentinelFreezeStatus(machineId);
 
     return {
-      machineId: ref?.alias ?? machineId,
+      machineId: ref?.alias ?? (isSimMachine(machineId) ? SIM_ALIAS : machineId),
       machineIdOnchain: machineId,
-      alias: ref?.alias ?? null,
-      label: ref?.label ?? null,
-      labelSource: ref ? "config" : null,
-      isReference: Boolean(ref),
+      alias: ref?.alias ?? (isSimMachine(machineId) ? SIM_ALIAS : null),
+      label: isSimMachine(machineId) ? `${SIM_LABEL} · HEPH-SIM-001` : (ref?.label ?? null),
+      labelSource: ref || isSimMachine(machineId) ? "config" : null,
+      isReference: Boolean(ref) && !isSimMachine(machineId),
+      isSimulation: isSimMachine(machineId),
       operator: m.operator,
       smartAccount: { address: m.account, deployed: live ? live.accountDeployed : null },
       keyType: m.attestationValid ? "hardware-attested" : "software-unattested",
@@ -416,15 +446,23 @@ export function createPassportService(opts: PassportServiceOptions) {
           }
         : null,
       attestation: { hash: m.attestationHash, valid: m.attestationValid },
-      agentUri: m.agentUri ? sanitizeText(m.agentUri) : null,
+      // The chain first: the indexer only holds the URI given at registration.
+      agentUri: sanitizeAgentUri(live?.agentUri ?? m.agentUri),
       registeredAt: { timestamp: regAt, txHash: m.registeredTx },
       policy: {
-        dailyCapUsdg: m.dailyUsdgOutCap,
-        perTxCapUsdg: m.maxUsdgOutPerSwap,
+        // A capped account's own limits are the ones that apply; the registry's are a copy.
+        dailyCapUsdg: own ? own.dailyUsdg : m.dailyUsdgOutCap,
+        perTxCapUsdg: own ? own.perPaymentUsdg : m.maxUsdgOutPerSwap,
         usedTodayUsdg,
         resetsAt: (Math.floor(nowSec / DAY_SEC) + 1) * DAY_SEC,
         declared: m.policyEnabled,
-        enforcement: live ? (live.hookActive ? "enforced" : "not_enforced") : "unknown",
+        enforcement: own
+          ? "account"
+          : live
+            ? live.hookActive
+              ? "enforced"
+              : "not_enforced"
+            : "unknown",
       },
       status: {
         machineFrozen: isMachineFrozen || Boolean(sentinelStatus.frozenBySentinel),

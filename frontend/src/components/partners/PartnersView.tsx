@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useWallet } from "@/providers/WalletContext";
 import { PARTNER_CAMPAIGN_CONFIG } from "@heph/shared";
-import { API_BASE_URL } from "@/lib/api";
+import { API_BASE_URL, getAuthHeaders } from "@/lib/api";
+import { useCaptcha } from "./useCaptcha";
 
 interface PartnerStats {
   campaignName: string;
@@ -251,11 +252,11 @@ const FAQ_ITEMS = [
   },
   {
     q: "Who covers gas and passport fees?",
-    a: "Machine pay transaction gas on Robinhood Chain is sponsored by the HephPaymaster. The initial 2 USDG passport registration fee is covered directly by the participant.",
+    a: "Machine payment gas is paid by the HephPaymaster from gas credit that the HEPH team adds to your machine after you send your Machine ID. You pay the 2 USDG passport fee and the gas of your own wallet transactions.",
   },
   {
     q: "When and how are rewards disbursed?",
-    a: "Rewards are sent in official USDG directly to your payout wallet within 3 business days of achieving Accepted status. The transaction hash will appear publicly on the leaderboard.",
+    a: "Rewards are paid in USDG to accepted submissions.",
   },
   {
     q: "Is this considered a formal commercial partnership with HEPH?",
@@ -264,7 +265,8 @@ const FAQ_ITEMS = [
 ];
 
 export function PartnersView() {
-  const { address, toggleWallet } = useWallet();
+  const { address, toggleWallet, isAuthenticated, signInWithEthereum } = useWallet();
+  const captcha = useCaptcha();
 
   const [stats, setStats] = useState<PartnerStats | null>(null);
   const [acceptedList, setAcceptedList] = useState<PublicAcceptedPartner[]>([]);
@@ -293,6 +295,7 @@ export function PartnersView() {
   const [tempCodeExpiresAt, setTempCodeExpiresAt] = useState<string | null>(null);
   const [generatingCode, setGeneratingCode] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
+  const [codeError, setCodeError] = useState<string | null>(null);
 
   // Notify Me state
   const [notifyEmail, setNotifyEmail] = useState("");
@@ -323,6 +326,7 @@ export function PartnersView() {
     submission_number: string;
     status: string;
     auto_check_passed: boolean;
+    auto_check_details?: Record<string, { passed?: boolean; details?: string } | boolean>;
   } | null>(null);
 
   // Copy wallet address feedback
@@ -406,6 +410,8 @@ export function PartnersView() {
   }, [loadData]);
 
   const currentStatus = stats?.status ?? PARTNER_CAMPAIGN_CONFIG.status;
+  // Nothing about a reserve is claimed until its balance can be read from the chain.
+  const reserve = Boolean(stats?.reserveLive && stats.currentBalanceUsdg !== null);
 
   // Determine timer target and phase
   const cohortOpensTimestamp = new Date(
@@ -436,6 +442,10 @@ export function PartnersView() {
     return () => clearInterval(id);
   }, [isPreLaunch, cohortOpensTimestamp, campaignClosesTimestamp]);
 
+  /** The server takes the wallet from the signed-in session, so a signature comes first. */
+  const ensureSignedIn = async () =>
+    Boolean(address) && (isAuthenticated || (await signInWithEthereum(address)));
+
   // Handle Generate Temp Code
   const handleGenerateCode = async () => {
     if (!address) {
@@ -443,20 +453,30 @@ export function PartnersView() {
       return;
     }
     setGeneratingCode(true);
+    setCodeError(null);
     try {
+      if (!(await ensureSignedIn())) {
+        setCodeError("Sign in with your wallet to get a code.");
+        return;
+      }
+      const captchaToken = await captcha.ask();
+      if (captchaToken === null) return;
       const res = await fetch(`${API_BASE_URL}/v1/partners/temp-code`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ wallet: address }),
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        credentials: "include",
+        body: JSON.stringify({ captchaToken }),
       });
       const json = await res.json();
       if (json.ok) {
         setTempCode(json.data.code);
         setTempCodeExpiresAt(json.data.expiresAt);
         setForm((f) => ({ ...f, tempCode: json.data.code }));
+      } else {
+        setCodeError(json.error || "The code could not be created.");
       }
     } catch {
-      setSubmitError("Failed to generate temporary recording code. Please try again.");
+      setCodeError("Failed to generate temporary recording code. Please try again.");
     } finally {
       setGeneratingCode(false);
     }
@@ -469,10 +489,12 @@ export function PartnersView() {
     setNotifyLoading(true);
     setNotifyError(null);
     try {
+      const captchaToken = await captcha.ask();
+      if (captchaToken === null) return;
       const res = await fetch(`${API_BASE_URL}/v1/partners/notify`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: notifyEmail }),
+        body: JSON.stringify({ email: notifyEmail, captchaToken }),
       });
       const json = await res.json();
       if (json.ok) {
@@ -503,19 +525,21 @@ export function PartnersView() {
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (address) {
-        headers["x-operator-wallet"] = address;
-        headers["x-admin-wallet"] = address;
+      if (!(await ensureSignedIn())) {
+        setSubmitError("Sign in with your wallet to submit.");
+        return;
       }
+      const captchaToken = await captcha.ask();
+      if (captchaToken === null) return;
 
       const res = await fetch(`${API_BASE_URL}/v1/partners/submissions`, {
         method: "POST",
-        headers,
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        credentials: "include",
         body: JSON.stringify({
           ...form,
-          participantWallet: address,
           payoutWallet: form.payoutWallet || address,
+          captchaToken,
         }),
       });
 
@@ -565,15 +589,17 @@ export function PartnersView() {
           </div>
           <div className="terminal-status-right">
             <span style={{ color: "var(--dim)", fontSize: "11px" }}>
-              RESERVE:{" "}
-              <b style={{ color: "var(--hot)" }}>
-                {stats?.reserveLive && stats.currentBalanceUsdg !== null
-                  ? `${stats.currentBalanceUsdg.toLocaleString()} USDG`
-                  : "RESERVE GOES LIVE NOV 29"}
-              </b>
-              <span className="terminal-divider" style={{ margin: "0 8px" }}>
-                /
-              </span>
+              {reserve && (
+                <>
+                  RESERVE:{" "}
+                  <b style={{ color: "var(--hot)" }}>
+                    {stats!.currentBalanceUsdg!.toLocaleString("en-US")} USDG
+                  </b>
+                  <span className="terminal-divider" style={{ margin: "0 8px" }}>
+                    /
+                  </span>
+                </>
+              )}
               STATUS:{" "}
               <b
                 style={{
@@ -621,7 +647,7 @@ export function PartnersView() {
               }}
             >
               {currentStatus === "opening_early_december"
-                ? "COHORT OPENS EARLY DECEMBER · ROBINHOOD MAINNET"
+                ? "OPENING DATE TO BE ANNOUNCED · ROBINHOOD MAINNET"
                 : currentStatus === "open"
                   ? "CAMPAIGN OPEN · SUBMISSIONS ACTIVE"
                   : "CAMPAIGN CLOSED"}
@@ -684,26 +710,40 @@ export function PartnersView() {
                 {isClosed
                   ? "CAMPAIGN CLOSED · COHORT CONCLUDED"
                   : isPreLaunch
-                    ? "⏳ COHORT OPENS IN · DEC 1, 00:00 UTC"
+                    ? "COHORT OPENING"
                     : "⏳ CAMPAIGN DEADLINE · DEC 24, 23:59 UTC"}
               </span>
-              <div
-                style={{
-                  fontFamily: "var(--m)",
-                  fontSize: "clamp(24px, 4vw, 36px)",
-                  fontWeight: 800,
-                  color: "var(--ink)",
-                  letterSpacing: "0.04em",
-                  textAlign: "center",
-                }}
-              >
-                {String(timeLeft.days).padStart(2, "0")}d :{" "}
-                {String(timeLeft.hours).padStart(2, "0")}h :{" "}
-                {String(timeLeft.minutes).padStart(2, "0")}m :{" "}
-                <span style={{ color: "var(--hot)" }}>
-                  {String(timeLeft.seconds).padStart(2, "0")}s
-                </span>
-              </div>
+              {isPreLaunch && !isClosed ? (
+                <div
+                  style={{
+                    fontFamily: "var(--m)",
+                    fontSize: "clamp(18px, 3vw, 26px)",
+                    fontWeight: 800,
+                    color: "var(--ink)",
+                    textAlign: "center",
+                  }}
+                >
+                  Opening date to be announced
+                </div>
+              ) : (
+                <div
+                  style={{
+                    fontFamily: "var(--m)",
+                    fontSize: "clamp(24px, 4vw, 36px)",
+                    fontWeight: 800,
+                    color: "var(--ink)",
+                    letterSpacing: "0.04em",
+                    textAlign: "center",
+                  }}
+                >
+                  {String(timeLeft.days).padStart(2, "0")}d :{" "}
+                  {String(timeLeft.hours).padStart(2, "0")}h :{" "}
+                  {String(timeLeft.minutes).padStart(2, "0")}m :{" "}
+                  <span style={{ color: "var(--hot)" }}>
+                    {String(timeLeft.seconds).padStart(2, "0")}s
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Action CTAs */}
@@ -759,7 +799,7 @@ export function PartnersView() {
                 textAlign: "center",
               }}
             >
-              PUBLIC PROOF OF RESERVE · ON-CHAIN TREASURY
+              {reserve ? "PUBLIC PROOF OF RESERVE · ON-CHAIN TREASURY" : "REWARD POOL"}
             </span>
             <h2
               style={{
@@ -785,41 +825,41 @@ export function PartnersView() {
                 textAlign: "center",
               }}
             >
-              Dedicated pre-funded treasury on Robinhood Chain Mainnet (Chain ID 4663) to verify
-              autonomous machine passports, session wallets, and kill switches. Zero custody risk ·
-              Publicly auditable on-chain.
+              Rewards for testing partners who prove a machine passport, a capped wallet, and a kill
+              switch on Robinhood Chain Mainnet (Chain ID 4663).
             </p>
           </div>
 
           {/* Visual Pool Allocation & Depletion Progress Bar */}
-          <div
-            className="panel"
-            style={{
-              padding: "20px 24px",
-              background: "var(--bg-card)",
-              border: "1px solid var(--ln)",
-              marginBottom: 24,
-            }}
-          >
+          {reserve && (
             <div
+              className="panel"
               style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: 8,
-                fontSize: 12,
-                fontFamily: "var(--m)",
-                marginBottom: 12,
+                padding: "20px 24px",
+                background: "var(--bg-card)",
+                border: "1px solid var(--ln)",
+                marginBottom: 24,
               }}
             >
-              <span className="cap" style={{ fontSize: 11, color: "var(--ink)", fontWeight: 700 }}>
-                {stats?.reserveLive
-                  ? "TREASURY ALLOCATION GAUGE"
-                  : "PLANNED ALLOCATION (RESERVE OPENS NOV 29)"}
-              </span>
-              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                {stats?.reserveLive ? (
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 8,
+                  fontSize: 12,
+                  fontFamily: "var(--m)",
+                  marginBottom: 12,
+                }}
+              >
+                <span
+                  className="cap"
+                  style={{ fontSize: 11, color: "var(--ink)", fontWeight: 700 }}
+                >
+                  TREASURY ALLOCATION GAUGE
+                </span>
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                   <>
                     <span style={{ color: "var(--dim)" }}>
                       Disbursed:{" "}
@@ -827,67 +867,51 @@ export function PartnersView() {
                     </span>
                     <span style={{ color: "var(--dim)" }}>·</span>
                     <span style={{ color: "var(--hot)", fontWeight: 700 }}>
-                      {`${stats.remainingPoolUsdg} USDG Available (${Math.round((stats.remainingPoolUsdg / (stats.totalPoolUsdg || 1000)) * 100)}%)`}
+                      {`${stats!.remainingPoolUsdg} USDG Available (${Math.round((stats!.remainingPoolUsdg / (stats!.totalPoolUsdg || 1000)) * 100)}%)`}
                     </span>
                   </>
-                ) : (
-                  <>
-                    <span style={{ color: "var(--dim)" }}>
-                      Disbursed: <b style={{ color: "var(--ink)" }}>0 USDG</b>
-                    </span>
-                    <span style={{ color: "var(--dim)" }}>·</span>
-                    <span style={{ color: "var(--hot)", fontWeight: 700 }}>
-                      Target: 1,000 USDG (Deposit Nov 29)
-                    </span>
-                  </>
-                )}
+                </div>
               </div>
-            </div>
 
-            <div
-              style={{
-                width: "100%",
-                height: 12,
-                background: "var(--bg-panel)",
-                border: "1px solid var(--ln)",
-                position: "relative",
-                overflow: "hidden",
-              }}
-            >
               <div
                 style={{
-                  height: "100%",
-                  background: stats?.reserveLive
-                    ? "var(--hot-gradient, var(--hot))"
-                    : "rgba(255, 90, 31, 0.25)",
-                  width: stats?.reserveLive
-                    ? `${Math.min(100, Math.max(0, (stats.remainingPoolUsdg / (stats.totalPoolUsdg || 1000)) * 100))}%`
-                    : "100%",
-                  borderRight: stats?.reserveLive ? "none" : "2px dashed var(--hot)",
-                  transition: "width 0.5s ease",
+                  width: "100%",
+                  height: 12,
+                  background: "var(--bg-panel)",
+                  border: "1px solid var(--ln)",
+                  position: "relative",
+                  overflow: "hidden",
                 }}
-              />
-            </div>
+              >
+                <div
+                  style={{
+                    height: "100%",
+                    background: "var(--hot-gradient, var(--hot))",
+                    width: `${Math.min(100, Math.max(0, (stats!.remainingPoolUsdg / (stats!.totalPoolUsdg || 1000)) * 100))}%`,
+                    borderRight: "none",
+                    transition: "width 0.5s ease",
+                  }}
+                />
+              </div>
 
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                fontSize: 10,
-                fontFamily: "var(--m)",
-                color: "var(--dim)",
-                marginTop: 6,
-              }}
-            >
-              <span>0 USDG</span>
-              <span>250 USDG</span>
-              <span>500 USDG</span>
-              <span>750 USDG</span>
-              <span style={{ color: "var(--ink)", fontWeight: 700 }}>
-                1,000 USDG {stats?.reserveLive ? "(Full Pool)" : "(Target Pool)"}
-              </span>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  fontSize: 10,
+                  fontFamily: "var(--m)",
+                  color: "var(--dim)",
+                  marginTop: 6,
+                }}
+              >
+                <span>0 USDG</span>
+                <span>250 USDG</span>
+                <span>500 USDG</span>
+                <span>750 USDG</span>
+                <span style={{ color: "var(--ink)", fontWeight: 700 }}>1,000 USDG (Full Pool)</span>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Metrics Stats Grid: EXACT 2x2 GRID (2 on top, 2 on bottom) */}
           <div
@@ -900,34 +924,34 @@ export function PartnersView() {
             }}
           >
             {/* Card 1: ON-CHAIN TREASURY */}
-            <div
-              className="panel"
-              style={{
-                padding: "32px 28px",
-                position: "relative",
-                border: "1px solid var(--ln)",
-                background: "var(--bg-panel)",
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "space-between",
-              }}
-            >
-              <div>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: 12,
-                  }}
-                >
-                  <span
-                    className="badge hot"
-                    style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px" }}
+            {reserve && (
+              <div
+                className="panel"
+                style={{
+                  padding: "32px 28px",
+                  position: "relative",
+                  border: "1px solid var(--ln)",
+                  background: "var(--bg-panel)",
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "space-between",
+                }}
+              >
+                <div>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      marginBottom: 12,
+                    }}
                   >
-                    ON-CHAIN TREASURY
-                  </span>
-                  {stats?.reserveLive ? (
+                    <span
+                      className="badge hot"
+                      style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px" }}
+                    >
+                      ON-CHAIN TREASURY
+                    </span>
                     <span
                       className="badge ok"
                       style={{
@@ -940,23 +964,8 @@ export function PartnersView() {
                     >
                       <span className="terminal-led active" /> ROBINHOOD MAINNET 4663
                     </span>
-                  ) : (
-                    <span
-                      className="badge warn"
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 6,
-                        fontSize: 11,
-                        padding: "2px 8px",
-                      }}
-                    >
-                      <span className="terminal-led" /> DEPOSIT: NOV 29
-                    </span>
-                  )}
-                </div>
+                  </div>
 
-                {stats?.reserveLive && stats.currentBalanceUsdg !== null ? (
                   <div
                     style={{
                       fontFamily: "var(--d)",
@@ -966,63 +975,45 @@ export function PartnersView() {
                       margin: "8px 0 12px",
                     }}
                   >
-                    {stats.currentBalanceUsdg.toLocaleString()}{" "}
+                    {stats!.currentBalanceUsdg!.toLocaleString("en-US")}{" "}
                     <span style={{ fontSize: 28, color: "var(--hot)" }}>USDG</span>
                   </div>
-                ) : (
-                  <div
+
+                  <p
                     style={{
-                      fontFamily: "var(--d)",
-                      fontSize: "clamp(26px, 3.2vw, 36px)",
-                      lineHeight: 1.1,
-                      color: "var(--hot)",
-                      margin: "12px 0 16px",
-                      letterSpacing: "-0.01em",
+                      color: "var(--mut)",
+                      fontSize: 14,
+                      lineHeight: 1.5,
+                      margin: "0 0 20px",
                     }}
                   >
-                    RESERVE GOES LIVE NOV 29
-                  </div>
-                )}
+                    Campaign wallet balance on Robinhood Chain Mainnet, read from the chain.
+                  </p>
+                </div>
 
-                <p
+                <div
                   style={{
-                    color: "var(--mut)",
-                    fontSize: 14,
-                    lineHeight: 1.5,
-                    margin: "0 0 20px",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    paddingTop: 14,
+                    borderTop: "1px solid var(--ln)",
+                    fontSize: 12,
+                    fontFamily: "var(--m)",
+                    color: "var(--dim)",
                   }}
                 >
-                  {stats?.reserveLive
-                    ? "Pre-funded smart contract vault balance on Robinhood Chain Mainnet dedicated exclusively for builder testing grants and verified autonomous machine payouts."
-                    : "Dedicated pre-funded treasury on Robinhood Chain Mainnet (Chain ID 4663). Dedicated wallet address and initial 1,000 USDG reserve balance will be funded and verified on-chain on Nov 29."}
-                </p>
+                  <span className={`terminal-led ${"active"}`} />
+                  <span>Robinhood Chain Mainnet 4663 · Verified on Blockscout</span>
+                </div>
               </div>
-
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  paddingTop: 14,
-                  borderTop: "1px solid var(--ln)",
-                  fontSize: 12,
-                  fontFamily: "var(--m)",
-                  color: "var(--dim)",
-                }}
-              >
-                <span className={`terminal-led ${stats?.reserveLive ? "active" : ""}`} />
-                <span>
-                  {stats?.reserveLive
-                    ? "Robinhood Chain Mainnet 4663 · Verified on Blockscout"
-                    : "Robinhood Chain Mainnet 4663 · On-chain verification live Nov 29"}
-                </span>
-              </div>
-            </div>
+            )}
 
             {/* Card 2: UNALLOCATED GRANT POOL */}
             <div
               className="panel"
               style={{
+                gridColumn: reserve ? undefined : "1 / -1",
                 padding: "32px 28px",
                 position: "relative",
                 border: "1px solid var(--ln)",
@@ -1050,10 +1041,10 @@ export function PartnersView() {
                       border: "1px solid var(--ln-strong)",
                     }}
                   >
-                    UNALLOCATED GRANT POOL
+                    {reserve ? "UNALLOCATED GRANT POOL" : "TOTAL REWARD POOL"}
                   </span>
                   <span className="badge warn" style={{ fontSize: 11, padding: "2px 8px" }}>
-                    {stats?.reserveLive ? "100% UNCLAIMED" : "COHORT POOL TARGET"}
+                    {reserve ? "100% UNCLAIMED" : "FIRST COME, FIRST REVIEWED"}
                   </span>
                 </div>
 
@@ -1066,7 +1057,7 @@ export function PartnersView() {
                     margin: "8px 0 12px",
                   }}
                 >
-                  {stats?.reserveLive ? stats.remainingPoolUsdg.toLocaleString() : "1,000"}{" "}
+                  {stats?.reserveLive ? stats.remainingPoolUsdg.toLocaleString("en-US") : "1,000"}{" "}
                   <span style={{ fontSize: 28, color: "var(--hot)" }}>USDG</span>
                 </div>
 
@@ -1080,7 +1071,7 @@ export function PartnersView() {
                 >
                   {stats?.reserveLive
                     ? "Remaining funds open for claims. Rewards are granted on a strict first-come, first-reviewed policy upon verifying telemetry proof and on-chain passport execution."
-                    : "Total reward allocation dedicated for the testing cohort. Rewards are disbursed on a strict first-come, first-reviewed policy once submissions open early December."}
+                    : "Total reward allocation for the testing cohort. Submissions are reviewed in the order they pass the automatic checks."}
                 </p>
               </div>
 
@@ -1098,9 +1089,8 @@ export function PartnersView() {
               >
                 <span className="terminal-led active" />
                 <span>
-                  {stats?.reserveLive
-                    ? "First-come, first-reviewed policy · Disbursed within 3 days"
-                    : "Opens early December · First-come, first-reviewed policy"}
+                  {isPreLaunch ? "Opening date to be announced" : "Open until 24 Dec 2026"} ·
+                  First-come, first-reviewed policy
                 </span>
               </div>
             </div>
@@ -1161,7 +1151,7 @@ export function PartnersView() {
                     margin: "8px 0 12px",
                   }}
                 >
-                  {stats?.totalPaidUsdg ? stats.totalPaidUsdg.toLocaleString() : "0"}{" "}
+                  {stats?.totalPaidUsdg ? stats.totalPaidUsdg.toLocaleString("en-US") : "0"}{" "}
                   <span style={{ fontSize: 28, color: "var(--hot)" }}>USDG</span>
                 </div>
 
@@ -1174,7 +1164,7 @@ export function PartnersView() {
                   }}
                 >
                   Cumulative grant rewards paid directly to builders' connected payout wallets with
-                  transparent on-chain transaction hashes and zero custodial friction.
+                  transparent on-chain transaction hashes.
                 </p>
               </div>
 
@@ -1191,7 +1181,7 @@ export function PartnersView() {
                 }}
               >
                 <span className="terminal-led active" />
-                <span>Direct wallet settlement · Zero custodian friction</span>
+                <span>Direct wallet settlement</span>
               </div>
             </div>
 
@@ -1325,27 +1315,27 @@ export function PartnersView() {
           </div>
 
           {/* Campaign Wallet Info / Transparency Bar */}
-          <div
-            className="panel"
-            style={{
-              padding: "16px 24px",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: 12,
-              fontFamily: "var(--m)",
-              fontSize: 12,
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-              <span className="badge" style={{ fontSize: 10, padding: "2px 8px" }}>
-                SMART TREASURY
-              </span>
-              <span className="cap" style={{ color: "var(--dim)", fontSize: 11 }}>
-                Vault Address:
-              </span>
-              {stats?.campaignWallet ? (
+          {stats?.campaignWallet && (
+            <div
+              className="panel"
+              style={{
+                padding: "16px 24px",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 12,
+                fontFamily: "var(--m)",
+                fontSize: 12,
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                <span className="badge" style={{ fontSize: 10, padding: "2px 8px" }}>
+                  SMART TREASURY
+                </span>
+                <span className="cap" style={{ color: "var(--dim)", fontSize: 11 }}>
+                  Campaign Wallet:
+                </span>
                 <span
                   style={{
                     color: "var(--ink)",
@@ -1359,43 +1349,31 @@ export function PartnersView() {
                 >
                   {stats.campaignWallet}
                 </span>
-              ) : (
-                <span
-                  style={{
-                    color: "var(--hot)",
-                    fontWeight: 700,
-                    background: "rgba(255, 90, 31, 0.08)",
-                    padding: "4px 10px",
-                    border: "1px solid rgba(255, 90, 31, 0.3)",
-                  }}
-                >
-                  Dedicated wallet address will be published on Nov 29
-                </span>
+              </div>
+
+              {stats?.campaignWallet && (
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(stats.campaignWallet, setWalletCopied)}
+                    className="btn ghost"
+                    style={{ padding: "6px 14px", fontSize: 12 }}
+                  >
+                    {walletCopied ? "✓ Copied!" : "Copy Address"}
+                  </button>
+                  <a
+                    href={`https://robinhoodchain.blockscout.com/address/${stats.campaignWallet}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn ghost"
+                    style={{ padding: "6px 14px", fontSize: 12, color: "var(--hot)" }}
+                  >
+                    View on Blockscout ↗
+                  </a>
+                </div>
               )}
             </div>
-
-            {stats?.campaignWallet && (
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => copyToClipboard(stats.campaignWallet, setWalletCopied)}
-                  className="btn ghost"
-                  style={{ padding: "6px 14px", fontSize: 12 }}
-                >
-                  {walletCopied ? "✓ Copied!" : "Copy Address"}
-                </button>
-                <a
-                  href={`https://robinhoodchain.blockscout.com/address/${stats.campaignWallet}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn ghost"
-                  style={{ padding: "6px 14px", fontSize: 12, color: "var(--hot)" }}
-                >
-                  View on Blockscout ↗
-                </a>
-              </div>
-            )}
-          </div>
+          )}
         </section>
 
         {/* 3. WHO WE'RE LOOKING FOR & REWARDS */}
@@ -1698,8 +1676,8 @@ export function PartnersView() {
                 textAlign: "center",
               }}
             >
-              The {PARTNER_CAMPAIGN_CONFIG.totalPoolUsdg.toLocaleString()} USDG cohort pool is
-              disbursed on a strict first-come, first-reviewed policy until depleted. All rewards
+              The {PARTNER_CAMPAIGN_CONFIG.totalPoolUsdg.toLocaleString("en-US")} USDG cohort pool
+              is disbursed on a strict first-come, first-reviewed policy until depleted. All rewards
               are sent in official USDG directly to the participant&apos;s verified payout wallet.
             </p>
           </div>
@@ -1932,6 +1910,18 @@ export function PartnersView() {
             ))}
           </div>
 
+          {/* Until the cohort opens only team wallets are led to a paid registration. */}
+          {!isClosed && (!isPreLaunch || isTeamWallet) && (
+            <div className="flex flex-wrap justify-center gap-3 mb-8">
+              <Link href="/partners/register" className="btn">
+                Register your machine →
+              </Link>
+              <Link href="/docs/partners" className="btn ghost">
+                Partner guide and payment script →
+              </Link>
+            </div>
+          )}
+
           <div className="panel p-5 text-xs font-mono text-[var(--mut)] leading-relaxed">
             <span className="text-[var(--hot)] font-bold">NOTE FOR STEP 4:</span> A rejected payment
             attempt during frozen state does not produce an on-chain transaction hash because the
@@ -1988,7 +1978,16 @@ export function PartnersView() {
               </div>
             )}
 
-            {currentStatus === "opening_early_december" && !teamTestingUnlocked ? (
+            {isClosed ? (
+              <div className="panel text-center" style={{ padding: "40px 32px" }}>
+                <span className="cap" style={{ color: "var(--hot)", fontWeight: 700 }}>
+                  SUBMISSIONS CLOSED
+                </span>
+                <p style={{ color: "var(--mut)", marginTop: 12 }}>
+                  This campaign no longer takes submissions.
+                </p>
+              </div>
+            ) : currentStatus === "opening_early_december" && !teamTestingUnlocked ? (
               /* Mode Opening Early December: NOTIFY ME FORM */
               <div className="panel" style={{ padding: "40px 32px", textAlign: "center" }}>
                 <span
@@ -2011,7 +2010,7 @@ export function PartnersView() {
                     margin: "12px 0 12px",
                   }}
                 >
-                  Submissions Open Early December
+                  Submissions Are Not Open Yet
                 </h2>
                 <p
                   style={{
@@ -2023,14 +2022,13 @@ export function PartnersView() {
                     textAlign: "center",
                   }}
                 >
-                  Enter your email address to receive immediate notification the minute the 1,000
-                  USDG testing pool opens for submissions.
+                  Leave your email address to be listed for news about the opening of the 1,000 USDG
+                  testing pool.
                 </p>
 
                 {notifySuccess ? (
                   <div className="p-4 panel border-[var(--hot)]/40 bg-[var(--hot)]/10 text-[var(--hot)] font-mono text-xs">
-                    ✓ You are on the notification list. We will email you the moment the cohort
-                    opens!
+                    ✓ You are on the notification list.
                   </div>
                 ) : (
                   <form
@@ -2157,7 +2155,10 @@ export function PartnersView() {
                         fontFamily: "var(--m)",
                       }}
                     >
-                      <span className="terminal-led active" /> SUBMISSION RECORDED:{" "}
+                      <span className="terminal-led active" />{" "}
+                      {submitSuccess.auto_check_passed
+                        ? "SUBMISSION RECORDED:"
+                        : "SAVED, BUT SOME CHECKS FAILED:"}{" "}
                       {submitSuccess.submission_number}
                     </strong>
                     <p style={{ margin: "10px 0 14px", color: "var(--ink)", fontSize: 14 }}>
@@ -2171,8 +2172,21 @@ export function PartnersView() {
                       >
                         {submitSuccess.status}
                       </strong>
-                      . Reviewers will verify your one-take video within 3 business days.
+                      .{" "}
+                      {submitSuccess.auto_check_passed
+                        ? "Reviewers will verify your one-take video within 3 business days."
+                        : "Fix the points below and send the form again with the same recording code."}
                     </p>
+                    {!submitSuccess.auto_check_passed && (
+                      <ul style={{ margin: "0 0 14px", paddingLeft: 18, fontSize: 13 }}>
+                        {Object.entries(submitSuccess.auto_check_details ?? {}).map(
+                          ([key, check]) =>
+                            typeof check === "object" && check.passed === false ? (
+                              <li key={key}>{check.details}</li>
+                            ) : null,
+                        )}
+                      </ul>
+                    )}
                     <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
                       <button
                         type="button"
@@ -2180,7 +2194,9 @@ export function PartnersView() {
                         className="btn"
                         style={{ fontSize: 12, border: "1px solid var(--ln)" }}
                       >
-                        Submit Another Entry
+                        {submitSuccess.auto_check_passed
+                          ? "Submit Another Entry"
+                          : "Fix And Resend"}
                       </button>
                     </div>
                   </div>
@@ -2940,7 +2956,7 @@ export function PartnersView() {
             </div>
           ) : acceptedList.length === 0 ? (
             <div className="panel p-12 text-center font-mono text-xs text-[var(--dim)]">
-              No accepted submissions yet. Submissions open early December.
+              No accepted submissions yet.
             </div>
           ) : (
             <div className="panel overflow-x-auto">
@@ -3161,6 +3177,11 @@ export function PartnersView() {
                 hours.
               </p>
 
+              {codeError && (
+                <p className="mb-3 text-xs font-mono text-red-500" role="alert">
+                  {codeError}
+                </p>
+              )}
               {generatingCode ? (
                 <div className="p-4 panel text-center font-mono text-xs text-[var(--hot)]">
                   Generating verification code...
@@ -3174,7 +3195,7 @@ export function PartnersView() {
                     {tempCode}
                   </div>
                   <div className="font-mono text-[10px] text-[var(--dim)]">
-                    Valid for 2 hours · One-time submission use
+                    Valid for 2 hours · Used up once your submission passes the checks
                     {tempCodeExpiresAt &&
                       ` (Expires: ${new Date(tempCodeExpiresAt).toLocaleTimeString()})`}
                   </div>
@@ -3211,6 +3232,7 @@ export function PartnersView() {
           </div>
         </div>
       )}
+      {captcha.prompt}
     </main>
   );
 }

@@ -25,6 +25,8 @@ import {
 
 const sentinelRoute = new Hono();
 
+const NOT_SAVED = "The Sentinel setting could not be saved. Please try again.";
+
 /**
  * Middleware helper to extract authenticated operator.
  */
@@ -59,7 +61,9 @@ sentinelRoute.post("/fleet-toggle", async (c) => {
   }
 
   const body = await c.req.json<{ enabled: boolean }>();
-  setFleetGuardedState(operator, Boolean(body.enabled));
+  if (!(await setFleetGuardedState(operator, Boolean(body.enabled)))) {
+    return c.json({ error: NOT_SAVED }, 503);
+  }
   return c.json({
     success: true,
     operator,
@@ -175,7 +179,9 @@ sentinelRoute.post("/toggle/:machineId", async (c) => {
 
   try {
     await getFleetMachineDetail(operator, machineId);
-    setMachineGuardedState(machineId, Boolean(body.enabled));
+    if (!(await setMachineGuardedState(machineId, Boolean(body.enabled)))) {
+      return c.json({ error: NOT_SAVED }, 503);
+    }
     return c.json({
       success: true,
       machineId,

@@ -76,6 +76,9 @@ export function getEventTypeAccent(typeName: string): {
     case "PAYMENT_SETTLED":
     case "UNFROZEN":
     case "REGISTERED":
+    case "VENDOR_ENABLED":
+    case "VENDOR_PURCHASE":
+    case "JOB_RELEASED":
       return {
         bg: "rgba(34, 197, 94, 0.14)",
         color: "var(--ok)",
@@ -85,6 +88,21 @@ export function getEventTypeAccent(typeName: string): {
     case "SENTINEL_TRIGGER":
     case "PAYMENT_REJECTED":
     case "SESSION_REVOKED":
+    case "VENDOR_RECEIPT_INVALID":
+    case "VENDOR_DISABLED":
+    case "JOB_DISPUTED":
+      return {
+        bg: "rgba(255, 77, 79, 0.14)",
+        color: "var(--bad)",
+        border: "rgba(255, 77, 79, 0.35)",
+      };
+    case "WITNESS_KEY_REGISTERED":
+      return {
+        bg: "rgba(34, 197, 94, 0.14)",
+        color: "var(--ok)",
+        border: "rgba(34, 197, 94, 0.35)",
+      };
+    case "WITNESS_REJECTED":
       return {
         bg: "rgba(255, 77, 79, 0.14)",
         color: "var(--bad)",

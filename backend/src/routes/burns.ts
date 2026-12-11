@@ -1,67 +1,55 @@
 import { Hono } from "hono";
-import { pool } from "../db/connection";
+import { BURN_ADDRESS, createDefaultBurnReader, type BurnReader } from "../services/burn-reader";
 
-const burnsRoute = new Hono();
+/** $HEPH burn API. Figures come from the chain; unavailable is reported as such, never as 0. */
+export function createBurnsRoute(reader: BurnReader | null = createDefaultBurnReader()) {
+  const route = new Hono();
 
-/**
- * GET /api/burns
- * Fetches the $HEPH burn (Forged) event history from the indexer.
- */
-burnsRoute.get("/", async (c) => {
-  const limit = Math.min(Number(c.req.query("limit") ?? 50), 100);
+  const unavailable = {
+    error: { code: "BURN_DATA_UNAVAILABLE", message: "Burn data is unavailable right now" },
+  };
 
-  try {
-    const query = `
-      select 
-        id,
-        source,
-        amount_heph as "amountHeph",
-        tx_hash as "txHash",
-        block_timestamp as "blockTimestamp"
-      from ponder.burns
-      order by block_timestamp desc
-      limit $1
-    `;
-    const { rows } = await pool.query(query, [limit]);
-
-    return c.json({
-      data: rows,
-      meta: { count: rows.length, limit },
-    });
-  } catch {
-    return c.json({ data: [], meta: { count: 0, status: "empty_or_unavailable" } });
+  async function snapshot() {
+    if (!reader) return null;
+    return reader.read().catch(() => null);
   }
-});
 
-/**
- * GET /api/burns/summary
- * Fetches the total accumulated $HEPH that has been permanently burned.
- */
-burnsRoute.get("/summary", async (c) => {
-  try {
-    const query = `
-      select 
-        coalesce(sum(amount_heph), 0) as "totalHephBurned",
-        count(*) as "totalBurnEvents"
-      from ponder.burns
-    `;
-    const { rows } = await pool.query(query);
-
+  /** GET /api/burns — burn transfers, newest first. */
+  route.get("/", async (c) => {
+    const requested = Number(c.req.query("limit") ?? 50);
+    const limit = Number.isInteger(requested) && requested > 0 ? Math.min(requested, 100) : 50;
+    const data = await snapshot();
+    if (!data) return c.json(unavailable, 503);
+    const events = data.events.slice(0, limit);
     return c.json({
-      data: rows[0] ?? {
-        totalHephBurned: "0",
-        totalBurnEvents: 0,
+      data: events,
+      meta: {
+        count: events.length,
+        limit,
+        asOfBlock: data.asOfBlock,
+        historyComplete: data.historyComplete,
       },
     });
-  } catch {
+  });
+
+  /** GET /api/burns/summary — total $HEPH held by the burn address. */
+  route.get("/summary", async (c) => {
+    const data = await snapshot();
+    if (!data) return c.json(unavailable, 503);
     return c.json({
       data: {
-        totalHephBurned: "0",
-        totalBurnEvents: 0,
-        status: "empty_or_unavailable",
+        totalHephBurned: data.totalHephBurned,
+        totalBurnEvents: data.events.length,
+        bySource: data.bySource,
+        historyComplete: data.historyComplete,
+        asOfBlock: data.asOfBlock,
+        token: data.token,
+        burnAddress: BURN_ADDRESS,
       },
     });
-  }
-});
+  });
 
-export default burnsRoute;
+  return route;
+}
+
+export default createBurnsRoute();

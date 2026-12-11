@@ -1,8 +1,14 @@
 import { Hono } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Hex } from "viem";
+import { getSessionSameSite } from "../lib/origins";
 import { generateSiweNonce, verifySiweAuth } from "../lib/siwe";
+import {
+  isRevocationListAvailable,
+  isSessionRevoked,
+  revokeSession,
+} from "../services/session-revocation";
 
 const authRoute = new Hono();
 
@@ -28,7 +34,8 @@ const sessions = new Map<string, { address: string; expiresAt: number }>();
 export function createSignedSessionToken(address: string, maxAgeSeconds: number): string {
   const expiresAt = Date.now() + maxAgeSeconds * 1000;
   const payload = Buffer.from(
-    JSON.stringify({ address: address.toLowerCase(), expiresAt }),
+    // The random id keeps two sign-ins distinct, so revoking one leaves the other.
+    JSON.stringify({ address: address.toLowerCase(), expiresAt, id: randomUUID() }),
   ).toString("base64url");
   const hmac = createHmac("sha256", SESSION_SECRET).update(payload).digest("base64url");
   return `sess.${payload}.${hmac}`;
@@ -42,7 +49,9 @@ export function verifySignedSessionToken(
   if (parts.length !== 3) return null;
   const [, payload, signature] = parts;
   const expectedHmac = createHmac("sha256", SESSION_SECRET).update(payload).digest("base64url");
-  if (signature !== expectedHmac) return null;
+  const given = Buffer.from(signature);
+  const expected = Buffer.from(expectedHmac);
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
 
   try {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf-8"));
@@ -54,7 +63,7 @@ export function verifySignedSessionToken(
 }
 
 export function getSessionUser(token?: string): string | null {
-  if (!token) return null;
+  if (!token || !isRevocationListAvailable() || isSessionRevoked(token)) return null;
   const session = sessions.get(token);
   if (session) {
     if (Date.now() > session.expiresAt) {
@@ -103,7 +112,7 @@ authRoute.post("/verify", async (c) => {
   setCookie(c, "heph_session", token, {
     httpOnly: true,
     secure: isProd,
-    sameSite: isProd ? "None" : "Lax",
+    sameSite: getSessionSameSite(),
     maxAge,
     path: "/",
   });
@@ -116,12 +125,34 @@ authRoute.post("/verify", async (c) => {
   });
 });
 
-authRoute.post("/logout", (c) => {
-  const token =
-    getCookie(c, "heph_session") ?? c.req.header("Authorization")?.replace(/^Bearer\s+/i, "");
-  if (token) {
+authRoute.post("/logout", async (c) => {
+  // A browser may present both a cookie and a bearer token; both are ended.
+  const presented = [
+    getCookie(c, "heph_session"),
+    c.req.header("Authorization")?.replace(/^Bearer\s+/i, ""),
+  ].filter((token): token is string => Boolean(token));
+
+  let saved = true;
+  for (const token of new Set(presented)) {
+    // Only genuine tokens are stored, so arbitrary input cannot grow the list.
+    const session = verifySignedSessionToken(token);
     sessions.delete(token);
-    deleteCookie(c, "heph_session", { path: "/" });
+    if (session) saved = (await revokeSession(token, session.expiresAt)) && saved;
+  }
+
+  deleteCookie(c, "heph_session", {
+    path: "/",
+    secure: process.env.NODE_ENV === "production",
+    sameSite: getSessionSameSite(),
+  });
+  if (!saved) {
+    return c.json(
+      {
+        error: "Signed out on this server, but the revocation could not be saved.",
+        code: "REVOCATION_NOT_SAVED",
+      },
+      503,
+    );
   }
   return c.json({ status: "logged_out" });
 });

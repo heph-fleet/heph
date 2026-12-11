@@ -9,7 +9,7 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { defaultChain, getActiveChain } from "@heph/shared/chains";
 import { findContractAddress, surplusSweeperAbi } from "@heph/shared/contracts";
-import { pool } from "../db/connection";
+import { PONDER_SQL, pool } from "../db/connection";
 
 export interface SweepCycleResult {
   sweptCount: number;
@@ -78,7 +78,7 @@ export async function runSurplusSweepCycle(targetMachineId?: string): Promise<Sw
   } else {
     try {
       const res = await pool.query<{ id: string }>(
-        `select id from ponder.machines where frozen = false limit 50`,
+        `select id from ${PONDER_SQL}.machines where frozen = false limit 50`,
       );
       machineIds = res.rows.map((row) => row.id as Hash);
     } catch {

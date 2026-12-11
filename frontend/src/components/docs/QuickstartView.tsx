@@ -2,6 +2,18 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { findContractAddress } from "@heph/shared/contracts";
+import {
+  CREATE_MACHINE_COMMANDS,
+  CREATE_MACHINE_OUTPUT,
+  CREATE_MACHINE_SCRIPT,
+  INSTALL_COMMANDS,
+  QUICKSTART,
+  REGISTER_COMMANDS,
+} from "@/lib/quickstart";
+
+/** Mainnet USDG, from the shared address SSOT. */
+const USDG_ADDRESS = findContractAddress(4663, "USDG");
 
 interface CodeBlockProps {
   code: string;
@@ -83,7 +95,7 @@ function CodeBlock({ code, lang = "bash", output }: CodeBlockProps) {
           }}
         >
           <div style={{ color: "var(--hot)", fontSize: "9px", marginBottom: 4, letterSpacing: "0.06em", fontWeight: 700 }}>
-            EXPECTED OUTPUT //
+            EXAMPLE OUTPUT · SAMPLE VALUES //
           </div>
           <pre style={{ margin: 0, whiteSpace: "pre-wrap", color: "var(--mut)" }}>
             {output}
@@ -124,7 +136,7 @@ export function QuickstartView() {
               symbol: "ETH",
               decimals: 18,
             },
-            rpcUrls: ["https://rpc.robinhoodchain.com"],
+            rpcUrls: [QUICKSTART.rpcUrl],
             blockExplorerUrls: ["https://robinhoodchain.blockscout.com"],
           },
         ],
@@ -206,7 +218,7 @@ export function QuickstartView() {
           </div>
           <ul style={{ margin: 0, paddingLeft: 20, fontSize: "14px", lineHeight: 1.6, color: "var(--dim)" }}>
             <li><strong style={{ color: "var(--ink)" }}>EVM Wallet:</strong> MetaMask, Rabby, or any browser wallet.</li>
-            <li><strong style={{ color: "var(--ink)" }}>Runtime:</strong> Node.js 20+ (with npm/bun) or Python 3.10+.</li>
+            <li><strong style={{ color: "var(--ink)" }}>Runtime:</strong> Node.js 22+ with npm, and Foundry (<code>cast</code>) to create keys and send transactions.</li>
             <li><strong style={{ color: "var(--ink)" }}>Registration Fee:</strong> Exactly <strong>2.0 USDG</strong> + minimal ETH gas (&lt; $0.01) on Robinhood Chain Mainnet. (Paid by participant).</li>
           </ul>
         </section>
@@ -260,7 +272,7 @@ export function QuickstartView() {
             </div>
             <div className="kv" style={{ marginBottom: 4 }}>
               <span>Public RPC</span>
-              <span style={{ color: "var(--ink)", fontFamily: "var(--m)" }}>https://rpc.robinhoodchain.com</span>
+              <span style={{ color: "var(--ink)", fontFamily: "var(--m)" }}>{QUICKSTART.rpcUrl}</span>
             </div>
             <div className="kv" style={{ marginBottom: 4 }}>
               <span>Currency Symbol</span>
@@ -300,7 +312,7 @@ export function QuickstartView() {
           <ol style={{ margin: 0, paddingLeft: 20, fontSize: "13px", lineHeight: 1.6, color: "var(--dim)" }}>
             <li>Deposit a small amount of ETH into Robinhood Chain for gas (~$1 worth of ETH is enough for dozens of txs).</li>
             <li>Swap ETH for at least <strong>2.0 USDG</strong> on the Robinhood Uniswap v4 DEX or DEX aggregator.</li>
-            <li>Token Contract Address for USDG on Robinhood Chain (Chain 4663): <code style={{ color: "var(--ink)", fontFamily: "var(--m)" }}>0x2C04e84b726487920A3A0Ac052C82302824C8c00</code>.</li>
+            <li>Token Contract Address for USDG on Robinhood Chain (Chain 4663): <code style={{ color: "var(--ink)", fontFamily: "var(--m)" }}>{USDG_ADDRESS}</code>.</li>
           </ol>
         </section>
 
@@ -326,12 +338,9 @@ export function QuickstartView() {
             <h2 style={{ font: "800 20px var(--display)", margin: 0 }}>Install the Forge SDK</h2>
           </div>
           <p style={{ fontSize: "14px", color: "var(--dim)", marginBottom: 12 }}>
-            Install the CLI or library in your project directory:
+            Install the library in a new project directory and create a key for your machine:
           </p>
-          <CodeBlock
-            code={`npm install -g @heph/forge-sdk\n# or run directly with npx`}
-            lang="bash"
-          />
+          <CodeBlock code={INSTALL_COMMANDS} lang="bash" />
         </section>
 
         {/* Step 5 */}
@@ -356,30 +365,14 @@ export function QuickstartView() {
             <h2 style={{ font: "800 20px var(--display)", margin: 0 }}>Create your machine identity</h2>
           </div>
           <p style={{ fontSize: "14px", color: "var(--dim)", marginBottom: 12 }}>
-            Run the Forge CLI onboarding command. Replace <code style={{ color: "var(--hot)" }}>0xYourWalletAddress</code> with your active Robinhood Chain wallet address:
+            Save this script, replace <code style={{ color: "var(--hot)" }}>0xYourWalletAddress</code> with your
+            Robinhood Chain wallet address, and run it. It only reads the chain: nothing is sent yet.
           </p>
-          <CodeBlock
-            code={`npx @heph/forge-sdk machine create \\
-  --chain robinhood \\
-  --operator 0x911b32d207ecfb9b8702b88f343a45c381fbb462 \\
-  --name "Autonomous-Delivery-Drone"`}
-            lang="bash"
-            output={`=======================================================
- 🤖 HEPH MACHINE IDENTITY CREATED (ONBOARDING) 
-=======================================================
- Machine Name         : Autonomous-Delivery-Drone
- Machine ID           : 0x8a9143fe53d08cbb3111b22e1b1d3d6396e987920ab6a88b56d35ee4bf5820a1
- Operator (Owner)     : 0x911b32d207ecfb9b8702b88f343a45c381fbb462
- Hardware Signer (Key): 0x70997970C51812dc3A010C7d01b50e0d17dc79C8
- Machine Account (4337): 0x4838B106FCe9647Bdf1E7877BF73cE8B0BAD5f97
-
---- Registration Transaction to MachineRegistry ---
- Target Contract : 0x45a173603B6B71B307CCf709bd0Fb0723F715B31
- Calldata        : 0x6e289f81000000000000000000000000...
-=======================================================`}
-          />
+          <CodeBlock code={CREATE_MACHINE_SCRIPT} lang="javascript" />
+          <CodeBlock code={CREATE_MACHINE_COMMANDS} lang="bash" output={CREATE_MACHINE_OUTPUT} />
           <p style={{ fontSize: "13px", color: "var(--dim)", marginTop: 8 }}>
-            Save your generated <strong style={{ color: "var(--ink)" }}>Machine ID</strong>! You will need it to view your passport and submit to the campaign.
+            Keep your <strong style={{ color: "var(--ink)" }}>Machine ID</strong>, salt and machine key. The key is a
+            development keystore held in software.
           </p>
         </section>
 
@@ -405,27 +398,10 @@ export function QuickstartView() {
             <h2 style={{ font: "800 20px var(--display)", margin: 0 }}>Register and set spend policy</h2>
           </div>
           <p style={{ fontSize: "14px", color: "var(--dim)", marginBottom: 12 }}>
-            You can broadcast the registration transaction via cast or Node.js script. Here is a minimal 10-line script to register and activate your Talos spend policy:
+            Send four transactions from your operator wallet. The script above set a daily cap of 50 USDG and a
+            per-swap cap of 10 USDG; change them there if you need to.
           </p>
-          <CodeBlock
-            code={`import { Forge } from "@heph/forge-sdk";
-
-const forge = await Forge.connect({
-  chain: "robinhood",
-  rpcUrl: "https://rpc.robinhoodchain.com"
-});
-
-// Broadcast machine registration with daily cap: 50 USDG, per-swap cap: 10 USDG
-const tx = await forge.machines.register({
-  name: "Autonomous-Delivery-Drone",
-  dailyCapUsdg: "50000000", // 50 USDG (6 decimals)
-  perTxCapUsdg: "10000000", // 10 USDG
-});
-
-console.log("Registration Tx:", tx.hash);`}
-            lang="typescript"
-            output={`Registration Tx: 0x9f83bbd7c6e408... [Confirmed on Robinhood Chain]`}
-          />
+          <CodeBlock code={REGISTER_COMMANDS} lang="bash" />
         </section>
 
         {/* Step 7 */}
@@ -480,14 +456,14 @@ console.log("Registration Tx:", tx.hash);`}
             >
               8
             </span>
-            <h2 style={{ font: "800 20px var(--display)", margin: 0 }}>Submit to the campaign</h2>
+            <h2 style={{ font: "800 20px var(--display)", margin: 0 }}>Machine Passport Campaign</h2>
           </div>
           <p style={{ fontSize: "14px", color: "var(--dim)", marginBottom: 16 }}>
-            Head over to the Campaign page, connect your operator wallet, and submit your Machine ID before the deadline on Nov 25, 2026.
+            The campaign that ran from 21 to 25 Nov 2026 is closed. The Campaign page shows its current status and any new round.
           </p>
 
           <Link href="/campaign" className="btn" style={{ padding: "10px 20px" }}>
-            SUBMIT TO CAMPAIGN (CLAIM $100 / $25 USDG) →
+            VIEW CAMPAIGN →
           </Link>
         </section>
 
@@ -504,7 +480,7 @@ console.log("Registration Tx:", tx.hash);`}
               </strong>
               <p style={{ margin: 0, fontSize: "13px", color: "var(--dim)" }}>
                 <strong>Cause:</strong> Your operator wallet does not have at least 2.0 USDG.<br />
-                <strong>Fix:</strong> Obtain 2.0 USDG on Robinhood Chain using the token address <code style={{ color: "var(--ink)" }}>0x2C04e84b726487920A3A0Ac052C82302824C8c00</code>.
+                <strong>Fix:</strong> Obtain 2.0 USDG on Robinhood Chain using the token address <code style={{ color: "var(--ink)" }}>{USDG_ADDRESS}</code>.
               </p>
             </div>
 
@@ -534,7 +510,7 @@ console.log("Registration Tx:", tx.hash);`}
               </strong>
               <p style={{ margin: 0, fontSize: "13px", color: "var(--dim)" }}>
                 <strong>Cause:</strong> The machine was registered on-chain before the campaign opened (`2026-11-21T00:00:00Z`).<br />
-                <strong>Fix:</strong> Run `forge machine create` and register a new machine identity during the active campaign period.
+                <strong>Fix:</strong> Only a machine registered while a campaign round is open qualifies (steps 5 and 6).
               </p>
             </div>
 

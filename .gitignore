@@ -25,6 +25,39 @@ contracts/types/
 .env.*
 !.env.example
 .keystore
+*.keystore
+*.keystore.json
 contracts/.keystore
+keystores/
 documents
 .vscode/
+.idea/
+
+# TypeScript build info cache
+*.tsbuildinfo
+
+# Video & screen recording media files
+*.mp4
+*.mov
+*.avi
+*.webm
+*.mkv
+recordings/
+videos/
+
+# Logs & debugging
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# System & OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Caches & temporary files
+.eslintcache
+.cache/
+.turbo/

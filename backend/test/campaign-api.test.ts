@@ -1,10 +1,21 @@
-import { beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
 import app from "../src/app";
 import { pool } from "../src/db/connection";
+import { createSignedSessionToken } from "../src/routes/auth";
 
 describe("Campaign API Routes (/v1/campaign)", () => {
+  const ADMIN_KEY = "campaign-test-admin-key";
+  const TEAM_WALLET = "0x911bf0fd05a53ec2d06952ee2fca8b17cbea3bad";
+  const original = { key: process.env.ADMIN_API_KEY, team: process.env.HEPH_ADMIN_WALLETS };
+  afterAll(() => {
+    process.env.ADMIN_API_KEY = original.key ?? "";
+    process.env.HEPH_ADMIN_WALLETS = original.team ?? "";
+  });
+
   beforeAll(async () => {
+    process.env.ADMIN_API_KEY = ADMIN_KEY;
+    process.env.HEPH_ADMIN_WALLETS = TEAM_WALLET;
     try {
       await pool.query('DELETE FROM "app".campaign_submissions');
     } catch {}
@@ -106,11 +117,9 @@ describe("Campaign API Routes (/v1/campaign)", () => {
     expect(Array.isArray(body.data)).toBe(true);
   });
 
-  it("GET /v1/campaign/admin/submissions allows access with authorized team wallet", async () => {
+  it("GET /v1/campaign/admin/submissions allows a signed-in team wallet", async () => {
     const res = await app.request("/v1/campaign/admin/submissions", {
-      headers: {
-        "x-admin-wallet": "0x2222222222222222222222222222222222222222",
-      },
+      headers: { authorization: `Bearer ${createSignedSessionToken(TEAM_WALLET, 60)}` },
     });
     expect(res.status).toBe(200);
 
@@ -170,7 +179,7 @@ describe("Campaign API Routes (/v1/campaign)", () => {
   it("GET /v1/campaign/admin/submissions allows access with valid admin key", async () => {
     const res = await app.request("/v1/campaign/admin/submissions", {
       headers: {
-        "x-admin-key": "heph_admin_local_secret",
+        "x-admin-key": ADMIN_KEY,
       },
     });
     expect(res.status).toBe(200);
@@ -186,7 +195,7 @@ describe("Campaign API Routes (/v1/campaign)", () => {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-admin-key": "heph_admin_local_secret",
+        "x-admin-key": ADMIN_KEY,
       },
       body: JSON.stringify({
         id: 999999,
@@ -202,7 +211,7 @@ describe("Campaign API Routes (/v1/campaign)", () => {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-admin-key": "heph_admin_local_secret",
+        "x-admin-key": ADMIN_KEY,
       },
       body: JSON.stringify({
         id: 999999,

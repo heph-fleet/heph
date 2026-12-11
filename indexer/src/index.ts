@@ -1,5 +1,5 @@
 import { ponder } from "@/generated";
-import { decodeFunctionData, erc20Abi } from "viem";
+import { decodeFunctionData, erc20Abi, toFunctionSelector } from "viem";
 import { findContractAddress } from "@heph/shared/contracts";
 import {
   accountActivity,
@@ -37,6 +37,27 @@ const canonicalUsdgAddress = (
   "0x0000000000000000000000000000000000000000"
 ).toLowerCase();
 
+/** A new operator row. */
+function newOperator(
+  id: string,
+  createdAt: bigint,
+  change: { guardian?: string; fleetFrozen?: boolean },
+) {
+  return {
+    id,
+    guardian: null,
+    fleetFrozen: false,
+    displayName: `Operator ${id.slice(0, 6)}`,
+    createdAt,
+    ...change,
+  };
+}
+
+/** Text chosen by whoever sent the transaction: PostgreSQL cannot store the NUL character. */
+function storableText(text: string): string {
+  return text.replaceAll("\u0000", "");
+}
+
 // --- MachineRegistry Event Handlers ---
 
 ponder.on("MachineRegistry:MachineRegistered", async ({ event, context }) => {
@@ -49,13 +70,9 @@ ponder.on("MachineRegistry:MachineRegistered", async ({ event, context }) => {
 
   if (!existingOperator) {
     try {
-      await context.db.insert(operators).values({
-        id: operatorAddress,
-        guardian: null,
-        fleetFrozen: false,
-        displayName: `Operator ${operatorAddress.slice(0, 6)}`,
-        createdAt: event.block.timestamp,
-      });
+      await context.db
+        .insert(operators)
+        .values(newOperator(operatorAddress, event.block.timestamp, {}));
     } catch {
       // Idempotent: the operator record is already stored by the parent transaction
     }
@@ -136,25 +153,32 @@ ponder.on("MachineRegistry:MachineUnfrozen", async ({ event, context }) => {
   });
 });
 
+// Any wallet may set a guardian or freeze "its fleet", also one that never registered a
+// machine, so these events create the operator row when it does not exist. Updating a missing
+// row would stop the indexer.
 ponder.on("MachineRegistry:FleetFrozen", async ({ event, context }) => {
   const operatorAddress = event.args.operator.toLowerCase();
-  await context.db.update(operators, { id: operatorAddress }).set({
-    fleetFrozen: true,
-  });
+  await context.db
+    .insert(operators)
+    .values(newOperator(operatorAddress, event.block.timestamp, { fleetFrozen: true }))
+    .onConflictDoUpdate({ fleetFrozen: true });
 });
 
 ponder.on("MachineRegistry:FleetUnfrozen", async ({ event, context }) => {
   const operatorAddress = event.args.operator.toLowerCase();
-  await context.db.update(operators, { id: operatorAddress }).set({
-    fleetFrozen: false,
-  });
+  await context.db
+    .insert(operators)
+    .values(newOperator(operatorAddress, event.block.timestamp, {}))
+    .onConflictDoUpdate({ fleetFrozen: false });
 });
 
 ponder.on("MachineRegistry:GuardianUpdated", async ({ event, context }) => {
   const operatorAddress = event.args.operator.toLowerCase();
-  await context.db.update(operators, { id: operatorAddress }).set({
-    guardian: event.args.guardian.toLowerCase(),
-  });
+  const guardian = event.args.guardian.toLowerCase();
+  await context.db
+    .insert(operators)
+    .values(newOperator(operatorAddress, event.block.timestamp, { guardian }))
+    .onConflictDoUpdate({ guardian });
 });
 
 ponder.on("MachineRegistry:AttestationUpdated", async ({ event, context }) => {
@@ -487,48 +511,53 @@ ponder.on("HephPaymaster:GasCharged", async ({ event, context }) => {
 
 // --- Machine Passport (PASS-006): accounts, session keys, agents, activity ---
 
-ponder.on("HephAccountFactory:AccountCreated", async ({ event, context }) => {
-  await context.db
-    .insert(machineAccounts)
-    .values({
-      id: event.args.account.toLowerCase(),
-      owner: event.args.owner.toLowerCase(),
-      initialSessionKey: event.args.sessionKey.toLowerCase(),
-      salt: event.args.salt,
-      createdAt: event.block.timestamp,
-      createdTx: event.transaction.hash,
-    })
-    .onConflictDoNothing();
-});
+// Both account versions emit the same factory and session-key events.
+for (const factory of ["HephAccountFactory", "HephAccountFactoryV2"] as const) {
+  ponder.on(`${factory}:AccountCreated`, async ({ event, context }) => {
+    await context.db
+      .insert(machineAccounts)
+      .values({
+        id: event.args.account.toLowerCase(),
+        owner: event.args.owner.toLowerCase(),
+        initialSessionKey: event.args.sessionKey.toLowerCase(),
+        salt: event.args.salt,
+        createdAt: event.block.timestamp,
+        createdTx: event.transaction.hash,
+      })
+      .onConflictDoNothing();
+  });
+}
 
-ponder.on("HephAccount:SessionKeyUpdated", async ({ event, context }) => {
-  const account = event.log.address.toLowerCase();
-  await context.db
-    .insert(accountSessionKeys)
-    .values({
-      id: account,
-      sessionKey: event.args.newKey.toLowerCase(),
-      validUntil: BigInt(event.args.validUntil),
-      validAfter: BigInt(event.args.validAfter),
-      revoked: false,
-      updatedAt: event.block.timestamp,
-    })
-    .onConflictDoUpdate({
-      sessionKey: event.args.newKey.toLowerCase(),
-      validUntil: BigInt(event.args.validUntil),
-      validAfter: BigInt(event.args.validAfter),
-      revoked: false,
-      updatedAt: event.block.timestamp,
-    });
-});
+for (const source of ["HephAccount", "HephAccountV2"] as const) {
+  ponder.on(`${source}:SessionKeyUpdated`, async ({ event, context }) => {
+    const account = event.log.address.toLowerCase();
+    await context.db
+      .insert(accountSessionKeys)
+      .values({
+        id: account,
+        sessionKey: event.args.newKey.toLowerCase(),
+        validUntil: BigInt(event.args.validUntil),
+        validAfter: BigInt(event.args.validAfter),
+        revoked: false,
+        updatedAt: event.block.timestamp,
+      })
+      .onConflictDoUpdate({
+        sessionKey: event.args.newKey.toLowerCase(),
+        validUntil: BigInt(event.args.validUntil),
+        validAfter: BigInt(event.args.validAfter),
+        revoked: false,
+        updatedAt: event.block.timestamp,
+      });
+  });
 
-ponder.on("HephAccount:SessionKeyRevoked", async ({ event, context }) => {
-  const account = event.log.address.toLowerCase();
-  await context.db
-    .insert(accountSessionKeys)
-    .values({ id: account, revoked: true, updatedAt: event.block.timestamp })
-    .onConflictDoUpdate({ revoked: true, updatedAt: event.block.timestamp });
-});
+  ponder.on(`${source}:SessionKeyRevoked`, async ({ event, context }) => {
+    const account = event.log.address.toLowerCase();
+    await context.db
+      .insert(accountSessionKeys)
+      .values({ id: account, revoked: true, updatedAt: event.block.timestamp })
+      .onConflictDoUpdate({ revoked: true, updatedAt: event.block.timestamp });
+  });
+}
 
 ponder.on("MachineRegistry:AgentRegistered", async ({ event, context }) => {
   // agentId in the contract = machineId; the label from agentUri is informational only.
@@ -537,43 +566,64 @@ ponder.on("MachineRegistry:AgentRegistered", async ({ event, context }) => {
     .values({
       id: event.args.agentId,
       agentId: event.args.agentId,
-      agentUri: event.args.agentUri,
+      agentUri: storableText(event.args.agentUri),
       registeredAt: event.block.timestamp,
     })
     .onConflictDoNothing();
 });
 
-ponder.on("HephAccount:Executed", async ({ event, context }) => {
-  const base = {
+for (const source of ["HephAccount", "HephAccountV2"] as const) {
+  ponder.on(`${source}:Executed`, async ({ event, context }) => {
+    const base = {
+      id: `${event.transaction.hash}:${event.log.logIndex}`,
+      account: event.log.address.toLowerCase(),
+      dest: event.args.dest.toLowerCase(),
+      value: event.args.value,
+      txHash: event.transaction.hash,
+      blockNumber: event.block.number,
+      blockTimestamp: event.block.timestamp,
+    };
+    const selector = event.args.data.length >= 10 ? event.args.data.slice(0, 10) : null;
+
+    if (event.args.dest.toLowerCase() === canonicalUsdgAddress) {
+      try {
+        const decoded = decodeFunctionData({ abi: erc20Abi, data: event.args.data });
+        if (decoded.functionName === "transfer") {
+          const [to, amount] = decoded.args;
+          await context.db.insert(accountActivity).values({
+            ...base,
+            kind: "usdg_transfer",
+            counterparty: to.toLowerCase(),
+            amount,
+            selector,
+          });
+          return;
+        }
+      } catch {
+        // calldata is not a known ERC-20 call: record as a plain call
+      }
+    }
+    await context.db.insert(accountActivity).values({ ...base, kind: "call", selector });
+  });
+}
+
+/** `HephAccountV2.pay`: a USDG payment the account made itself, recorded like a transfer. */
+const PAY_SELECTOR = toFunctionSelector("pay(address,uint256)");
+
+ponder.on("HephAccountV2:Paid", async ({ event, context }) => {
+  await context.db.insert(accountActivity).values({
     id: `${event.transaction.hash}:${event.log.logIndex}`,
     account: event.log.address.toLowerCase(),
-    dest: event.args.dest.toLowerCase(),
-    value: event.args.value,
+    kind: "usdg_transfer",
+    dest: canonicalUsdgAddress,
+    value: 0n,
+    counterparty: event.args.recipient.toLowerCase(),
+    amount: event.args.amount,
+    selector: PAY_SELECTOR,
     txHash: event.transaction.hash,
     blockNumber: event.block.number,
     blockTimestamp: event.block.timestamp,
-  };
-  const selector = event.args.data.length >= 10 ? event.args.data.slice(0, 10) : null;
-
-  if (event.args.dest.toLowerCase() === canonicalUsdgAddress) {
-    try {
-      const decoded = decodeFunctionData({ abi: erc20Abi, data: event.args.data });
-      if (decoded.functionName === "transfer") {
-        const [to, amount] = decoded.args;
-        await context.db.insert(accountActivity).values({
-          ...base,
-          kind: "usdg_transfer",
-          counterparty: to.toLowerCase(),
-          amount,
-          selector,
-        });
-        return;
-      }
-    } catch {
-      // calldata is not a known ERC-20 call: record as a plain call
-    }
-  }
-  await context.db.insert(accountActivity).values({ ...base, kind: "call", selector });
+  });
 });
 
 // --- SentinelGuardianModule Event Handlers ---

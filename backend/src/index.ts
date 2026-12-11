@@ -5,25 +5,43 @@ import { closeDatabase, ensureSchemas } from "./db/connection";
 import { startQueueWorker, stopQueueWorker } from "./jobs/worker";
 import { startMemoryWriterWorker, type MemoryWriterWorkerHandle } from "./memory-writer";
 import { loadSettledPaymentNoncesFromDb } from "./services/payment-rails";
+import { loadRevokedSessions, requireRevocationList } from "./services/session-revocation";
+import { loadSentinelState, requireSentinelState } from "./services/sentinel-state";
+import { startOffRouterGuard } from "./services/offrouter/guard";
+import { startSimRuntime } from "./services/sim/runtime";
+import { retryUntilDone } from "./services/startup";
 
 const port = Number(process.env.PORT ?? 3000);
 const hostname = process.env.HOST ?? "0.0.0.0";
 const shutdownTimeoutMs = Number(process.env.SHUTDOWN_TIMEOUT_MS ?? 10_000);
+
+// Until the logged-out sessions and the Sentinel holds are read, no session is accepted
+// and no payment is authorized.
+if (process.env.DATABASE_URL) {
+  requireRevocationList();
+  requireSentinelState();
+}
 
 const server = serve({ fetch: app.fetch, port, hostname }, (info) => {
   console.log(`Server listening on http://${hostname}:${info.port}`);
 });
 
 let memoryWorkerHandle: MemoryWriterWorkerHandle | null = null;
+let stopSim: (() => void) | null = null;
 
 if (!process.env.DATABASE_URL) {
   console.log("DATABASE_URL is not set. /ready will fail until database is configured.");
 } else {
-  ensureSchemas()
+  // Everything below depends on the schema, so a failed attempt is repeated, not given up.
+  retryUntilDone("prepare the database schema", ensureSchemas)
     .then(async () => {
       console.log("Database schema ready.");
+      await retryUntilDone("read revoked sessions", loadRevokedSessions);
+      await retryUntilDone("read Sentinel state", loadSentinelState);
       await loadSettledPaymentNoncesFromDb();
       await startQueueWorker();
+      stopSim = await startSimRuntime();
+      startOffRouterGuard();
       if (process.env.ENABLE_MEMORY_WRITER !== "false" && process.env.NODE_ENV !== "test") {
         memoryWorkerHandle = startMemoryWriterWorker();
       }
@@ -48,6 +66,8 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
     process.exit(1);
   }, shutdownTimeoutMs);
   forceExit.unref();
+
+  stopSim?.();
 
   if (memoryWorkerHandle) {
     try {

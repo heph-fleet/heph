@@ -9,6 +9,10 @@ export const addresses = {
     PassportBroadcaster: "0xeb4de8502ff34a150c966f9a9bbee5dee1e0cd29",
     SentinelGuardianModule: "0xcce3e5f1b86dfed753a7dd9f5d98214524ad4c14",
     AnamnesisAnchor: "0x3b9905a7a5b25b5e4b70a360794acdd62ebf5e41",
+    HephAccountFactoryV2: "0x693636b3a504e2f03fae4f3e66137350b48caf7d",
+    HephAccountFactoryV3: "0x664dccfb9f0884b867559712ea4983e4815dc89d",
+    HireRegistry: "0x064b54405bac7dded0e4a80a10424be190d0088d",
+    HireEscrow: "0xffbb827a49dea0b544147af68165f76266df9a20",
   },
   "31337": {
     Counter: "0x5FbDB2315678afecb367f032d93F642f64180aa3",

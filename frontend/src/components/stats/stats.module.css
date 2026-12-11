@@ -1,0 +1,533 @@
+/* /stats. Colors and fonts come from the theme, so every theme works. */
+
+.banner {
+  margin: 0 0 24px;
+  padding: 14px 20px;
+  border: 1px solid var(--ln-strong);
+  background: var(--bg-card);
+  font: 13px var(--m);
+  color: var(--mut);
+}
+
+.section {
+  margin: 0 0 48px;
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.sectionHead h3 {
+  margin: 0;
+}
+
+.sectionHead small {
+  margin-left: 10px;
+  font: 11px var(--m);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.copyX {
+  font: 11px var(--m);
+  letter-spacing: 0.08em;
+  padding: 12px 18px;
+  min-height: 44px;
+  border: 1px solid var(--ln-strong);
+  background: var(--hot);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.copyX:hover,
+.copyX:focus-visible {
+  background: var(--hot-hover, var(--hot));
+}
+
+/* Status box under the title */
+.status {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 32px;
+  padding: 14px 20px;
+  border: 1px solid var(--ln-strong);
+  background: var(--bg-card);
+  box-shadow: var(--card-shadow, none);
+  font: 11px var(--m);
+  letter-spacing: 0.06em;
+  color: var(--mut);
+}
+
+.status strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--hot);
+}
+
+/* Three proofs */
+.proofs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  margin: 0 0 48px;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--ln-strong);
+  background: var(--bg-card);
+  box-shadow: var(--card-shadow, none);
+}
+
+.proof {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px;
+  border-right: 1px solid var(--ln);
+  border-bottom: 1px solid var(--ln);
+  margin: 0 -1px -1px 0;
+}
+
+.proof span {
+  font: 11px var(--m);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--hot);
+}
+
+.proof strong {
+  font: 900 52px/1 var(--d);
+  color: var(--ink);
+}
+
+.proof p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--mut);
+}
+
+.proof a {
+  font: 11px var(--m);
+  letter-spacing: 0.08em;
+  color: var(--hot);
+}
+
+/* Legend and the machine-kind bar */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font: 11px var(--m);
+  letter-spacing: 0.06em;
+  color: var(--mut);
+}
+
+.legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+}
+
+.bar {
+  display: flex;
+  height: 6px;
+  background: var(--ln);
+}
+
+.barRef,
+.ref {
+  background: var(--ink);
+}
+
+.barSim,
+.sim {
+  background: var(--hot);
+}
+
+.barThird,
+.third {
+  background: var(--dim);
+}
+
+/* Main figures */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px 24px;
+  border: 1px solid var(--ln-strong);
+  background: var(--bg-card);
+  box-shadow: var(--card-shadow, none);
+  min-width: 0;
+}
+
+.figure h4 {
+  margin: 0;
+  font: 11px var(--m);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--mut);
+  font-weight: 400;
+}
+
+.value {
+  font: 900 60px/0.95 var(--d);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.sub {
+  margin: 0;
+  font-size: 14px;
+  color: var(--mut);
+}
+
+.unavailable {
+  margin: 0;
+  font: 14px var(--m);
+  color: var(--mut);
+}
+
+.kinds,
+.meta,
+.note {
+  margin: 0;
+  font: 11px var(--m);
+  color: var(--dim);
+}
+
+.note {
+  color: var(--mut);
+  line-height: 1.5;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.meta a,
+.rowSource {
+  color: var(--hot);
+}
+
+/* Jump menu */
+.jump {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 48px;
+  padding: 16px 0;
+  border-top: 1px solid var(--ln-strong);
+  border-bottom: 1px solid var(--ln-strong);
+}
+
+.jump span {
+  margin-right: 8px;
+  font: 11px var(--m);
+  letter-spacing: 0.12em;
+  color: var(--dim);
+}
+
+.jump a {
+  padding: 10px 16px;
+  border: 1px solid var(--ln-strong);
+  background: var(--bg-card);
+  font: 11px var(--m);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.jump a:hover,
+.jump a:focus-visible {
+  border-color: var(--hot);
+  color: var(--hot);
+}
+
+/* Feed and charts side by side */
+.split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 32px;
+  margin: 0 0 48px;
+}
+
+.splitMain {
+  flex: 1 1 520px;
+  min-width: 0;
+}
+
+.splitSide {
+  flex: 1 1 400px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.feed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--ln-strong);
+  background: var(--bg-card);
+  box-shadow: var(--card-shadow, none);
+}
+
+.feed li + li {
+  border-top: 1px solid var(--ln);
+}
+
+.feed a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 14px 20px;
+  color: var(--ink);
+}
+
+.feed a:hover {
+  background: var(--bg-card-hover, var(--bg-card));
+}
+
+.tag {
+  min-width: 78px;
+  padding: 4px 8px;
+  border: 1px solid var(--ln-strong);
+  font: 10px var(--m);
+  letter-spacing: 0.1em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.feedText {
+  flex: 1 1 200px;
+  font-size: 15px;
+}
+
+.feedText small,
+.feedWhen {
+  display: block;
+  font: 11px var(--m);
+  color: var(--dim);
+}
+
+.feedWhen {
+  text-align: right;
+  color: var(--mut);
+}
+
+.charts {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.chart {
+  margin: 0;
+  padding: 18px 22px;
+  border: 1px solid var(--ln-strong);
+  background: var(--bg-card);
+  box-shadow: var(--card-shadow, none);
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 12px 0 8px;
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font: 11px var(--m);
+  color: var(--dim);
+}
+
+.axis strong {
+  color: var(--ink);
+}
+
+/* Figures as rows */
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--ln-strong);
+  background: var(--bg-card);
+  box-shadow: var(--card-shadow, none);
+}
+
+.rows > li + li {
+  border-top: 1px solid var(--ln);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  padding: 16px 20px;
+}
+
+.row:hover {
+  background: var(--bg-card-hover, var(--bg-card));
+}
+
+.rowLabel {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.rowLabel h4 {
+  margin: 0;
+  font: 400 15px var(--s);
+  color: var(--ink);
+}
+
+.rowLabel p {
+  margin: 4px 0 0;
+  font: 11px/1.5 var(--m);
+  color: var(--dim);
+}
+
+.rowValue {
+  flex: 0 0 170px;
+  font: 900 36px/1 var(--d);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.rowKinds {
+  flex: 0 0 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font: 10px var(--m);
+  color: var(--dim);
+}
+
+.rowSource {
+  flex: 0 0 72px;
+  font: 11px var(--m);
+  letter-spacing: 0.08em;
+  text-align: right;
+}
+
+.promise {
+  margin: 16px 0 0;
+  padding: 14px 20px;
+  border: 1px solid var(--ln-strong);
+  background: var(--bg-card);
+  font: 13px/1.6 var(--m);
+  color: var(--mut);
+}
+
+.promise a {
+  color: var(--hot);
+}
+
+/* How we count */
+.howGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+}
+
+.howGrid > div {
+  flex: 1 1 400px;
+  min-width: 0;
+}
+
+.how {
+  border: 1px solid var(--ln-strong);
+  background: var(--bg-card);
+  box-shadow: var(--card-shadow, none);
+  padding: 20px 24px;
+  font: 13px/1.7 var(--m);
+  color: var(--mut);
+}
+
+.how ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.how a {
+  color: var(--hot);
+  overflow-wrap: anywhere;
+}
+
+.how li + li {
+  margin-top: 6px;
+}
+
+.code {
+  margin: 16px 0 0;
+  padding: 14px 18px;
+  border: 1px solid var(--ln);
+  background: var(--bg-panel, var(--bg-card));
+  font: 12px/1.7 var(--m);
+  color: var(--mut);
+  overflow-x: auto;
+}
+
+@media (max-width: 640px) {
+  .value {
+    font-size: 48px;
+  }
+
+  .rowValue {
+    flex-basis: 100%;
+  }
+
+  .rowKinds {
+    flex-basis: 100%;
+  }
+
+  .rowSource {
+    flex-basis: auto;
+    text-align: left;
+  }
+
+  .sectionHead {
+    align-items: flex-start;
+  }
+
+  .feedWhen {
+    text-align: left;
+  }
+}

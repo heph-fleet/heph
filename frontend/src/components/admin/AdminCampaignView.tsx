@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { useAccount } from "wagmi";
+import { useWallet } from "@/providers/WalletContext";
+import { getAuthHeaders, logoutAuth } from "@/lib/api";
 
 interface AdminSubmission {
   id: number;
@@ -31,6 +33,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
 
 export function AdminCampaignView() {
   const { address, isConnected } = useAccount();
+  const { signInWithEthereum } = useWallet();
   const [adminKey, setAdminKey] = useState<string>("");
   const [authenticated, setAuthenticated] = useState<boolean>(false);
   const [authMethod, setAuthMethod] = useState<"key" | "wallet" | null>(null);
@@ -100,6 +103,8 @@ export function AdminCampaignView() {
   }, [authenticated, authMethod, isConnected, address, authenticatedWallet]);
 
   const handleLogout = () => {
+    // A wallet sign-in holds a server session; end it too.
+    if (authMethod === "wallet") void logoutAuth();
     setAuthenticated(false);
     setAuthMethod(null);
     setAuthenticatedWallet(null);
@@ -117,19 +122,19 @@ export function AdminCampaignView() {
         const key = typeof auth === "string" ? auth : auth?.key;
         const wallet = typeof auth === "string" ? undefined : auth?.wallet;
 
-        const headers: Record<string, string> = {};
+        const headers: Record<string, string> = { ...getAuthHeaders() };
         if (key) headers["x-admin-key"] = key;
-        if (wallet) headers["x-admin-wallet"] = wallet;
 
         const res = await fetch(`${API_BASE}/v1/campaign/admin/submissions`, {
           headers,
+          credentials: "include",
         });
 
         if (!res.ok) {
           if (res.status === 401) {
             throw new Error(
               wallet
-                ? `Unauthorized: Connected wallet (${wallet.slice(0, 6)}...${wallet.slice(-4)}) is not in the team admin whitelist.`
+                ? `Unauthorized: sign in with a team wallet. ${wallet.slice(0, 6)}...${wallet.slice(-4)} has no team session.`
                 : "Invalid admin key. Please check your secret key.",
             );
           }
@@ -204,18 +209,21 @@ export function AdminCampaignView() {
 
     setSubmittingAction(true);
     try {
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        ...getAuthHeaders(),
+      };
       if (adminKey) headers["x-admin-key"] = adminKey;
-      if (address) headers["x-admin-wallet"] = address.toLowerCase();
 
       const res = await fetch(`${API_BASE}/v1/campaign/admin/review`, {
         method: "POST",
         headers,
+        credentials: "include",
         body: JSON.stringify({
           id: actionTarget.id,
           action: actionType,
-          reason: actionType === "reject" ? actionReason.trim() : undefined,
-          txHash: actionType === "mark_paid" ? actionTxHash.trim() : undefined,
+          rejectionReason: actionType === "reject" ? actionReason.trim() : undefined,
+          payoutTxHash: actionType === "mark_paid" ? actionTxHash.trim() : undefined,
         }),
       });
 
@@ -473,11 +481,17 @@ export function AdminCampaignView() {
                   cursor: "pointer",
                   minHeight: "44px",
                 }}
-                onClick={() => fetchSubmissions({ wallet: address.toLowerCase() })}
+                onClick={async () => {
+                  if (await signInWithEthereum(address)) {
+                    await fetchSubmissions({ wallet: address.toLowerCase() });
+                  } else {
+                    setError("Wallet sign-in was not completed.");
+                  }
+                }}
                 disabled={loading}
               >
                 <span style={{ color: "var(--hot)", marginRight: 8, fontSize: "14px" }}>✦</span>
-                {loading ? "VERIFYING WALLET..." : "ENTER AS TEAM WALLET →"}
+                {loading ? "VERIFYING WALLET..." : "SIGN IN AS TEAM WALLET →"}
               </button>
             </div>
           )}

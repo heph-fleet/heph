@@ -9,3 +9,5 @@ export {
   type RegistrationStatus,
 } from "./registration-guard.js";
 export { randomAccountSalt } from "./utils/account.js";
+export * from "./utils/hire.js";
+export * from "./utils/hire-tx.js";

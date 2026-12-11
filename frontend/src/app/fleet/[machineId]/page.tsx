@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect, useRef, use } from "react";
 import Link from "next/link";
 import { formatWalletError } from "@/lib/walletErrors";
+import { confirmTransaction } from "@/lib/confirm-tx";
 import { useSendTransaction, useChainId, usePublicClient } from "wagmi";
 import { encodeFunctionData, isHex, padHex, type Hash, type Hex, type Address } from "viem";
 import { findContractAddress, machineRegistryAbi } from "@heph/shared/contracts";
@@ -11,19 +12,23 @@ import { useWallet } from "@/providers/WalletContext";
 import {
   useFleetProMachineDetail,
   useFleetProMachineActivity,
-  simulateDynamicFreeze,
-  simulateDynamicPolicy,
   type FleetProActivityItem,
 } from "@/lib/api";
 import SentinelWatchdogSection from "@/components/SentinelWatchdogSection";
+import { AccountLimitsNotice } from "@/components/AccountLimitsNotice";
+import { useAccountLimits } from "@/lib/account-limits";
+import { BazaarVendorSettings } from "@/components/bazaar/BazaarVendorSettings";
+import { HireOperatorPanel } from "@/components/bazaar/HireOperatorPanel";
+import { PassportJobsPanel } from "@/components/bazaar/PassportJobsPanel";
 import { MachineMemoryPanel } from "@/components/anamnesis/MachineMemoryPanel";
 
-function formatUsdg(raw: string | number | undefined): string {
-  const n = Number(raw ?? 0) / 1_000_000;
+function formatUsdg(raw: string | number | null | undefined): string {
+  if (raw === null || raw === undefined) return "—";
+  const n = Number(raw) / 1_000_000;
   return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function formatRelativeTime(isoOrTimestamp: string | number | undefined): string {
+function formatRelativeTime(isoOrTimestamp: string | number | null | undefined): string {
   if (!isoOrTimestamp) return "Never";
   const date =
     typeof isoOrTimestamp === "number" ? new Date(isoOrTimestamp * 1000) : new Date(isoOrTimestamp);
@@ -70,6 +75,8 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
     error: detailError,
     refetch: refetchDetail,
   } = useFleetProMachineDetail(rawMachineId, shouldFetch);
+
+  const accountLimits = useAccountLimits(machine?.account);
 
   // Activity filter, pagination & state
   const [activityFilter, setActivityFilter] = useState<string>("all");
@@ -134,6 +141,7 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
   // 1. Policy Update with Pre-Flight Simulation
   const handleUpdatePolicy = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (accountLimits.state !== "registry") return;
     if (!isConnected) {
       connectWallet();
       return;
@@ -194,53 +202,36 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
         }
       }
 
-      let policyTxHash: string | undefined;
       // Step B: Send On-Chain Transaction
-      if (registryAddress && !isDemo) {
-        showToast("Sending setPolicy transaction to wallet...");
-        const data = encodeFunctionData({
-          abi: machineRegistryAbi,
-          functionName: "setPolicy",
-          args: [
-            machineIdBytes32,
-            {
-              maxUsdgOutPerSwap: perTxRaw,
-              dailyUsdgOutCap: dailyCapRaw,
-              enabled: true,
-            },
-          ],
-        });
-
-        policyTxHash = await sendTransactionAsync({
-          to: registryAddress,
-          data,
-        });
-        showToast("Policy updated on-chain!");
+      if (!registryAddress || isDemo) {
+        showToast("No transaction was sent: a policy change needs a live wallet connection.");
+        return;
       }
-
-      // Step C: Sync Simulation State for Immediate Local Feedback
-      await simulateDynamicPolicy(
-        targetMachineId,
-        dailyCapRaw.toString(),
-        perTxRaw.toString(),
-        policyTxHash,
-      );
-      showToast(`Spend policy updated: $${perTxNum} per-swap / $${dailyCapNum} daily cap.`);
+      showToast("Sending setPolicy transaction to wallet...");
+      const data = encodeFunctionData({
+        abi: machineRegistryAbi,
+        functionName: "setPolicy",
+        args: [
+          machineIdBytes32,
+          {
+            maxUsdgOutPerSwap: perTxRaw,
+            dailyUsdgOutCap: dailyCapRaw,
+            enabled: true,
+          },
+        ],
+      });
+      const policyTx = await sendTransactionAsync({ to: registryAddress, data });
+      showToast("Transaction sent. Waiting for confirmation...");
+      await confirmTransaction(publicClient, policyTx);
       await Promise.all([refetchDetail(), refetchActivity()]);
+      showToast(`Spend policy updated: $${perTxNum} per-swap / $${dailyCapNum} daily cap.`);
     } catch (err) {
       const errRes = formatWalletError(err);
       if (errRes.isCancelled) {
         showToast("Transaction cancelled.");
       } else {
-        // Fallback simulation update in staging/dev
-        try {
-          await simulateDynamicPolicy(targetMachineId, dailyCapRaw.toString(), perTxRaw.toString());
-          await Promise.all([refetchDetail(), refetchActivity()]);
-          showToast(`Policy updated (simulated local state).`);
-        } catch {
-          setSimError(errRes.message);
-          showToast(`Update failed: ${errRes.message}`);
-        }
+        setSimError(errRes.message);
+        showToast(`Update failed: ${errRes.message}`);
       }
     } finally {
       setIsUpdatingPolicy(false);
@@ -272,43 +263,26 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
       ? (padHex(targetMachineId as Hex, { size: 32 }) as Hash)
       : (targetMachineId as Hash);
 
-    let freezeTxHash: string | undefined;
     try {
-      if (registryAddress && !isDemo) {
-        const functionName = willFreeze ? "freezeMachine" : "unfreezeMachine";
-        const data = encodeFunctionData({
-          abi: machineRegistryAbi,
-          functionName,
-          args: [machineIdBytes32],
-        });
-
-        freezeTxHash = await sendTransactionAsync({
-          to: registryAddress,
-          data,
-        });
-        showToast(willFreeze ? "Machine frozen on-chain!" : "Machine unfreezen on-chain!");
+      if (!registryAddress || isDemo) {
+        showToast("No transaction was sent: the kill switch needs a live wallet connection.");
+        return;
       }
+      const functionName = willFreeze ? "freezeMachine" : "unfreezeMachine";
+      const data = encodeFunctionData({
+        abi: machineRegistryAbi,
+        functionName,
+        args: [machineIdBytes32],
+      });
 
-      await simulateDynamicFreeze(targetMachineId, willFreeze, freezeTxHash);
+      const txHash = await sendTransactionAsync({ to: registryAddress, data });
+      showToast("Transaction sent. Waiting for confirmation...");
+      await confirmTransaction(publicClient, txHash);
       await Promise.all([refetchDetail(), refetchActivity()]);
       showToast(willFreeze ? "Talos Kill Switch engaged." : "Machine operations restored.");
     } catch (err) {
       const errRes = formatWalletError(err);
-      if (errRes.isCancelled) {
-        showToast("Action cancelled.");
-      } else {
-        try {
-          await simulateDynamicFreeze(targetMachineId, willFreeze);
-          await Promise.all([refetchDetail(), refetchActivity()]);
-          showToast(
-            willFreeze
-              ? "Machine frozen (simulated state updated)."
-              : "Machine unfreezen (simulated state updated).",
-          );
-        } catch {
-          showToast(`Error: ${errRes.message}`);
-        }
-      }
+      showToast(errRes.isCancelled ? "Action cancelled." : `Error: ${errRes.message}`);
     } finally {
       setIsTogglingFreeze(false);
     }
@@ -410,7 +384,23 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
         )}
 
         {/* --- LOADING / ERROR / UNAUTHORIZED STATES --- */}
-        {isDetailLoading ? (
+        {!shouldFetch ? (
+          // Machine data is only requested after sign-in, so nothing is "not found" yet.
+          <div className="card" style={{ padding: "36px 20px" }}>
+            <b>Sign In Required</b>
+            <p style={{ color: "var(--mut)", fontSize: "13px", marginTop: "8px" }}>
+              Connect the operator wallet and sign in to view this machine.
+            </p>
+            <button
+              type="button"
+              className="btn"
+              style={{ marginTop: "14px" }}
+              onClick={() => (isConnected ? void signInWithEthereum() : connectWallet())}
+            >
+              {isConnected ? "Sign In With Ethereum" : "Connect Wallet"}
+            </button>
+          </div>
+        ) : isDetailLoading ? (
           <div className="card" style={{ padding: "48px 16px", textAlign: "center" }}>
             <span className="cap">LOADING MACHINE TELEMETRY & ATTRIBUTE CONTRACTS…</span>
           </div>
@@ -584,303 +574,321 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
                     </svg>
                     <span>TALOS SPEND POLICY CONTROLLER</span>
                   </div>
-                  <p
-                    style={{
-                      color: "var(--mut)",
-                      fontSize: "12px",
-                      lineHeight: "1.5",
-                      margin: "0 0 16px",
-                    }}
-                  >
-                    Define on-chain outflow limits enforced by the Uniswap v4 Hook. Any swap or
-                    settlement exceeding these parameters will immediately revert on-chain.
-                  </p>
+                  {accountLimits.state === "account" ? (
+                    <AccountLimitsNotice
+                      perPayment={accountLimits.perPayment}
+                      daily={accountLimits.daily}
+                      accountUrl={`${explorerUrl}/address/${machine.account}`}
+                    />
+                  ) : (
+                    <>
+                      <p
+                        style={{
+                          color: "var(--mut)",
+                          fontSize: "12px",
+                          lineHeight: "1.5",
+                          margin: "0 0 16px",
+                        }}
+                      >
+                        Define on-chain outflow limits enforced by the Uniswap v4 Hook. Any swap or
+                        settlement exceeding these parameters will immediately revert on-chain.
+                      </p>
 
-                  {/* Current Active Caps Display */}
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
-                      gap: "12px",
-                      marginBottom: "16px",
-                      background: "var(--bg-card)",
-                      padding: "12px 14px",
-                      border: "1px solid var(--ln)",
-                      width: "100%",
-                      boxSizing: "border-box",
-                    }}
-                  >
-                    <div style={{ minWidth: 0 }}>
-                      <span className="cap" style={{ fontSize: "10px" }}>
-                        CURRENT PER-SWAP
-                      </span>
-                      <b
-                        style={{
-                          fontSize: "18px",
-                          display: "block",
-                          color: "var(--ink)",
-                          marginTop: "2px",
-                        }}
-                      >
-                        ${formatUsdg(machine.perTxCapUsdg)}
-                      </b>
-                    </div>
-                    <div style={{ minWidth: 0 }}>
-                      <span className="cap" style={{ fontSize: "10px" }}>
-                        CURRENT DAILY CAP
-                      </span>
-                      <b
-                        style={{
-                          fontSize: "18px",
-                          display: "block",
-                          color: "var(--ink)",
-                          marginTop: "2px",
-                        }}
-                      >
-                        ${formatUsdg(machine.dailyCapUsdg)}
-                      </b>
-                    </div>
-                  </div>
-
-                  {/* Policy Form */}
-                  <form
-                    onSubmit={handleUpdatePolicy}
-                    style={{ width: "100%", boxSizing: "border-box" }}
-                  >
-                    <div
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
-                        gap: "12px",
-                        marginBottom: "14px",
-                        width: "100%",
-                        boxSizing: "border-box",
-                      }}
-                    >
-                      <label
-                        className="field"
-                        style={{
-                          marginBottom: 0,
-                          minWidth: 0,
-                          width: "100%",
-                          boxSizing: "border-box",
-                        }}
-                      >
-                        Per-Swap Limit ($)
-                        <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          value={perTxInput}
-                          onChange={(e) => setPerTxInput(e.target.value)}
-                          disabled={isUpdatingPolicy}
-                          style={{ width: "100%", minWidth: 0, boxSizing: "border-box" }}
-                        />
-                      </label>
-                      <label
-                        className="field"
-                        style={{
-                          marginBottom: 0,
-                          minWidth: 0,
-                          width: "100%",
-                          boxSizing: "border-box",
-                        }}
-                      >
-                        Daily Spend Cap ($)
-                        <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          value={dailyCapInput}
-                          onChange={(e) => setDailyCapInput(e.target.value)}
-                          disabled={isUpdatingPolicy}
-                          style={{ width: "100%", minWidth: 0, boxSizing: "border-box" }}
-                        />
-                      </label>
-                    </div>
-
-                    {/* Presets - Responsive Equal Grid */}
-                    <div style={{ marginBottom: "18px", width: "100%", boxSizing: "border-box" }}>
-                      <span
-                        className="cap"
-                        style={{ fontSize: "10px", display: "block", marginBottom: "6px" }}
-                      >
-                        PRESETS (QUICK SELECT):
-                      </span>
+                      {/* Current Active Caps Display */}
                       <div
                         style={{
                           display: "grid",
-                          gridTemplateColumns: "repeat(auto-fit, minmax(88px, 1fr))",
-                          gap: "8px",
+                          gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
+                          gap: "12px",
+                          marginBottom: "16px",
+                          background: "var(--bg-card)",
+                          padding: "12px 14px",
+                          border: "1px solid var(--ln)",
                           width: "100%",
                           boxSizing: "border-box",
                         }}
                       >
-                        <button
-                          type="button"
-                          className="pill"
-                          style={{
-                            width: "100%",
-                            textAlign: "center",
-                            justifyContent: "center",
-                            fontSize: "11px",
-                            fontWeight: 700,
-                            padding: "8px 10px",
-                            border: `1px solid ${activePreset === "preset-1" ? "var(--hot)" : "var(--ln-strong)"}`,
-                            fontFamily: "var(--m)",
-                            background:
-                              activePreset === "preset-1" ? "var(--hot)" : "var(--bg-card)",
-                            color: activePreset === "preset-1" ? "#050505" : "var(--ink)",
-                            boxShadow:
-                              activePreset === "preset-1"
-                                ? "0 0 10px rgba(255, 90, 31, 0.35)"
-                                : "none",
-                            cursor: "pointer",
-                            transition: "all 0.15s ease",
-                          }}
-                          onClick={() => {
-                            setPerTxInput("10");
-                            setDailyCapInput("50");
-                          }}
-                        >
-                          $10 / $50
-                        </button>
-                        <button
-                          type="button"
-                          className="pill"
-                          style={{
-                            width: "100%",
-                            textAlign: "center",
-                            justifyContent: "center",
-                            fontSize: "11px",
-                            fontWeight: 700,
-                            padding: "8px 10px",
-                            border: `1px solid ${activePreset === "preset-2" ? "var(--hot)" : "var(--ln-strong)"}`,
-                            fontFamily: "var(--m)",
-                            background:
-                              activePreset === "preset-2" ? "var(--hot)" : "var(--bg-card)",
-                            color: activePreset === "preset-2" ? "#050505" : "var(--ink)",
-                            boxShadow:
-                              activePreset === "preset-2"
-                                ? "0 0 10px rgba(255, 90, 31, 0.35)"
-                                : "none",
-                            cursor: "pointer",
-                            transition: "all 0.15s ease",
-                          }}
-                          onClick={() => {
-                            setPerTxInput("25");
-                            setDailyCapInput("100");
-                          }}
-                        >
-                          $25 / $100
-                        </button>
-                        <button
-                          type="button"
-                          className="pill"
-                          style={{
-                            width: "100%",
-                            textAlign: "center",
-                            justifyContent: "center",
-                            fontSize: "11px",
-                            fontWeight: 700,
-                            padding: "8px 10px",
-                            border: `1px solid ${activePreset === "preset-3" ? "var(--hot)" : "var(--ln-strong)"}`,
-                            fontFamily: "var(--m)",
-                            background:
-                              activePreset === "preset-3" ? "var(--hot)" : "var(--bg-card)",
-                            color: activePreset === "preset-3" ? "#050505" : "var(--ink)",
-                            boxShadow:
-                              activePreset === "preset-3"
-                                ? "0 0 10px rgba(255, 90, 31, 0.35)"
-                                : "none",
-                            cursor: "pointer",
-                            transition: "all 0.15s ease",
-                          }}
-                          onClick={() => {
-                            setPerTxInput("50");
-                            setDailyCapInput("250");
-                          }}
-                        >
-                          $50 / $250
-                        </button>
+                        <div style={{ minWidth: 0 }}>
+                          <span className="cap" style={{ fontSize: "10px" }}>
+                            CURRENT PER-SWAP
+                          </span>
+                          <b
+                            style={{
+                              fontSize: "18px",
+                              display: "block",
+                              color: "var(--ink)",
+                              marginTop: "2px",
+                            }}
+                          >
+                            ${formatUsdg(machine.perTxCapUsdg)}
+                          </b>
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <span className="cap" style={{ fontSize: "10px" }}>
+                            CURRENT DAILY CAP
+                          </span>
+                          <b
+                            style={{
+                              fontSize: "18px",
+                              display: "block",
+                              color: "var(--ink)",
+                              marginTop: "2px",
+                            }}
+                          >
+                            ${formatUsdg(machine.dailyCapUsdg)}
+                          </b>
+                        </div>
                       </div>
-                    </div>
 
-                    {/* Validation Warning / Error */}
-                    {isCapInvalid && (
-                      <div style={{ color: "#ff4d4f", fontSize: "12px", marginBottom: "12px" }}>
-                        ⚠️ Per-swap limit (${perTxInput}) cannot exceed daily USDG cap ($
-                        {dailyCapInput}).
-                      </div>
-                    )}
-                    {simError && (
-                      <div
-                        style={{
-                          color: "#ff4d4f",
-                          fontSize: "12px",
-                          marginBottom: "12px",
-                          padding: "8px",
-                          background: "rgba(255, 77, 79, 0.1)",
-                          border: "1px solid rgba(255, 77, 79, 0.3)",
-                        }}
+                      {/* Policy Form */}
+                      <form
+                        onSubmit={handleUpdatePolicy}
+                        style={{ width: "100%", boxSizing: "border-box" }}
                       >
-                        {simError}
-                      </div>
-                    )}
+                        <div
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+                            gap: "12px",
+                            marginBottom: "14px",
+                            width: "100%",
+                            boxSizing: "border-box",
+                          }}
+                        >
+                          <label
+                            className="field"
+                            style={{
+                              marginBottom: 0,
+                              minWidth: 0,
+                              width: "100%",
+                              boxSizing: "border-box",
+                            }}
+                          >
+                            Per-Swap Limit ($)
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              value={perTxInput}
+                              onChange={(e) => setPerTxInput(e.target.value)}
+                              disabled={isUpdatingPolicy}
+                              style={{ width: "100%", minWidth: 0, boxSizing: "border-box" }}
+                            />
+                          </label>
+                          <label
+                            className="field"
+                            style={{
+                              marginBottom: 0,
+                              minWidth: 0,
+                              width: "100%",
+                              boxSizing: "border-box",
+                            }}
+                          >
+                            Daily Spend Cap ($)
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              value={dailyCapInput}
+                              onChange={(e) => setDailyCapInput(e.target.value)}
+                              disabled={isUpdatingPolicy}
+                              style={{ width: "100%", minWidth: 0, boxSizing: "border-box" }}
+                            />
+                          </label>
+                        </div>
 
-                    {/* Action Button: Styled as high-precision .btn ghost matching Export CSV with Cyber Bolt SVG */}
-                    <button
-                      type="submit"
-                      className="btn ghost"
-                      style={{
-                        width: "100%",
-                        minHeight: "40px",
-                        height: "40px",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: "8px",
-                        fontSize: "12px",
-                        fontWeight: 700,
-                        fontFamily: "var(--m)",
-                        letterSpacing: "0.05em",
-                        textTransform: "uppercase",
-                        border: "1px solid var(--ln-strong)",
-                        background: "transparent",
-                        color: "var(--ink)",
-                        cursor:
-                          isUpdatingPolicy || isCapInvalid || perTxNum <= 0 || dailyCapNum <= 0
-                            ? "not-allowed"
-                            : "pointer",
-                        opacity:
-                          isUpdatingPolicy || isCapInvalid || perTxNum <= 0 || dailyCapNum <= 0
-                            ? 0.45
-                            : 1,
-                        transition: "all 0.15s ease",
-                      }}
-                      disabled={
-                        isUpdatingPolicy || isCapInvalid || perTxNum <= 0 || dailyCapNum <= 0
-                      }
-                    >
-                      <svg
-                        width="13"
-                        height="13"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                        style={{ flexShrink: 0 }}
-                      >
-                        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                      </svg>
-                      <span>
-                        {isUpdatingPolicy ? "Simulating & Updating..." : "Update Policy On-Chain ↗"}
-                      </span>
-                    </button>
-                  </form>
+                        {/* Presets - Responsive Equal Grid */}
+                        <div
+                          style={{ marginBottom: "18px", width: "100%", boxSizing: "border-box" }}
+                        >
+                          <span
+                            className="cap"
+                            style={{ fontSize: "10px", display: "block", marginBottom: "6px" }}
+                          >
+                            PRESETS (QUICK SELECT):
+                          </span>
+                          <div
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns: "repeat(auto-fit, minmax(88px, 1fr))",
+                              gap: "8px",
+                              width: "100%",
+                              boxSizing: "border-box",
+                            }}
+                          >
+                            <button
+                              type="button"
+                              className="pill"
+                              style={{
+                                width: "100%",
+                                textAlign: "center",
+                                justifyContent: "center",
+                                fontSize: "11px",
+                                fontWeight: 700,
+                                padding: "8px 10px",
+                                border: `1px solid ${activePreset === "preset-1" ? "var(--hot)" : "var(--ln-strong)"}`,
+                                fontFamily: "var(--m)",
+                                background:
+                                  activePreset === "preset-1" ? "var(--hot)" : "var(--bg-card)",
+                                color: activePreset === "preset-1" ? "#050505" : "var(--ink)",
+                                boxShadow:
+                                  activePreset === "preset-1"
+                                    ? "0 0 10px rgba(255, 90, 31, 0.35)"
+                                    : "none",
+                                cursor: "pointer",
+                                transition: "all 0.15s ease",
+                              }}
+                              onClick={() => {
+                                setPerTxInput("10");
+                                setDailyCapInput("50");
+                              }}
+                            >
+                              $10 / $50
+                            </button>
+                            <button
+                              type="button"
+                              className="pill"
+                              style={{
+                                width: "100%",
+                                textAlign: "center",
+                                justifyContent: "center",
+                                fontSize: "11px",
+                                fontWeight: 700,
+                                padding: "8px 10px",
+                                border: `1px solid ${activePreset === "preset-2" ? "var(--hot)" : "var(--ln-strong)"}`,
+                                fontFamily: "var(--m)",
+                                background:
+                                  activePreset === "preset-2" ? "var(--hot)" : "var(--bg-card)",
+                                color: activePreset === "preset-2" ? "#050505" : "var(--ink)",
+                                boxShadow:
+                                  activePreset === "preset-2"
+                                    ? "0 0 10px rgba(255, 90, 31, 0.35)"
+                                    : "none",
+                                cursor: "pointer",
+                                transition: "all 0.15s ease",
+                              }}
+                              onClick={() => {
+                                setPerTxInput("25");
+                                setDailyCapInput("100");
+                              }}
+                            >
+                              $25 / $100
+                            </button>
+                            <button
+                              type="button"
+                              className="pill"
+                              style={{
+                                width: "100%",
+                                textAlign: "center",
+                                justifyContent: "center",
+                                fontSize: "11px",
+                                fontWeight: 700,
+                                padding: "8px 10px",
+                                border: `1px solid ${activePreset === "preset-3" ? "var(--hot)" : "var(--ln-strong)"}`,
+                                fontFamily: "var(--m)",
+                                background:
+                                  activePreset === "preset-3" ? "var(--hot)" : "var(--bg-card)",
+                                color: activePreset === "preset-3" ? "#050505" : "var(--ink)",
+                                boxShadow:
+                                  activePreset === "preset-3"
+                                    ? "0 0 10px rgba(255, 90, 31, 0.35)"
+                                    : "none",
+                                cursor: "pointer",
+                                transition: "all 0.15s ease",
+                              }}
+                              onClick={() => {
+                                setPerTxInput("50");
+                                setDailyCapInput("250");
+                              }}
+                            >
+                              $50 / $250
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Validation Warning / Error */}
+                        {isCapInvalid && (
+                          <div style={{ color: "#ff4d4f", fontSize: "12px", marginBottom: "12px" }}>
+                            ⚠️ Per-swap limit (${perTxInput}) cannot exceed daily USDG cap ($
+                            {dailyCapInput}).
+                          </div>
+                        )}
+                        {simError && (
+                          <div
+                            style={{
+                              color: "#ff4d4f",
+                              fontSize: "12px",
+                              marginBottom: "12px",
+                              padding: "8px",
+                              background: "rgba(255, 77, 79, 0.1)",
+                              border: "1px solid rgba(255, 77, 79, 0.3)",
+                            }}
+                          >
+                            {simError}
+                          </div>
+                        )}
+
+                        {/* Action Button: Styled as high-precision .btn ghost matching Export CSV with Cyber Bolt SVG */}
+                        <button
+                          type="submit"
+                          className="btn ghost"
+                          style={{
+                            width: "100%",
+                            minHeight: "40px",
+                            height: "40px",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: "8px",
+                            fontSize: "12px",
+                            fontWeight: 700,
+                            fontFamily: "var(--m)",
+                            letterSpacing: "0.05em",
+                            textTransform: "uppercase",
+                            border: "1px solid var(--ln-strong)",
+                            background: "transparent",
+                            color: "var(--ink)",
+                            cursor:
+                              isUpdatingPolicy || isCapInvalid || perTxNum <= 0 || dailyCapNum <= 0
+                                ? "not-allowed"
+                                : "pointer",
+                            opacity:
+                              isUpdatingPolicy || isCapInvalid || perTxNum <= 0 || dailyCapNum <= 0
+                                ? 0.45
+                                : 1,
+                            transition: "all 0.15s ease",
+                          }}
+                          disabled={
+                            accountLimits.state === "checking" ||
+                            isUpdatingPolicy ||
+                            isCapInvalid ||
+                            perTxNum <= 0 ||
+                            dailyCapNum <= 0
+                          }
+                        >
+                          <svg
+                            width="13"
+                            height="13"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                            style={{ flexShrink: 0 }}
+                          >
+                            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                          </svg>
+                          <span>
+                            {isUpdatingPolicy
+                              ? "Simulating & Updating..."
+                              : "Update Policy On-Chain ↗"}
+                          </span>
+                        </button>
+                      </form>
+                    </>
+                  )}
                 </div>
 
                 {/* 2. Kill Switch Controller */}
@@ -1027,7 +1035,7 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
                         </span>
                       </div>
                       <b style={{ fontSize: "18px", color: "var(--ink)" }}>
-                        ${formatUsdg(machine.balances?.usdg ?? machine.balanceUsdg)}{" "}
+                        ${formatUsdg(machine.balances?.usdg)}{" "}
                         <span style={{ fontSize: "12px", color: "var(--dim)" }}>USDG</span>
                       </b>
                     </div>
@@ -1048,8 +1056,8 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
                           ETH gas sponsorship credit on {activeChain.name}
                         </span>
                       </div>
-                      <b style={{ fontSize: "14px", fontFamily: "var(--m)", color: "#22c55e" }}>
-                        ACTIVE (PREPAID)
+                      <b style={{ fontSize: "14px", fontFamily: "var(--m)", color: "var(--ink)" }}>
+                        ${formatUsdg(machine.balances?.prepaidGasUsdg)} USDG
                       </b>
                     </div>
 
@@ -1070,7 +1078,7 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
                         </span>
                       </div>
                       <b style={{ fontSize: "16px", color: "var(--dim)" }}>
-                        ${formatUsdg(machine.balances?.sweptUsdg ?? "0")}{" "}
+                        ${formatUsdg(machine.balances?.sweptTotalUsdg)}{" "}
                         <span style={{ fontSize: "11px" }}>USDG</span>
                       </b>
                     </div>
@@ -1202,7 +1210,7 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
                           marginTop: "2px",
                         }}
                       >
-                        ${formatUsdg(machine.sweeper?.reserveThreshold ?? "500000000")}
+                        ${formatUsdg(machine.sweeper?.reserveThresholdUsdg)}
                       </b>
                     </div>
                     <div>
@@ -1213,11 +1221,15 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
                         style={{
                           fontSize: "14px",
                           display: "block",
-                          color: machine.sweeper?.enabled !== false ? "#22c55e" : "var(--dim)",
+                          color: machine.sweeper?.enabled ? "#22c55e" : "var(--dim)",
                           marginTop: "4px",
                         }}
                       >
-                        {machine.sweeper?.enabled !== false ? "ACTIVE · AUTO-SWEEP" : "DISABLED"}
+                        {!machine.sweeper
+                          ? "—"
+                          : machine.sweeper.enabled
+                            ? "ACTIVE · AUTO-SWEEP"
+                            : "DISABLED"}
                       </b>
                     </div>
                   </div>
@@ -1231,11 +1243,30 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
                   >
                     DESTINATION VAULT:{" "}
                     <span style={{ color: "var(--ink)" }}>
-                      {machine.sweeper?.destination || machine.operator}
+                      {machine.sweeper?.enabled ? machine.sweeper.destinationVault : "—"}
                     </span>
                   </div>
                 </div>
               </div>
+            </div>
+
+            <BazaarVendorSettings
+              account={machine.account}
+              address={isDemo ? undefined : address}
+              showToast={showToast}
+            />
+
+            <HireOperatorPanel
+              machineId={machine.machineId || rawMachineId}
+              account={machine.account}
+              operator={machine.operator}
+              address={isDemo ? undefined : address}
+              showToast={showToast}
+            />
+
+            {/* Hire jobs of this machine: active escrow, deliveries, disputes (from machine records) */}
+            <div style={{ marginBottom: "24px" }}>
+              <PassportJobsPanel machineId={machine.machineId || rawMachineId} />
             </div>
 
             {/* === SENTINEL AUTONOMOUS WATCHDOG SECTION (HEPH v1.5) === */}
@@ -1243,13 +1274,7 @@ export default function FleetMachineDetailPage({ params }: PageProps) {
               machineId={machine.machineId || rawMachineId}
               operator={machine.operator}
               isOperator={Boolean(
-                address &&
-                (address.toLowerCase() === machine.operator.toLowerCase() ||
-                  (machine.badge === "Reference" &&
-                    [
-                      "0x3b113d111672f8cc2e060f028ef4ff0b886de63e",
-                      "0x911bf0fd05a53ec2d06952ee2fca8b17cbea3bad",
-                    ].includes(address.toLowerCase()))),
+                address && address.toLowerCase() === machine.operator.toLowerCase(),
               )}
               onMachineUnfreezed={() => {
                 void refetchDetail();

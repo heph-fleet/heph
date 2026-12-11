@@ -128,6 +128,7 @@ HEPH provides the foundational machine-to-machine financial infrastructure for a
 | **The Forge Map** | 2D/3D hardware radar telemetry and node clustering | `hephfleet.tech` | ✅ **Active** |
 | **Machine Passport** | Public verifiable machine identity and transaction history | `hephfleet.tech` | ✅ **Active** |
 | **Omnichain Passport** | LayerZero V2 cross-chain authentication mirror with Multi-DVN | Robinhood Mainnet ⮂ Arbitrum One | ✅ **Active** |
+| **Anamnesis Memory Layer** | Tamper-evident append-only hash chains (RFC 8785) & Merkle epoch anchoring | Mainnet (4663) & Testnet (46630) | ✅ **Active** |
 | **Forge Client SDK** | TypeScript, Python, and ROS2 client runtime | [npm: @heph/forge-sdk](https://www.npmjs.com/package/@heph/forge-sdk) · [pypi: heph-forge](https://pypi.org/project/heph-forge/) | ✅ **Active** |
 
 ---
@@ -154,6 +155,7 @@ Contract configurations and ABIs are synchronized automatically from Foundry bro
 | **Paxos USDG (Official)** | `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168) |
 | **ERC-4337 EntryPoint v0.7**| `0x0000000071727De22E5E9d8BAf0edAc6f37da032` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0x0000000071727De22E5E9d8BAf0edAc6f37da032) |
 | **PassportBroadcaster (LZ V2)** | `0xeB4de8502Ff34A150C966F9a9BBEE5DEe1e0CD29` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0xeB4de8502Ff34A150C966F9a9BBEE5DEe1e0CD29) |
+| **AnamnesisAnchor (v1.6)** | `0x3b9905a7A5b25b5E4b70a360794Acdd62EBF5E41` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0x3b9905a7A5b25b5E4b70a360794Acdd62EBF5E41) |
 
 ---
 
@@ -199,6 +201,7 @@ Live production telemetry and on-chain verification for reference machine `HEPH-
 | **CreatorFeeSplitter** | `0x9c6e1b7320a12e454db04e915a8bed7f288d874d` | [View on Testnet Explorer](https://explorer.testnet.chain.robinhood.com/address/0x9c6e1b7320a12e454db04e915a8bed7f288d874d) |
 | **SurplusSweeper** | `0xf0182a09a8e2f840e7e72af88edcbe6455785373` | [View on Testnet Explorer](https://explorer.testnet.chain.robinhood.com/address/0xf0182a09a8e2f840e7e72af88edcbe6455785373) |
 | **FleetSubscription** | `0x4a19f93ac6489e7ae2176e839f398dbb4599ae6b` | [View on Testnet Explorer](https://explorer.testnet.chain.robinhood.com/address/0x4a19f93ac6489e7ae2176e839f398dbb4599ae6b) |
+| **AnamnesisAnchor (v1.6)** | `0xb759F0017Ab89D379c7B878C3558Bbbff2fa12a0` | [View on Testnet Explorer](https://explorer.testnet.chain.robinhood.com/address/0xb759F0017Ab89D379c7B878C3558Bbbff2fa12a0) |
 | **MockUSDG** | `0x4b40a882fbdbac52e30865e5d730a996bf5805a2` | [View on Testnet Explorer](https://explorer.testnet.chain.robinhood.com/address/0x4b40a882fbdbac52e30865e5d730a996bf5805a2) |
 
 ---
@@ -294,15 +297,17 @@ result = machine.swap(
 │   └── script/         # Mainnet stage 1 and testnet stage 2 deployment scripts
 ├── frontend/           # Next.js 15 App Router (React 19, TypeScript, Tailwind CSS v4)
 │   └── src/
-│       ├── app/        # Pages: /, /fleet, /fleet/[machineId], /fleet/settings, /passport, /passport/[id], /demo/charger, /campaign, /docs, /map, /stake, /burn, /pilot
+│       ├── app/        # Pages: /, /fleet, /fleet/[machineId], /fleet/settings, /passport, /passport/[id], /anamnesis, /demo/charger, /campaign, /docs, /docs/anamnesis, /map, /stake, /burn, /pilot
 │       ├── components/ # Ambient WebGL MoltenScene, SwarmFleet engine, UI blocks
 │       ├── providers/  # WalletContext, Web3Provider, ThemeContext (Dark Brutalist)
 │       └── lib/        # API clients, custom wallet connectors, viem client configs
 ├── backend/            # Hono REST API, EIP-4361 SIWE session management, Bun runtime
-│   ├── src/routes/     # /v1/fleet, /v1/passports, /v1 (x402 Facilitator), /v1/campaign, /demo/charger, /api/auth, /api/machines, /api/fleets
+│   ├── src/routes/     # /v1/fleet, /v1/passports, /v1/memory, /v1 (x402 Facilitator), /v1/campaign, /demo/charger, /api/auth, /api/machines, /api/fleets
 │   ├── src/services/   # x402 Facilitator, Keeper monitoring, payment rails, fleet state
 │   └── src/db/         # PostgreSQL connection pool (app/ponder schemas), pg-boss queue worker
 ├── indexer/            # Ponder real-time event indexing for Robinhood Chain (port 42069)
+├── packages/           # Monorepo core packages
+│   └── anamnesis/      # @heph/anamnesis (RFC 8785 canonical JSON, Merkle trees, CLI)
 ├── sdk/                # @heph/forge-sdk hardware client library (TPM, EIP-712, x402)
 └── shared/             # Single Source of Truth (SSOT) chains, addresses, and ABIs
 ```

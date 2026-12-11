@@ -8,6 +8,7 @@ import {
 } from "../services/payment-rails";
 import { defaultChain } from "@heph/shared/chains";
 import { findContractAddress } from "@heph/shared/contracts";
+import { isLocalEnvironment } from "../lib/environment";
 
 const REF_002_ACCOUNT = "0x8E358e4b9135B99e501bA38391076293E7f2457D" as Address;
 const REF_001_ACCOUNT = "0x5f1d9B02222b3aa48Ec81aEb32bF4109EE7f4175" as Address;
@@ -98,7 +99,6 @@ function extractPaymentProof(c: any): {
   rail?: "erc4337-paymaster" | "eip3009";
   machineAccount?: Address;
   merchantAddress?: Address;
-  txHash?: Hash;
 } | null {
   const header = c.req.header("x-payment") || c.req.header("X-PAYMENT");
   if (header) {
@@ -149,7 +149,7 @@ chargerRoute.post("/:machineId/reset", (c) => {
  * Test override endpoint for simulating freeze / cap violation in demo or integration tests
  * POST /demo/charger/override
  */
-if (process.env.NODE_ENV !== "production") {
+if (isLocalEnvironment()) {
   chargerRoute.post("/override", async (c) => {
     const body = await c.req.json().catch(() => ({}));
     if (body.reset) {
@@ -311,7 +311,6 @@ const handleStartCharging = async (c: any) => {
       rail: paymentProof.rail ?? "erc4337-paymaster",
       machineAccount: paymentProof.machineAccount,
       merchantAddress: targetMerchant,
-      txHash: paymentProof.txHash,
     });
 
     const sessionId = `chg_session_${Date.now()}`;

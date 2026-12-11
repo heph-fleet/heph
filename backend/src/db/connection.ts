@@ -1,41 +1,77 @@
 import "dotenv/config";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 
 const APP_SCHEMA = process.env.DATABASE_SCHEMA ?? "app";
 const PONDER_SCHEMA = process.env.PONDER_SCHEMA ?? "ponder";
 
+// The schema name is interpolated into SQL text (identifiers cannot be bound as
+// parameters), so it must be a plain lowercase identifier. Fail fast otherwise.
+if (!/^[a-z_][a-z0-9_]*$/.test(PONDER_SCHEMA)) {
+  throw new Error(`PONDER_SCHEMA is invalid: "${PONDER_SCHEMA}"`);
+}
+
+/**
+ * Quoted, validated indexer schema for SQL templates, e.g. `from ${PONDER_SQL}.machines`.
+ * The indexer (Ponder) writes into the schema named by `PONDER_SCHEMA` (Railway production
+ * uses `public`; Ponder 0.7.17 creates its tables there). Never hardcode `ponder.` in queries.
+ */
+export const PONDER_SQL = `"${PONDER_SCHEMA}"`;
+
+/**
+ * Keeps the process alive when a connection drops. `pg` reports it as an `error` event, and an
+ * unheard `error` event stops the process. The pool discards the broken connection and opens a
+ * new one on the next query; a query that was running fails and is handled by its caller.
+ */
+export function guardPool(target: Pool, label: string): Pool {
+  // Idle connections report to the pool.
+  target.on("error", (error) => {
+    console.error(`[DB] ${label}: a database connection was lost: ${error.message}`);
+  });
+  // Checked out connections (transactions, locks) report to the client itself.
+  target.on("connect", (client) => {
+    client.on("error", () => {});
+  });
+  return target;
+}
+
 /**
  * `search_path` points to the `app` schema so queries without a prefix still
  * stay in the backend-owned schema. Indexer tables are always accessed with the
- * `ponder.` prefix and read-only.
+ * `PONDER_SQL` prefix and read-only.
  */
-export const pool = new Pool({
-  connectionString:
-    process.env.DATABASE_URL ?? "postgres://heph:heph_local_dev@localhost:5433/heph",
-  max: Number(process.env.DATABASE_POOL_MAX ?? 10),
-  idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 5_000,
-  application_name: "heph-backend",
-  options: `-c search_path=${APP_SCHEMA},public`,
-});
+export const pool = guardPool(
+  new Pool({
+    connectionString:
+      process.env.DATABASE_URL ?? "postgres://heph:heph_local_dev@localhost:5433/heph",
+    max: Number(process.env.DATABASE_POOL_MAX ?? 10),
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 5_000,
+    application_name: "heph-backend",
+    options: `-c search_path=${APP_SCHEMA},public`,
+  }),
+  "backend",
+);
 
 /**
  * Dedicated least-privilege pool factory for the standalone Memory Writer process.
  * Uses MEMORY_WRITER_DATABASE_URL in production so DB permissions are restricted to memory tables only.
  */
 export function createMemoryWriterPool(): Pool {
-  return new Pool({
-    connectionString:
-      process.env.MEMORY_WRITER_DATABASE_URL ??
-      process.env.DATABASE_URL ??
-      "postgres://heph:heph_local_dev@localhost:5433/heph",
-    max: Number(process.env.MEMORY_WRITER_POOL_MAX ?? 5),
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 5_000,
-    application_name: "heph-memory-writer",
-    options: `-c search_path=${APP_SCHEMA},public`,
-  });
+  return guardPool(
+    new Pool({
+      connectionString:
+        process.env.MEMORY_WRITER_DATABASE_URL ??
+        process.env.DATABASE_URL ??
+        "postgres://heph:heph_local_dev@localhost:5433/heph",
+      max: Number(process.env.MEMORY_WRITER_POOL_MAX ?? 5),
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 5_000,
+      application_name: "heph-memory-writer",
+      options: `-c search_path=${APP_SCHEMA},public`,
+    }),
+    "memory writer",
+  );
 }
 
 export const db = drizzle(pool);
@@ -50,9 +86,69 @@ export type DatabaseStatus = {
   error?: string;
 };
 
+const SCHEMA_LOCK = "heph:ensure-schemas";
+
+/**
+ * Creates the backend tables. The backend and the Memory Writer both call this when the
+ * container starts, so an advisory lock lets only one of them change the schema at a time.
+ */
 export async function ensureSchemas(): Promise<void> {
-  await pool.query(`create schema if not exists "${APP_SCHEMA}"`);
-  await pool.query(`
+  const client = await pool.connect();
+  let unlocked = false;
+  try {
+    await client.query("select pg_advisory_lock(hashtext($1))", [SCHEMA_LOCK]);
+    try {
+      await createSchemaObjects(client);
+    } finally {
+      await client.query("select pg_advisory_unlock(hashtext($1))", [SCHEMA_LOCK]);
+      unlocked = true;
+    }
+  } finally {
+    // A connection that may still hold the lock is closed instead of reused.
+    client.release(!unlocked);
+  }
+}
+
+async function createSchemaObjects(client: PoolClient): Promise<void> {
+  await client.query(`create schema if not exists "${APP_SCHEMA}"`);
+  await client.query(`
+    create table if not exists "${APP_SCHEMA}".revoked_sessions (
+      token_hash text primary key,
+      expires_at timestamptz not null,
+      revoked_at timestamptz not null default now()
+    );
+  `);
+  await client.query(`
+    create table if not exists "${APP_SCHEMA}".sim_actions (
+      id serial primary key,
+      kind text not null,
+      status text not null,
+      amount_usdg numeric(30, 0) not null default 0,
+      gas_wei numeric(30, 0) not null default 0,
+      tx_hash text,
+      created_at timestamptz not null default now()
+    );
+    create index if not exists sim_actions_created_idx
+      on "${APP_SCHEMA}".sim_actions (created_at desc);
+  `);
+  await client.query(`
+    create table if not exists "${APP_SCHEMA}".sentinel_holds (
+      machine_id text primary key,
+      operator text not null,
+      reason_code text not null,
+      details text not null,
+      held_at timestamptz not null default now()
+    );
+  `);
+  await client.query(`
+    create table if not exists "${APP_SCHEMA}".sentinel_opt_ins (
+      scope text not null,
+      subject text not null,
+      created_at timestamptz not null default now(),
+      primary key (scope, subject)
+    );
+  `);
+  await client.query(`
     create table if not exists "${APP_SCHEMA}".fleet_subscriptions (
       operator text primary key,
       plan text not null default 'free',
@@ -217,16 +313,30 @@ export async function ensureSchemas(): Promise<void> {
       reviewed_at timestamptz,
       paid_at timestamptz
     );
-    create unique index if not exists partner_machine_idx
-      on "${APP_SCHEMA}".partner_submissions (lower(machine_id));
-    create unique index if not exists partner_tx_freeze_idx
-      on "${APP_SCHEMA}".partner_submissions (lower(tx_hash_freeze));
-    create unique index if not exists partner_tx_unfreeze_idx
-      on "${APP_SCHEMA}".partner_submissions (lower(tx_hash_unfreeze));
-    create unique index if not exists partner_tx_pay_pre_idx
-      on "${APP_SCHEMA}".partner_submissions (lower(tx_hash_payment_pre));
-    create unique index if not exists partner_tx_pay_post_idx
-      on "${APP_SCHEMA}".partner_submissions (lower(tx_hash_payment_post));
+    alter table "${APP_SCHEMA}".partner_submissions
+      add column if not exists participant_wallet text,
+      add column if not exists review_checklist jsonb;
+    -- A failed or rejected entry claims nothing, so it can be fixed and sent again.
+    drop index if exists "${APP_SCHEMA}".partner_machine_idx;
+    create unique index if not exists partner_machine_live_idx
+      on "${APP_SCHEMA}".partner_submissions (lower(machine_id))
+      where status not in ('auto_checks_failed', 'rejected');
+    drop index if exists "${APP_SCHEMA}".partner_tx_freeze_idx;
+    create unique index if not exists partner_tx_freeze_live_idx
+      on "${APP_SCHEMA}".partner_submissions (lower(tx_hash_freeze))
+      where status not in ('auto_checks_failed', 'rejected');
+    drop index if exists "${APP_SCHEMA}".partner_tx_unfreeze_idx;
+    create unique index if not exists partner_tx_unfreeze_live_idx
+      on "${APP_SCHEMA}".partner_submissions (lower(tx_hash_unfreeze))
+      where status not in ('auto_checks_failed', 'rejected');
+    drop index if exists "${APP_SCHEMA}".partner_tx_pay_pre_idx;
+    create unique index if not exists partner_tx_pay_pre_live_idx
+      on "${APP_SCHEMA}".partner_submissions (lower(tx_hash_payment_pre))
+      where status not in ('auto_checks_failed', 'rejected');
+    drop index if exists "${APP_SCHEMA}".partner_tx_pay_post_idx;
+    create unique index if not exists partner_tx_pay_post_live_idx
+      on "${APP_SCHEMA}".partner_submissions (lower(tx_hash_payment_post))
+      where status not in ('auto_checks_failed', 'rejected');
     create index if not exists partner_status_idx
       on "${APP_SCHEMA}".partner_submissions (status, submitted_at);
 
@@ -243,6 +353,51 @@ export async function ensureSchemas(): Promise<void> {
     create table if not exists "${APP_SCHEMA}".partner_notify_subscribers (
       id serial primary key,
       email text not null unique,
+      created_at timestamptz not null default now()
+    );
+
+    -- OffRouter POC: API keys, encrypted by the backend before they reach the database.
+    create table if not exists "${APP_SCHEMA}".offrouter_keys (
+      machine_id text primary key,
+      sealed_key text not null,
+      frozen_detected_at timestamptz,
+      paused_at timestamptz,
+      updated_at timestamptz not null default now()
+    );
+    alter table "${APP_SCHEMA}".offrouter_keys
+      add column if not exists claim_tx text not null default '',
+      add column if not exists credited_units bigint not null default 0,
+      add column if not exists refused_at timestamptz;
+
+    -- Every time HEPH paused a machine's key after a freeze. Appended once, never rewritten, so a
+    -- later resume does not erase it.
+    create table if not exists "${APP_SCHEMA}".offrouter_pauses (
+      id serial primary key,
+      machine_id text not null,
+      detected_at timestamptz not null,
+      paused_at timestamptz not null,
+      created_at timestamptz not null default now()
+    );
+    create index if not exists offrouter_pauses_machine_idx
+      on "${APP_SCHEMA}".offrouter_pauses (machine_id, paused_at desc);
+
+    -- TensorGrid POC: API keys, encrypted by the backend before they reach the database.
+    -- TensorGrid itself reads the machine registry before every spend, so there is no
+    -- equivalent of offrouter_pauses here: HEPH never pushes a pause call to it.
+    create table if not exists "${APP_SCHEMA}".tensorgrid_keys (
+      machine_id text primary key,
+      sealed_key text not null,
+      key_id text not null default '',
+      deposit_tx text not null default '',
+      frozen_detected_at timestamptz,
+      refused_at timestamptz,
+      updated_at timestamptz not null default now()
+    );
+
+    -- Bazaar: vendor applications, read by the team only.
+    create table if not exists "${APP_SCHEMA}".bazaar_applications (
+      id text primary key,
+      application jsonb not null,
       created_at timestamptz not null default now()
     );
 
@@ -268,8 +423,12 @@ export async function ensureSchemas(): Promise<void> {
     );
     create unique index if not exists memory_records_machine_seq_idx
       on "${APP_SCHEMA}".memory_records (machine_id, seq);
-    create unique index if not exists memory_records_source_ref_idx
-      on "${APP_SCHEMA}".memory_records (source_ref);
+    -- One on-chain log can be a record on each machine it concerns (a Hire job has two), so a
+    -- record is unique per machine and source, not per source. The new index is made before the
+    -- old one is dropped, so uniqueness is never missing.
+    create unique index if not exists memory_records_machine_source_ref_idx
+      on "${APP_SCHEMA}".memory_records (machine_id, source_ref);
+    drop index if exists "${APP_SCHEMA}".memory_records_source_ref_idx;
     create index if not exists memory_records_machine_ts_idx
       on "${APP_SCHEMA}".memory_records (machine_id, timestamp desc);
 
@@ -342,6 +501,29 @@ export async function ensureSchemas(): Promise<void> {
       updated_at timestamptz not null default now()
     );
 
+    -- Histor (v1.7): witness keys registered by operators; at most one active key per machine.
+    create table if not exists "${APP_SCHEMA}".histor_witness_keys (
+      id text primary key,
+      machine_id text not null,
+      witness_address text not null,
+      status text not null default 'active' check (status in ('active', 'revoked')),
+      registered_tx text not null,
+      registered_block integer,
+      registered_at integer not null,
+      revoked_tx text,
+      revoked_at integer,
+      created_at timestamptz not null default now()
+    );
+    create unique index if not exists histor_witness_keys_active_idx
+      on "${APP_SCHEMA}".histor_witness_keys (machine_id) where status = 'active';
+
+    -- Last accepted witnessSeq per machine. Kept across key rotation so old statements cannot replay.
+    create table if not exists "${APP_SCHEMA}".histor_witness_state (
+      machine_id text primary key,
+      last_witness_seq integer not null default 0 check (last_witness_seq >= 0),
+      updated_at timestamptz not null default now()
+    );
+
     create or replace function "${APP_SCHEMA}".prevent_memory_record_mutation()
     returns trigger as $$
     begin
@@ -352,7 +534,9 @@ export async function ensureSchemas(): Promise<void> {
     do $$
     begin
       if not exists (
-        select 1 from pg_trigger where tgname = 'trg_memory_records_append_only'
+        select 1 from pg_trigger
+        where tgname = 'trg_memory_records_append_only'
+          and tgrelid = '"${APP_SCHEMA}".memory_records'::regclass
       ) then
         create trigger trg_memory_records_append_only
         before update or delete on "${APP_SCHEMA}".memory_records

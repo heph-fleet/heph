@@ -4,7 +4,8 @@ import { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { formatWalletError } from "@/lib/walletErrors";
-import { useSendTransaction, useChainId, useReadContract } from "wagmi";
+import { confirmTransaction } from "@/lib/confirm-tx";
+import { useSendTransaction, useChainId, useReadContract, usePublicClient } from "wagmi";
 import { encodeFunctionData, isHex, padHex, type Address, type Hash, type Hex } from "viem";
 import {
   findContractAddress,
@@ -17,7 +18,6 @@ import { useScrollLock } from "@/lib/useScrollLock";
 import {
   useFleetProSummary,
   useFleetProMachines,
-  simulateDynamicFreeze,
   useFleetSentinelStatus,
   toggleFleetSentinelGuard,
   useFleetSentinelLogs,
@@ -52,12 +52,13 @@ function AnimatedNumber({ value }: { value: number | unknown }) {
   return <>{display.toLocaleString("en-US")}</>;
 }
 
-function formatUsdg(raw: string | number | undefined): string {
-  const n = Number(raw ?? 0) / 1_000_000;
+function formatUsdg(raw: string | number | null | undefined): string {
+  if (raw === null || raw === undefined) return "—";
+  const n = Number(raw) / 1_000_000;
   return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function formatRelativeTime(isoOrTimestamp: string | number | undefined): string {
+function formatRelativeTime(isoOrTimestamp: string | number | null | undefined): string {
   if (!isoOrTimestamp) return "Never";
   const date =
     typeof isoOrTimestamp === "number" ? new Date(isoOrTimestamp * 1000) : new Date(isoOrTimestamp);
@@ -85,6 +86,7 @@ export default function FleetProPage() {
   const chainId = useChainId();
   const activeChain = useMemo(() => getActiveChain(), []);
   const { sendTransactionAsync } = useSendTransaction();
+  const publicClient = usePublicClient();
 
   // Registry and Sentinel Guardian contract addresses on active chain
   const registryAddress = useMemo(() => {
@@ -282,54 +284,33 @@ export default function FleetProPage() {
     );
 
     try {
-      // 1. If on-chain registry is available and not pure demo, attempt on-chain call
-      if (registryAddress && !isDemo) {
-        const functionName = willFreeze ? "freezeMachine" : "unfreezeMachine";
-        const machineIdBytes32 = isHex(m.machineId)
-          ? (padHex(m.machineId as Hex, { size: 32 }) as Hash)
-          : (m.machineId as Hash);
-
-        const data = encodeFunctionData({
-          abi: machineRegistryAbi,
-          functionName,
-          args: [machineIdBytes32],
-        });
-
-        const txHash = await sendTransactionAsync({
-          to: registryAddress,
-          data,
-        });
-        showToast(
-          willFreeze
-            ? `Machine ${m.label} frozen on-chain!`
-            : `Machine ${m.label} unfreezen on-chain!`,
-        );
-        await simulateDynamicFreeze(m.machineId, willFreeze, txHash);
-      } else {
-        // Fallback / simulation endpoint for instant local state sync
-        await simulateDynamicFreeze(m.machineId, willFreeze);
-        showToast(
-          willFreeze
-            ? `Machine ${m.label} frozen (simulation updated)!`
-            : `Machine ${m.label} unfreezen (simulation updated)!`,
-        );
+      if (!registryAddress || isDemo) {
+        showToast("No transaction was sent: the kill switch needs a live wallet connection.");
+        return;
       }
+      const functionName = willFreeze ? "freezeMachine" : "unfreezeMachine";
+      const machineIdBytes32 = isHex(m.machineId)
+        ? (padHex(m.machineId as Hex, { size: 32 }) as Hash)
+        : (m.machineId as Hash);
 
+      const data = encodeFunctionData({
+        abi: machineRegistryAbi,
+        functionName,
+        args: [machineIdBytes32],
+      });
+
+      const txHash = await sendTransactionAsync({ to: registryAddress, data });
+      showToast("Transaction sent. Waiting for confirmation...");
+      await confirmTransaction(publicClient, txHash);
       await Promise.all([refetchMachines(), refetchSummary()]);
+      showToast(
+        willFreeze
+          ? `Machine ${m.label} frozen on-chain!`
+          : `Machine ${m.label} unfrozen on-chain!`,
+      );
     } catch (err) {
-      // Even if chain call is rejected or in local node, update simulation if applicable
-      try {
-        await simulateDynamicFreeze(m.machineId, willFreeze);
-        await Promise.all([refetchMachines(), refetchSummary()]);
-        showToast(
-          willFreeze
-            ? `Machine frozen (simulated state updated).`
-            : `Machine unfreezen (simulated state updated).`,
-        );
-      } catch {
-        const errRes = formatWalletError(err);
-        showToast(errRes.isCancelled ? "Action cancelled." : `Error: ${errRes.message}`);
-      }
+      const errRes = formatWalletError(err);
+      showToast(errRes.isCancelled ? "Action cancelled." : `Error: ${errRes.message}`);
     } finally {
       setFreezingMachineId(null);
     }
@@ -344,29 +325,20 @@ export default function FleetProPage() {
     const willFreeze = !isFleetAllFrozen;
 
     try {
-      if (registryAddress && !isDemo) {
-        const functionName = willFreeze ? "freezeFleet" : "unfreezeFleet";
-        const data = encodeFunctionData({
-          abi: machineRegistryAbi,
-          functionName,
-          args: [],
-        });
-
-        await sendTransactionAsync({
-          to: registryAddress,
-          data,
-        });
-        showToast(
-          willFreeze
-            ? "Entire fleet frozen on-chain! Kill switch engaged."
-            : "Entire fleet unfreezen on-chain! Operations restored.",
-        );
+      if (!registryAddress || isDemo) {
+        showToast("No transaction was sent: the kill switch needs a live wallet connection.");
+        return;
       }
+      const functionName = willFreeze ? "freezeFleet" : "unfreezeFleet";
+      const data = encodeFunctionData({
+        abi: machineRegistryAbi,
+        functionName,
+        args: [],
+      });
 
-      // Sync simulation state for all machines
-      await Promise.all(
-        fleetMachines.map((m) => simulateDynamicFreeze(m.machineId, willFreeze).catch(() => null)),
-      );
+      const txHash = await sendTransactionAsync({ to: registryAddress, data });
+      showToast("Transaction sent. Waiting for confirmation...");
+      await confirmTransaction(publicClient, txHash);
 
       setShowMassModal(false);
       setMassConfirmInput("");
@@ -400,10 +372,11 @@ export default function FleetProPage() {
           functionName: "setFleetGuarded",
           args: [false],
         });
-        await sendTransactionAsync({
+        const txHash = await sendTransactionAsync({
           to: sentinelModuleAddress,
           data,
         });
+        await confirmTransaction(publicClient, txHash);
       }
       await toggleFleetSentinelGuard(false);
       await Promise.all([refetchFleetSentinelStatus(), refetchFleetGuardedOnChain()]);
@@ -425,10 +398,11 @@ export default function FleetProPage() {
           functionName: "setGuardian",
           args: [sentinelModuleAddress],
         });
-        await sendTransactionAsync({
+        const guardianTx = await sendTransactionAsync({
           to: registryAddress,
           data: guardianData,
         });
+        await confirmTransaction(publicClient, guardianTx);
         showToast("Guardian authorized on-chain! Arming fleet guard...");
         await refetchGuardian();
       }
@@ -441,10 +415,11 @@ export default function FleetProPage() {
           functionName: "setFleetGuarded",
           args: [true],
         });
-        await sendTransactionAsync({
+        const fleetTx = await sendTransactionAsync({
           to: sentinelModuleAddress,
           data: fleetData,
         });
+        await confirmTransaction(publicClient, fleetTx);
       }
 
       // Step C: Update backend fleet state

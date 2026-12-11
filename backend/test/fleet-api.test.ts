@@ -1,3 +1,4 @@
+import { clearInMemoryOutbox, getInMemoryOutbox } from "../src/services/memory-outbox";
 import { describe, expect, it } from "bun:test";
 import app from "../src/app";
 import { createSignedSessionToken } from "../src/routes/auth";
@@ -204,6 +205,38 @@ describe("Fleet Pro API Suite (Phase 11 — FPRO-001 & FPRO-002)", () => {
   });
 
   describe("4. Dynamic Simulation & State Updating (Scenarios F3, F5, F6, F7)", () => {
+    it("refuses state changes without a session or from another operator", async () => {
+      for (const [path, body] of [
+        ["/v1/fleet/simulate/freeze", { machineId: REF_001_ID, frozen: true }],
+        [
+          "/v1/fleet/simulate/policy",
+          { machineId: REF_001_ID, dailyCap: "1000000", maxPerSwap: "1000000" },
+        ],
+      ] as const) {
+        const send = (headers: Record<string, string>) =>
+          app.request(path, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...headers },
+            body: JSON.stringify(body),
+          });
+        expect((await send({})).status).toBe(401);
+        expect((await send({ Authorization: `Bearer ${validStrangerToken}` })).status).toBe(403);
+      }
+    });
+
+    it("never writes Anamnesis records from the dashboard path", async () => {
+      clearInMemoryOutbox();
+      await app.request("/v1/fleet/simulate/freeze", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${validOperatorToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ machineId: REF_001_ID, frozen: false }),
+      });
+      expect(getInMemoryOutbox()).toEqual([]);
+    });
+
     it("should simulate freeze / unfreeze for REF-001 (F5 & F6)", async () => {
       // 1. Freeze REF-001
       const freezeRes = await app.request("/v1/fleet/simulate/freeze", {

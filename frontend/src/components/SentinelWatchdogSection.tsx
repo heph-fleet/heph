@@ -21,9 +21,10 @@ import {
   machineRegistryAbi,
   sentinelGuardianModuleAbi,
 } from "@heph/shared/contracts";
-import { useChainId, useReadContract, useSendTransaction } from "wagmi";
+import { useChainId, usePublicClient, useReadContract, useSendTransaction } from "wagmi";
 import { useWallet } from "@/providers/WalletContext";
 import { formatWalletError } from "@/lib/walletErrors";
+import { confirmTransaction } from "@/lib/confirm-tx";
 import { encodeFunctionData, isHex, padHex, type Address, type Hash, type Hex } from "viem";
 
 interface SentinelWatchdogSectionProps {
@@ -374,6 +375,7 @@ export default function SentinelWatchdogSection({
 
   const { address: connectedAddress, isDemo } = useWallet();
   const { sendTransactionAsync } = useSendTransaction();
+  const publicClient = usePublicClient();
   const operatorAddress = (operator || connectedAddress) as Address | undefined;
 
   const machineIdBytes32 = useMemo(() => {
@@ -501,10 +503,11 @@ export default function SentinelWatchdogSection({
           functionName: "setGuardian",
           args: [sentinelModuleAddress],
         });
-        await sendTransactionAsync({
+        const txHash = await sendTransactionAsync({
           to: registryAddress,
           data,
         });
+        await confirmTransaction(publicClient, txHash);
         showToast("Sentinel Guardian module authorized on-chain!");
         await refetchGuardian();
       } else {
@@ -536,10 +539,11 @@ export default function SentinelWatchdogSection({
           functionName: "setMachineGuarded",
           args: [machineIdBytes32, false],
         });
-        await sendTransactionAsync({
+        const txHash = await sendTransactionAsync({
           to: sentinelModuleAddress,
           data,
         });
+        await confirmTransaction(publicClient, txHash);
       }
       setIsGuarded(false);
       await toggleSentinelGuard(machineId, false);
@@ -568,10 +572,11 @@ export default function SentinelWatchdogSection({
           functionName: "setGuardian",
           args: [sentinelModuleAddress],
         });
-        await sendTransactionAsync({
+        const guardianTx = await sendTransactionAsync({
           to: registryAddress,
           data: setGuardianData,
         });
+        await confirmTransaction(publicClient, guardianTx);
         showToast("Guardian authorized on-chain! Registering machine guard...");
         await refetchGuardian();
       }
@@ -584,10 +589,11 @@ export default function SentinelWatchdogSection({
           functionName: "setMachineGuarded",
           args: [machineIdBytes32, true],
         });
-        await sendTransactionAsync({
+        const guardedTx = await sendTransactionAsync({
           to: sentinelModuleAddress,
           data: setGuardedData,
         });
+        await confirmTransaction(publicClient, guardedTx);
       }
 
       // Step C: Update backend opt-in state
@@ -598,22 +604,11 @@ export default function SentinelWatchdogSection({
       showToast("Sentinel Guardian protection enabled on-chain and off-chain!");
     } catch (err: unknown) {
       const errRes = formatWalletError(err);
-      if (errRes.isCancelled) {
-        showToast("Enable Sentinel cancelled.");
-      } else {
-        try {
-          setIsGuarded(true);
-          await toggleSentinelGuard(machineId, true);
-          await Promise.all([refetchStatus(), refetchMachineGuardedOnChain(), refetchGuardian()]);
-          setShowEnableExplanationModal(false);
-          showToast(
-            "Sentinel autonomous watchdog enabled (off-chain fast-path protection active).",
-          );
-          return;
-        } catch {
-          showToast(`Failed to enable Sentinel: ${errRes.message}`);
-        }
-      }
+      showToast(
+        errRes.isCancelled
+          ? "Enable Sentinel cancelled."
+          : `Failed to enable Sentinel: ${errRes.message}`,
+      );
     } finally {
       setIsEnablingSentinel(false);
     }
@@ -693,10 +688,11 @@ export default function SentinelWatchdogSection({
           functionName: "unfreezeMachine",
           args: [machineIdBytes32],
         });
-        await sendTransactionAsync({
+        const txHash = await sendTransactionAsync({
           to: registryAddress,
           data,
         });
+        await confirmTransaction(publicClient, txHash);
         showToast("Machine unfreezen on-chain!");
         await refetchMachineOnChain();
       }

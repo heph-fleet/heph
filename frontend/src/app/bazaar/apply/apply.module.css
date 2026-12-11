@@ -1,0 +1,157 @@
+.card {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: clamp(20px, 5vw, 40px);
+  background: var(--bg-card);
+  border: 1px solid var(--ink);
+  box-shadow: 6px 6px 0 rgba(20, 19, 18, 0.08);
+}
+
+.head {
+  text-align: center;
+  margin-bottom: 28px;
+}
+
+.title {
+  font: 900 clamp(36px, 7vw, 56px) / 0.95 var(--d);
+  text-transform: uppercase;
+  margin: 8px 0 12px;
+}
+
+.title em {
+  font-style: normal;
+  color: var(--hot);
+}
+
+.lead {
+  color: var(--mut);
+  margin: 0 auto 12px;
+  max-width: 440px;
+}
+
+.back {
+  color: var(--hot);
+  font: 12px var(--m);
+}
+
+.form {
+  display: grid;
+  gap: 16px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.input {
+  width: 100%;
+  padding: 11px 12px;
+  background: var(--bg-input);
+  color: var(--ink);
+  border: 1px solid var(--ln);
+  border-radius: 0;
+  font: 14px var(--m);
+}
+
+.input:focus-visible,
+.option:focus-visible,
+.check input:focus-visible {
+  outline: 2px solid var(--hot);
+  outline-offset: 1px;
+}
+
+.select {
+  position: relative;
+}
+
+.trigger {
+  composes: input;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chevron {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border: solid var(--hot);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.trigger[aria-expanded="true"] .chevron {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--bg);
+  border: 1px solid var(--ink);
+  box-shadow: 4px 4px 0 rgba(20, 19, 18, 0.12);
+}
+
+.option {
+  padding: 10px;
+  font: 13px var(--m);
+  cursor: pointer;
+}
+
+.option[data-active="true"] {
+  background: var(--bg-input);
+}
+
+.option[aria-selected="true"] {
+  background: var(--hot);
+  color: #050505;
+}
+
+.check {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.check input {
+  appearance: none;
+  display: grid;
+  place-content: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin: 0;
+  background: var(--bg-input);
+  border: 1px solid var(--ink);
+  cursor: pointer;
+}
+
+.check input:checked {
+  background: var(--hot);
+  border-color: var(--hot);
+}
+
+.check input:checked::after {
+  content: "";
+  width: 5px;
+  height: 10px;
+  border: solid #050505;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.submit {
+  justify-self: stretch;
+  justify-content: center;
+}

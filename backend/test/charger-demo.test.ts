@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test";
 import type { Address } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
 import { DevKeyStore, getHephFacilitatorDomain, PAYMENT_402_TYPES } from "@heph/forge-sdk";
 import { findContractAddress } from "@heph/shared/contracts";
 import { defaultChain } from "@heph/shared/chains";
 import app from "../src/app";
 import { getChargerState, resetChargerState } from "../src/routes/charger";
-import { setMockPreCheckOverride } from "../src/services/payment-rails";
+import { setMachineKeyReader, setMockPreCheckOverride } from "../src/services/payment-rails";
 
 const TEST_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 const MERCHANT: Address = "0x8E358e4b9135B99e501bA38391076293E7f2457D";
@@ -18,11 +19,17 @@ describe("Reference Merchant Simulator (/demo/charger)", () => {
   beforeAll(() => {
     process.env.PAYMENT_SETTLEMENT_MODE = "mock";
     process.env.FACILITATOR_MERCHANT_ADDRESS = MERCHANT;
+    setMachineKeyReader(async () => ({
+      account: ROBOT_ACCOUNT,
+      operator: "0x2222222222222222222222222222222222222222",
+      signer: privateKeyToAccount(TEST_KEY).address,
+    }));
   });
 
   afterAll(() => {
     process.env = origEnv;
     setMockPreCheckOverride(null);
+    setMachineKeyReader(null);
   });
 
   beforeEach(() => {

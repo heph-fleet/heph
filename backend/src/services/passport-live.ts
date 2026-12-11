@@ -4,8 +4,15 @@
  */
 import { createPublicClient, erc20Abi, http, type Address, type Hex } from "viem";
 import { getActiveChain } from "@heph/shared/chains";
-import { findContractAddress, hephPaymasterAbi, machineRegistryAbi } from "@heph/shared/contracts";
+import {
+  findContractAddress,
+  hephAccountV2Abi,
+  hephAccountV3Abi,
+  hephPaymasterAbi,
+  machineRegistryAbi,
+} from "@heph/shared/contracts";
 import type { LiveReader } from "./passport";
+import { readOwnLimits } from "./account-limits";
 
 const ZERO = "0x0000000000000000000000000000000000000000";
 const DAY_SEC = 86_400;
@@ -41,40 +48,62 @@ export function createViemLiveReader(rpcUrl: string | undefined): LiveReader | n
         };
       }
       const id = machineId as Hex;
-      const [frozenAny, fleetFrozen, hook, usedToday, balance, credit, code] = await Promise.all([
-        client.readContract({
-          address: registry,
-          abi: machineRegistryAbi,
-          functionName: "isFrozen",
-          args: [id],
-        }),
-        client.readContract({
-          address: registry,
-          abi: machineRegistryAbi,
-          functionName: "fleetFrozenOf",
-          args: [operator as Address],
-        }),
-        client.readContract({ address: registry, abi: machineRegistryAbi, functionName: "hook" }),
-        client.readContract({
-          address: registry,
-          abi: machineRegistryAbi,
-          functionName: "dailySpent",
-          args: [id, BigInt(Math.floor(nowSec / DAY_SEC))],
-        }),
-        client.readContract({
-          address: usdg,
-          abi: erc20Abi,
-          functionName: "balanceOf",
-          args: [account as Address],
-        }),
-        client.readContract({
-          address: paymaster,
-          abi: hephPaymasterAbi,
-          functionName: "creditOf",
-          args: [account as Address],
-        }),
-        client.getCode({ address: account as Address }),
-      ]);
+      const day = BigInt(Math.floor(nowSec / DAY_SEC));
+      const [frozenAny, fleetFrozen, hook, usedToday, balance, credit, code, agent, own] =
+        await Promise.all([
+          client.readContract({
+            address: registry,
+            abi: machineRegistryAbi,
+            functionName: "isFrozen",
+            args: [id],
+          }),
+          client.readContract({
+            address: registry,
+            abi: machineRegistryAbi,
+            functionName: "fleetFrozenOf",
+            args: [operator as Address],
+          }),
+          client.readContract({ address: registry, abi: machineRegistryAbi, functionName: "hook" }),
+          client.readContract({
+            address: registry,
+            abi: machineRegistryAbi,
+            functionName: "dailySpent",
+            args: [id, BigInt(Math.floor(nowSec / DAY_SEC))],
+          }),
+          client.readContract({
+            address: usdg,
+            abi: erc20Abi,
+            functionName: "balanceOf",
+            args: [account as Address],
+          }),
+          client.readContract({
+            address: paymaster,
+            abi: hephPaymasterAbi,
+            functionName: "creditOf",
+            args: [account as Address],
+          }),
+          client.getCode({ address: account as Address }),
+          // Metadata is not worth losing the live status over.
+          client
+            .readContract({
+              address: registry,
+              abi: machineRegistryAbi,
+              functionName: "getAgent",
+              args: [id],
+            })
+            .catch(() => null),
+          // Only a capped account has these; for any other account the reads fail.
+          readOwnLimits(
+            (version, functionName, args) =>
+              client.readContract({
+                address: account as Address,
+                abi: version === "v2" ? hephAccountV2Abi : hephAccountV3Abi,
+                functionName,
+                args,
+              } as any),
+            day,
+          ),
+        ]);
       const fleet = Boolean(fleetFrozen);
       return {
         chainId: rpcChainId,
@@ -88,6 +117,8 @@ export function createViemLiveReader(rpcUrl: string | undefined): LiveReader | n
         accountDeployed: Boolean(code && code !== "0x"),
         usedTodayUsdg: usedToday.toString(),
         hookActive: String(hook).toLowerCase() !== ZERO,
+        agentUri: agent ? agent[2] : null,
+        accountLimits: own,
       };
     },
   };

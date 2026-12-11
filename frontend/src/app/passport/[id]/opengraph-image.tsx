@@ -63,8 +63,10 @@ export default async function Image({ params }: Props) {
     >
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 32, color: HOT }}>
         <span>HEPH · MACHINE PASSPORT</span>
-        {p?.isReference ? (
-          <span style={{ border: `2px solid ${HOT}`, padding: "2px 14px" }}>REFERENCE DEVICE</span>
+        {p?.isReference || p?.isSimulation ? (
+          <span style={{ border: `2px solid ${HOT}`, padding: "2px 14px" }}>
+            {p.isSimulation ? "SIMULATION MACHINE" : "REFERENCE DEVICE"}
+          </span>
         ) : null}
       </div>
 

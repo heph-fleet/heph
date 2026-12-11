@@ -38,6 +38,7 @@ import {
   surplusSweeperAbi,
 } from "../shared/contracts/index.js";
 import { getActiveChain } from "../shared/chains/index.js";
+import { buildAgentDataUri } from "./agent-uri.js";
 
 // ANSI colors for clean developer output
 const c = {
@@ -229,8 +230,9 @@ async function main() {
   // 5. Account Deployment & Machine Registration
   console.log(`\n${c.bold}=== Step 1: Reference Machine Account Registration ===${c.reset}`);
 
-  // Base URL for ERC-8004 metadata
-  const agentBaseUrl = process.env.AGENT_BASE_URL ?? "https://heph.xyz";
+  // ERC-8004 metadata is stored on-chain by default. AGENT_BASE_URL is only for a domain the
+  // operator controls; there is deliberately no default domain.
+  const agentBaseUrl = process.env.AGENT_BASE_URL;
 
   // Check registration fee on registry
   const registrationFee = (await publicClient.readContract({
@@ -356,10 +358,16 @@ async function main() {
       args: [accountAddress],
     })) as Hex;
 
-    const agentUri = `${agentBaseUrl}${spec.agentPath}`;
+    const agentUri = agentBaseUrl
+      ? `${agentBaseUrl}${spec.agentPath}`
+      : buildAgentDataUri(
+          JSON.parse(readFileSync(join(process.cwd(), "frontend/public", spec.agentPath), "utf8")),
+        );
 
     if (registeredId === "0x0000000000000000000000000000000000000000000000000000000000000000") {
-      console.log(`  - Registering the machine with ERC-8004 metadata (${agentUri})...`);
+      console.log(
+        `  - Registering the machine with ERC-8004 metadata (${agentUri.slice(0, 60)}...)`,
+      );
       const regHash = await operatorWallet.writeContract({
         address: registryAddress,
         abi: machineRegistryAbi,

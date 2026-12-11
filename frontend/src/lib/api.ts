@@ -97,10 +97,21 @@ export interface FleetSummary {
 
 export interface BurnEvent {
   id: string;
-  source: string;
+  source: "direct" | "burnvault";
+  from: string;
+  /** Raw amount with 18 decimals. */
   amountHeph: string;
   txHash: string;
+  blockNumber: number;
   blockTimestamp: number;
+}
+
+export interface BurnData {
+  totalHephBurned: string;
+  totalBurnEvents: number;
+  bySource: { direct: string; burnvault: string };
+  historyComplete: boolean;
+  recentBurns: BurnEvent[];
 }
 
 export interface BillingSubscription {
@@ -174,20 +185,19 @@ export async function fetchFleetSummary(operator: string): Promise<FleetSummary>
   return json.data;
 }
 
-export async function fetchBurnEvents(): Promise<{
-  totalBurnedHeph: string;
-  recentBurns: BurnEvent[];
-}> {
-  const [burnsRes, summaryRes] = await Promise.all([
-    fetch(`${API_BASE_URL}/api/burns`).then((r) => (r.ok ? r.json() : { data: [] })),
-    fetch(`${API_BASE_URL}/api/burns/summary`).then((r) => (r.ok ? r.json() : { data: {} })),
-  ]);
-  const recentBurns = Array.isArray(burnsRes.data) ? burnsRes.data : [];
-  const totalBurnedHeph = String(summaryRes.data?.totalHephBurned ?? "0");
-  return {
-    totalBurnedHeph,
-    recentBurns,
+/** Throws when burn data is unavailable, so the page never shows a made-up zero. */
+export async function fetchBurnEvents(): Promise<BurnData> {
+  const read = async (path: string) => {
+    const response = await fetch(`${API_BASE_URL}${path}`);
+    if (!response.ok) throw new Error(`Burn data unavailable (HTTP ${response.status})`);
+    return response.json();
   };
+  const [burns, summary] = await Promise.all([read("/api/burns"), read("/api/burns/summary")]);
+  // An older backend has no bySource field; treat that as unavailable rather than guessing.
+  if (!Array.isArray(burns.data) || !summary.data?.bySource) {
+    throw new Error("Burn data unavailable (unexpected response)");
+  }
+  return { ...summary.data, recentBurns: burns.data };
 }
 
 export async function fetchBillingSubscription(operator: string): Promise<BillingSubscription> {
@@ -552,6 +562,7 @@ export function useBurnEvents() {
     queryFn: fetchBurnEvents,
     enabled: isApiReachable(),
     staleTime: 30_000,
+    refetchInterval: 60_000,
   });
 }
 
@@ -701,13 +712,13 @@ export interface FleetProMachine {
   status: "ACTIVE" | "FROZEN" | "SENTINEL_HOLD";
   frozen: boolean;
   tier: string;
-  balanceUsdg: string; // raw 6 decimals
+  balanceUsdg: string | null; // raw 6 decimals; null when unreadable
   spentTodayUsdg: string; // raw 6 decimals
   dailyCapUsdg: string; // raw 6 decimals
   perTxCapUsdg: string; // raw 6 decimals
   percentUsed: number; // 0 - 100
   lastActivity: {
-    time: string;
+    time: string | null;
     type: string;
     txHash?: string;
   };
@@ -761,43 +772,6 @@ export function useFleetProMachines(enabled = true) {
   });
 }
 
-export async function simulateDynamicFreeze(
-  machineId: string,
-  frozen: boolean,
-  txHash?: string,
-): Promise<boolean> {
-  const res = await fetch(`${API_BASE_URL}/v1/fleet/simulate/freeze`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-    credentials: "include",
-    body: JSON.stringify({ machineId, frozen, txHash }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `Failed to update simulation state (${res.status})`);
-  }
-  return true;
-}
-
-export async function simulateDynamicPolicy(
-  machineId: string,
-  dailyCapUsdg: string,
-  maxPerSwapUsdg: string,
-  txHash?: string,
-): Promise<boolean> {
-  const res = await fetch(`${API_BASE_URL}/v1/fleet/simulate/policy`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-    credentials: "include",
-    body: JSON.stringify({ machineId, dailyCapUsdg, maxPerSwapUsdg, txHash }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `Failed to update simulation policy (${res.status})`);
-  }
-  return true;
-}
-
 export interface FleetProMachineDetail extends FleetProMachine {
   registeredAt: string;
   registeredBlock?: number;
@@ -810,14 +784,14 @@ export interface FleetProMachineDetail extends FleetProMachine {
     revoked: boolean;
   } | null;
   balances: {
-    usdg: string;
-    prepaidGasWei: string;
-    sweptUsdg: string;
+    usdg: string | null;
+    prepaidGasUsdg: string | null;
+    sweptTotalUsdg: string | null;
   };
   sweeper: {
     enabled: boolean;
-    reserveThreshold: string;
-    destination: string;
+    reserveThresholdUsdg: string;
+    destinationVault: string;
   } | null;
 }
 
@@ -1305,7 +1279,7 @@ export interface MemoryRecordListItem {
   typeName: string;
   timestamp: number;
   summary: string;
-  evidence: "enforced";
+  evidence: "enforced" | "attested" | "reported" | "unknown";
   finality: MemoryFinalityStage;
   epoch: number | null;
   txHash: string | null;

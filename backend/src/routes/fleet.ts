@@ -14,8 +14,16 @@ import {
   ForbiddenOperatorError,
   MachineNotFoundError,
 } from "../services/fleet";
+import { isLocalEnvironment } from "../lib/environment";
 
 const fleetRoute = new Hono();
+
+// The simulate endpoints change what the dashboard shows without any transaction, so they
+// exist only for local demos and tests.
+fleetRoute.use("/simulate/*", async (c, next) => {
+  if (!isLocalEnvironment()) return c.json({ error: "Not found" }, 404);
+  await next();
+});
 
 /**
  * Middleware helper to extract and authenticate the operator from SIWE session cookie or Bearer token.
@@ -24,6 +32,18 @@ function getAuthenticatedOperator(c: any): string | null {
   const token =
     getCookie(c, "heph_session") ?? c.req.header("Authorization")?.replace(/^Bearer\s+/i, "");
   return getSessionUser(token);
+}
+
+/** Only the machine's own operator may change what the dashboard shows for it. */
+async function refuseUnlessOwner(c: any, operator: string, machineId: string) {
+  try {
+    await getFleetMachineDetail(operator, machineId);
+    return null;
+  } catch (error) {
+    if (error instanceof ForbiddenOperatorError) return c.json({ error: error.message }, 403);
+    if (error instanceof MachineNotFoundError) return c.json({ error: error.message }, 404);
+    throw error;
+  }
 }
 
 /**
@@ -172,12 +192,18 @@ fleetRoute.put("/settings", async (c) => {
  * Allows simulation runner / demo to update in-memory freeze state for test scenarios (F5, F6, F7).
  */
 fleetRoute.post("/simulate/freeze", async (c) => {
-  const operator = getAuthenticatedOperator(c) || "0x911bf0fd05a53ec2d06952ee2fca8b17cbea3bad";
+  const operator = getAuthenticatedOperator(c);
+  if (!operator) {
+    return c.json({ error: "Unauthorized: Active SIWE operator session required" }, 401);
+  }
 
   const body = await c.req.json<{ machineId: string; frozen: boolean; txHash?: string }>();
   if (!body.machineId || body.frozen === undefined) {
     return c.json({ error: "machineId and frozen boolean are required" }, 400);
   }
+
+  const refused = await refuseUnlessOwner(c, operator, body.machineId);
+  if (refused) return refused;
 
   setDynamicMachineFreeze(body.machineId, body.frozen, body.txHash);
   return c.json({ ok: true, machineId: body.machineId, frozen: body.frozen, txHash: body.txHash });
@@ -188,7 +214,10 @@ fleetRoute.post("/simulate/freeze", async (c) => {
  * Allows simulation runner / demo to update in-memory policy state for test scenario F3.
  */
 fleetRoute.post("/simulate/policy", async (c) => {
-  const operator = getAuthenticatedOperator(c) || "0x911bf0fd05a53ec2d06952ee2fca8b17cbea3bad";
+  const operator = getAuthenticatedOperator(c);
+  if (!operator) {
+    return c.json({ error: "Unauthorized: Active SIWE operator session required" }, 401);
+  }
 
   const body = await c.req.json<{
     machineId: string;
@@ -204,6 +233,9 @@ fleetRoute.post("/simulate/policy", async (c) => {
   if (!body.machineId || !dailyCap || !maxPerSwap) {
     return c.json({ error: "machineId, dailyCap, and maxPerSwap are required" }, 400);
   }
+
+  const refused = await refuseUnlessOwner(c, operator, body.machineId);
+  if (refused) return refused;
 
   setDynamicMachinePolicy(body.machineId, dailyCap, maxPerSwap, body.txHash);
   return c.json({

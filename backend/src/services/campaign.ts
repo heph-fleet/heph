@@ -4,6 +4,7 @@ import { findContractAddress, machineRegistryAbi } from "@heph/shared/contracts"
 import { pool } from "../db/connection";
 import { consumeSiweNonce } from "../lib/siwe";
 import { createRateLimiter } from "./rate-limit";
+import { assertUsdgPayout, PayoutError } from "./payout-verification";
 
 const APP_SCHEMA = process.env.DATABASE_SCHEMA ?? "app";
 
@@ -711,35 +712,48 @@ export async function reviewCampaignSubmission(params: {
     throw err;
   }
 
-  let newStatus: string;
-  let updates = "";
-  let queryParams: any[] = [id];
+  const queryParams: unknown[] = [id];
+  let changes = "status = 'approved'";
+  let condition = "";
 
-  if (action === "approve") {
-    newStatus = "approved";
-    updates = `, status = 'approved', reviewed_at = now()`;
-  } else if (action === "reject") {
-    newStatus = "rejected";
+  if (action === "reject") {
     queryParams.push(rejectionReason);
-    updates = `, status = 'rejected', rejection_reason = $2, reviewed_at = now()`;
-  } else {
-    newStatus = "paid";
-    queryParams.push(payoutTxHash);
-    updates = `, status = 'paid', payout_tx_hash = $2, paid_at = now()`;
+    changes = "status = 'rejected', rejection_reason = $2";
+  } else if (action === "mark_paid") {
+    const current = await pool.query<{ status: string; tier: string; payout_wallet: string }>(
+      `select status, tier, payout_wallet from "${APP_SCHEMA}".campaign_submissions where id = $1`,
+      [id],
+    );
+    const submission = current.rows[0];
+    if (!submission) {
+      const err: any = new Error(`Submission #${id} not found`);
+      err.code = "NOT_FOUND";
+      err.status = 404;
+      throw err;
+    }
+    if (submission.status !== "approved") {
+      throw new PayoutError(
+        "NOT_APPROVED",
+        "Only an approved submission can be marked as paid.",
+        409,
+      );
+    }
+    const hash = payoutTxHash!.trim().toLowerCase();
+    await assertUsdgPayout({
+      txHash: hash,
+      recipient: submission.payout_wallet,
+      rewardUsdg: TIER_CONFIG[submission.tier as CampaignTier].rewardUsdg,
+      submission: { programme: "campaign", id },
+    });
+    queryParams.push(hash);
+    changes = "status = 'paid', payout_tx_hash = $2, paid_at = now()";
+    condition = " and status = 'approved'";
   }
 
-  const query = `
-    update "${APP_SCHEMA}".campaign_submissions
-       set updated_at = now() ${updates}
-     where id = $1
-     returning id, status, tier, machine_id
-  `;
-
-  // Note: if updated_at does not exist, use clean update
   const safeQuery = `
     update "${APP_SCHEMA}".campaign_submissions
-       set reviewed_at = now() ${action === "reject" ? ", status = 'rejected', rejection_reason = $2" : action === "mark_paid" ? ", status = 'paid', payout_tx_hash = $2, paid_at = now()" : ", status = 'approved'"}
-     where id = $1
+       set reviewed_at = now(), ${changes}
+     where id = $1${condition}
      returning id, status, tier, machine_id
   `;
 

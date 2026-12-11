@@ -6,6 +6,7 @@
  */
 import type { Pool } from "pg";
 import type { ActivityItem, HistoryEntry, MachineSnapshot, PassportStore } from "./passport";
+import { excludeSimSql } from "./sim/identity";
 
 const SCHEMA_RE = /^[a-z_][a-z0-9_]*$/;
 
@@ -156,6 +157,7 @@ export function createPgPassportStore(
                   m.registered_at, m.registered_tx, m.last_active_at,
                   (select count(*) from ${PONDER}.policy_violations v where v.machine_id = m.id) as violations
              from ${PONDER}.machines m
+            where ${excludeSimSql("m.id")}
             order by m.registered_at desc
             limit $1`,
           [limit],

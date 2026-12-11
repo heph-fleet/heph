@@ -1,11 +1,12 @@
-import { createPublicClient, http, type Address, type Hash } from "viem";
-import { findContractAddress, machineRegistryAbi } from "@heph/shared/contracts";
+import { findContractAddress } from "@heph/shared/contracts";
 import { defaultChain } from "@heph/shared/chains";
 import { ANAMNESIS_EVENT_TYPE } from "@heph/anamnesis";
-import { APP_SCHEMA, pool } from "../db/connection";
+import { APP_SCHEMA, PONDER_SQL, pool } from "../db/connection";
 import { enqueueMemoryOutboxEvent } from "./memory-outbox";
 import { computeEffectiveTier } from "./effective-tier";
 import { isSentinelHeld } from "./sentinel-detector";
+import { readMachineChainState, type MachineChainState } from "./machine-chain-state";
+import { isLocalEnvironment } from "../lib/environment";
 
 export interface FleetSummary {
   operator?: string;
@@ -43,13 +44,13 @@ export interface FleetMachineItem {
   sentinelHeld?: boolean;
   sentinelReason?: string | null;
   tier: string;
-  balanceUsdg: string; // raw 6 decimals string
+  balanceUsdg: string | null; // raw 6 decimals string; null when unreadable
   spentTodayUsdg: string; // raw 6 decimals string
   dailyCapUsdg: string; // raw 6 decimals string
   perTxCapUsdg: string; // raw 6 decimals string
   percentUsed: number; // 0 - 100
   lastActivity: {
-    time: string;
+    time: string | null;
     type: string;
     txHash?: string;
   };
@@ -67,15 +68,15 @@ export interface FleetMachineDetail extends FleetMachineItem {
     revoked: boolean;
   } | null;
   balances: {
-    usdg: string; // smart account USDG
-    prepaidGasUsdg: string; // Paymaster deposit in USDG
-    sweptTotalUsdg: string; // Total swept to operator vault
+    usdg: string | null; // smart account USDG
+    prepaidGasUsdg: string | null; // Paymaster credit in USDG
+    sweptTotalUsdg: string | null; // Total swept to operator vault
   };
   sweeper: {
     reserveThresholdUsdg: string;
     destinationVault: string;
     enabled: boolean;
-  };
+  } | null;
 }
 
 export interface FleetActivityItem {
@@ -171,7 +172,8 @@ export function isReferenceOperator(operator: string): boolean {
   return knownReferenceOperators.has(norm);
 }
 
-// In-memory freeze state overrides for demonstration / simulation (machineId -> boolean)
+// Simulated state for local demos and tests only. Outside a local environment the dashboard
+// shows what the chain and the indexer say.
 const dynamicFreezeState = new Map<string, boolean>();
 const dynamicPolicyState = new Map<string, { dailyCap: string; maxPerSwap: string }>();
 
@@ -218,24 +220,8 @@ export function setDynamicMachineFreeze(machineId: string, frozen: boolean, txHa
       : "Talos emergency freeze disarmed — Operational spending restored",
   });
 
-  // Pipeline into Anamnesis outbox so it enters the append-only cryptographic hash chain & urgent anchor pipeline
-  void enqueueMemoryOutboxEvent({
-    machineId: normId,
-    eventType: frozen ? ANAMNESIS_EVENT_TYPE.FROZEN : ANAMNESIS_EVENT_TYPE.UNFROZEN,
-    requestId: `killswitch-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    payload: {
-      frozenBy: "0x911bf0fd05a53ec2d06952ee2fca8b17cbea3bad",
-      initiator: "operator",
-      reason: frozen
-        ? "Talos emergency freeze engaged via Dashboard Kill Switch"
-        : "Talos emergency freeze disarmed — Operational spending restored",
-      txHash: effectiveTxHash,
-    },
-    summary: frozen ? "Frozen by operator (KILL_SWITCH)" : "Unfrozen by operator",
-    txHash: effectiveTxHash,
-  }).catch((err) => {
-    console.error("Failed to enqueue memory outbox for freeze:", err);
-  });
+  // Nothing is written to Anamnesis here: this path only updates the dashboard view. Real freezes
+  // and unfreezes are recorded by the memory writer from the MachineRegistry events.
 }
 
 export function setDynamicMachinePolicy(
@@ -267,31 +253,18 @@ export function setDynamicMachinePolicy(
     reason: `Spend policy limits updated: Per-Swap=$${(Number(maxPerSwap) / 1e6).toFixed(2)}, DailyCap=$${(Number(dailyCap) / 1e6).toFixed(2)} USDG`,
   });
 
-  // Pipeline policy updates into Anamnesis outbox (A4/A5 audit trace)
-  void enqueueMemoryOutboxEvent({
-    machineId: normId,
-    eventType: ANAMNESIS_EVENT_TYPE.POLICY_UPDATED,
-    requestId: `policy-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    payload: {
-      updatedBy: "0x911bf0fd05a53ec2d06952ee2fca8b17cbea3bad",
-      dailyCapUsdg: dailyCap,
-      maxPerSwapUsdg: maxPerSwap,
-      txHash: effectiveTxHash,
-    },
-    summary: `Spend policy limits updated: Per-Swap=$${(Number(maxPerSwap) / 1e6).toFixed(2)}, DailyCap=$${(Number(dailyCap) / 1e6).toFixed(2)} USDG`,
-    txHash: effectiveTxHash,
-  }).catch((err) => {
-    console.error("Failed to enqueue memory outbox for policy:", err);
-  });
+  // Policy changes are recorded by the memory writer from the PolicyUpdated event.
 }
 
 export function getDynamicMachineFreeze(machineId: string): boolean | undefined {
+  if (!isLocalEnvironment()) return undefined;
   return dynamicFreezeState.get(machineId.toLowerCase());
 }
 
 export function getDynamicMachinePolicy(
   machineId: string,
 ): { dailyCap: string; maxPerSwap: string } | undefined {
+  if (!isLocalEnvironment()) return undefined;
   return dynamicPolicyState.get(machineId.toLowerCase());
 }
 
@@ -299,27 +272,102 @@ export function recordSimulationActivityItem(item: FleetActivityItem): void {
   simulationEventsLog.unshift(item);
 }
 
-export async function readOnChainFreezeStatus(machineId: string): Promise<boolean | null> {
-  try {
-    const chainId = defaultChain.id;
-    const registryAddress = findContractAddress(chainId, "MachineRegistry");
-    if (!registryAddress) return null;
-    const rpcUrl = process.env.RPC_URL || "https://rpc.mainnet.chain.robinhood.com";
-    const client = createPublicClient({
-      chain: defaultChain,
-      transport: http(rpcUrl, { timeout: 3500, retryCount: 1 }),
-    });
-    const frozen = await client.readContract({
-      address: registryAddress as Address,
-      abi: machineRegistryAbi,
-      functionName: "isFrozen",
-      args: [machineId as Hash],
-    });
-    return Boolean(frozen);
-  } catch {
-    return null;
-  }
+/** True when the reference fixtures below may stand in for missing data. */
+function referenceFixturesAllowed(operator: string): boolean {
+  return isLocalEnvironment() && isReferenceOperator(operator);
 }
+
+/** The indexed row of a machine, completed with the live chain state. */
+async function describeIndexedMachine(
+  r: any,
+): Promise<FleetMachineItem & { chain: MachineChainState }> {
+  const chain = await readMachineChainState({ machineId: r.machineId, account: r.account });
+  const hold = isSentinelHeld(r.machineId);
+  // The chain decides; the indexer is only used when the chain cannot be read.
+  const isFrozen =
+    getDynamicMachineFreeze(r.machineId) ??
+    chain.frozen ??
+    (Boolean(r.frozen) || Boolean(r.fleetFrozen));
+  const policy = getDynamicMachinePolicy(r.machineId) ?? chain.policy;
+  const dailyCap = policy?.dailyCap ?? String(r.dailyUsdgOutCap);
+  const perTxCap = policy?.maxPerSwap ?? String(r.maxUsdgOutPerSwap);
+  const spentToday = String(r.spentTodayUsdg ?? "0");
+  const dailyCapNum = Number(dailyCap) || 1;
+  const spentNum = Number(spentToday) || 0;
+  const reference = REFERENCE_MACHINES_STATIC.find(
+    (ref) => ref.machineId.toLowerCase() === r.machineId.toLowerCase(),
+  );
+
+  return {
+    chain,
+    machineId: r.machineId,
+    label: reference ? reference.label : r.machineId.slice(0, 10),
+    badge: reference ? "Reference" : "Community",
+    account: r.account,
+    operator: r.operator,
+    signer: r.signer,
+    status: hold.held ? "SENTINEL_HOLD" : isFrozen ? "FROZEN" : "ACTIVE",
+    frozen: isFrozen,
+    sentinelHeld: hold.held,
+    sentinelReason: hold.reasonCode ?? null,
+    tier: ["BRONZE", "SILVER", "GOLD"][computeEffectiveTier(r)] ?? "BRONZE",
+    balanceUsdg: chain.balanceUsdg,
+    spentTodayUsdg: spentToday,
+    dailyCapUsdg: dailyCap,
+    perTxCapUsdg: perTxCap,
+    percentUsed: Math.min(100, Math.round((spentNum / dailyCapNum) * 100)),
+    lastActivity: {
+      time: r.lastActiveAt ? new Date(Number(r.lastActiveAt) * 1000).toISOString() : null,
+      type: hold.held
+        ? "SENTINEL_HOLD"
+        : isFrozen
+          ? "KILL_SWITCH_FREEZE"
+          : r.lastActiveAt
+            ? "ONCHAIN_ACTIVITY"
+            : "NO_ACTIVITY",
+    },
+  };
+}
+
+const MACHINE_COLUMNS = `
+        m.id as "machineId",
+        m.account,
+        m.operator,
+        m.signer,
+        m.tier,
+        m.frozen,
+        coalesce(o.fleet_frozen, false) as "fleetFrozen",
+        m.attestation_hash as "attestationHash",
+        m.attestation_valid as "attestationValid",
+        m.max_usdg_out_per_swap as "maxUsdgOutPerSwap",
+        m.daily_usdg_out_cap as "dailyUsdgOutCap",
+        m.registered_at as "registeredAt",
+        m.registered_block as "registeredBlock",
+        m.registered_tx as "registeredTx",
+        m.last_active_at as "lastActiveAt",
+        -- USDG that left the machine account today: its own transfers, plus settlements
+        -- that are not one of those transfers.
+        coalesce((
+          select sum(a.amount) from ${PONDER_SQL}.account_activity a
+          where a.account = lower(m.account)
+            and a.kind = 'usdg_transfer'
+            and lower(a.counterparty) <> lower(m.account)
+            and a.block_timestamp >= extract(epoch from date_trunc('day', timezone('UTC', now())))
+        ), 0) + coalesce((
+          select sum(f.amount::numeric) from "${APP_SCHEMA}".facilitator_settlements f
+          where lower(f.machine_id) = lower(m.id)
+            and f.status = 'settled'
+            and f.created_at >= date_trunc('day', timezone('UTC', now()))
+            and not exists (
+              select 1 from ${PONDER_SQL}.account_activity t
+              where t.account = lower(m.account)
+                and t.kind = 'usdg_transfer'
+                and lower(t.tx_hash) = lower(f.tx_hash)
+            )
+        ), 0) as "spentTodayUsdg"`;
+
+const MACHINE_SOURCE = `${PONDER_SQL}.machines m
+      left join ${PONDER_SQL}.operators o on lower(o.id) = lower(m.operator)`;
 
 /**
  * 1. GET /v1/fleet/summary
@@ -329,22 +377,18 @@ export async function getFleetSummary(operator: string): Promise<FleetSummary> {
   const normOp = operator.toLowerCase();
 
   try {
-    // 1. Total machines count
-    const machinesQuery = `
-      select 
-        count(*) as total,
-        count(*) filter (where not frozen) as active,
-        count(*) filter (where frozen) as frozen
-      from ponder.machines
-      where lower(operator) = $1
-    `;
-    const mRes = await pool.query(machinesQuery, [normOp]);
+    // 1. Machine counts, using the same status as the machine list
+    const mRes = await pool.query(
+      `select count(*) as total from ${PONDER_SQL}.machines where lower(operator) = $1`,
+      [normOp],
+    );
     const total = Number(mRes.rows[0]?.total ?? 0);
-    const active = Number(mRes.rows[0]?.active ?? 0);
-    const frozen = Number(mRes.rows[0]?.frozen ?? 0);
+    const listed = total > 0 ? await getFleetMachines(normOp) : [];
+    const frozen = listed.filter((m) => m.frozen).length;
+    const active = total - frozen;
 
     // If no machines found in indexer but operator is reference operator, use reference stats
-    if (total === 0 && isReferenceOperator(normOp)) {
+    if (total === 0 && referenceFixturesAllowed(normOp)) {
       let refActive = 0;
       let refFrozen = 0;
       for (const m of REFERENCE_MACHINES_STATIC) {
@@ -391,24 +435,15 @@ export async function getFleetSummary(operator: string): Promise<FleetSummary> {
       };
     }
 
-    // 2. Spent today across operator's machines
-    const spentQuery = `
-      select coalesce(sum(f.amount::numeric), 0) as total_spent
-      from "${APP_SCHEMA}".facilitator_settlements f
-      join ponder.machines m on lower(f.machine_id) = lower(m.id)
-      where lower(m.operator) = $1
-        and f.status = 'settled'
-        and f.created_at >= date_trunc('day', timezone('UTC', now()))
-    `;
-    const spentRes = await pool.query(spentQuery, [normOp]);
-    const spentRaw = spentRes.rows[0]?.total_spent ?? "0";
+    // 2. Spent today: the sum of the per-machine figures shown in the list
+    const spentRaw = listed.reduce((sum, m) => sum + BigInt(m.spentTodayUsdg), 0n).toString();
     const spentNum = Number(spentRaw) / 1_000_000;
 
     // 3. Earned today
     const earnedQuery = `
       select coalesce(sum(s.amount_in), 0) as total_earned
-      from ponder.swaps s
-      join ponder.machines m on lower(s.machine_id) = lower(m.id)
+      from ${PONDER_SQL}.swaps s
+      join ${PONDER_SQL}.machines m on lower(s.machine_id) = lower(m.id)
       where lower(m.operator) = $1
         and s.block_timestamp >= extract(epoch from date_trunc('day', timezone('UTC', now())))::bigint
     `;
@@ -420,7 +455,7 @@ export async function getFleetSummary(operator: string): Promise<FleetSummary> {
     const blockedQuery = `
       select count(*) as total_blocked
       from "${APP_SCHEMA}".facilitator_settlements f
-      join ponder.machines m on lower(f.machine_id) = lower(m.id)
+      join ${PONDER_SQL}.machines m on lower(f.machine_id) = lower(m.id)
       where lower(m.operator) = $1
         and f.status in ('blocked', 'blocked_facilitator', 'reverted_onchain')
         and f.created_at >= date_trunc('day', timezone('UTC', now()))
@@ -434,10 +469,10 @@ export async function getFleetSummary(operator: string): Promise<FleetSummary> {
       totalCount: total,
       activeMachines: active,
       frozenMachines: frozen,
-      spentTodayUsdg: String(spentRaw),
+      spentTodayUsdg: spentRaw,
       earnedTodayUsdg: String(earnedRaw),
       spentToday: {
-        raw: String(spentRaw),
+        raw: spentRaw,
         formatted: `${spentNum.toFixed(2)} USDG`,
       },
       earnedToday: {
@@ -449,7 +484,7 @@ export async function getFleetSummary(operator: string): Promise<FleetSummary> {
     };
   } catch {
     // Graceful fallback if database/indexer is offline or empty
-    if (isReferenceOperator(normOp)) {
+    if (referenceFixturesAllowed(normOp)) {
       return {
         operator: normOp,
         totalMachines: { total: 3, active: 3, frozen: 0 },
@@ -489,24 +524,8 @@ export async function getFleetMachines(operator: string): Promise<FleetMachineIt
 
   try {
     const query = `
-      select 
-        m.id as "machineId",
-        m.account,
-        m.operator,
-        m.signer,
-        m.tier,
-        m.frozen,
-        m.max_usdg_out_per_swap as "maxUsdgOutPerSwap",
-        m.daily_usdg_out_cap as "dailyUsdgOutCap",
-        m.registered_at as "registeredAt",
-        m.last_active_at as "lastActiveAt",
-        coalesce((
-          select sum(amount::numeric) from "${APP_SCHEMA}".facilitator_settlements f
-          where lower(f.machine_id) = lower(m.id)
-            and f.status = 'settled'
-            and f.created_at >= date_trunc('day', timezone('UTC', now()))
-        ), 0) as "spentTodayUsdg"
-      from ponder.machines m
+      select ${MACHINE_COLUMNS}
+      from ${MACHINE_SOURCE}
       where lower(m.operator) = $1
       order by m.registered_at asc
     `;
@@ -514,57 +533,12 @@ export async function getFleetMachines(operator: string): Promise<FleetMachineIt
     const { rows } = await pool.query(query, [normOp]);
 
     if (rows.length > 0) {
-      return rows.map((r) => {
-        const hold = isSentinelHeld(r.machineId);
-        const isHeld = hold.held;
-        const dynFreeze = getDynamicMachineFreeze(r.machineId);
-        const isFrozen = dynFreeze !== undefined ? dynFreeze : Boolean(r.frozen) || isHeld;
-        const dynPolicy = getDynamicMachinePolicy(r.machineId);
-        const dailyCap = dynPolicy ? dynPolicy.dailyCap : String(r.dailyUsdgOutCap);
-        const perTxCap = dynPolicy ? dynPolicy.maxPerSwap : String(r.maxUsdgOutPerSwap);
-        const spentToday = String(r.spentTodayUsdg ?? "0");
-
-        const dailyCapNum = Number(dailyCap) || 1;
-        const spentNum = Number(spentToday) || 0;
-        const percentUsed = Math.min(100, Math.round((spentNum / dailyCapNum) * 100));
-
-        const isRef = REFERENCE_MACHINES_STATIC.some(
-          (ref) => ref.machineId.toLowerCase() === r.machineId.toLowerCase(),
-        );
-
-        return {
-          machineId: r.machineId,
-          label: isRef
-            ? (REFERENCE_MACHINES_STATIC.find(
-                (ref) => ref.machineId.toLowerCase() === r.machineId.toLowerCase(),
-              )?.label ?? r.machineId)
-            : r.machineId.slice(0, 10),
-          badge: isRef ? "Reference" : "Community",
-          account: r.account,
-          operator: r.operator,
-          signer: r.signer,
-          status: isHeld ? "SENTINEL_HOLD" : isFrozen ? "FROZEN" : "ACTIVE",
-          frozen: isFrozen,
-          sentinelHeld: isHeld,
-          sentinelReason: hold.reasonCode ?? null,
-          tier: ["BRONZE", "SILVER", "GOLD"][computeEffectiveTier(r)] ?? "BRONZE",
-          balanceUsdg: "25000000", // 25.00 USDG default balance
-          spentTodayUsdg: spentToday,
-          dailyCapUsdg: dailyCap,
-          perTxCapUsdg: perTxCap,
-          percentUsed,
-          lastActivity: {
-            time: r.lastActiveAt
-              ? new Date(Number(r.lastActiveAt) * 1000).toISOString()
-              : new Date().toISOString(),
-            type: isHeld ? "SENTINEL_HOLD" : isFrozen ? "KILL_SWITCH_FREEZE" : "PAYMENT_SETTLED",
-          },
-        };
-      });
+      const described = await Promise.all(rows.map(describeIndexedMachine));
+      return described.map(({ chain: _chain, ...item }) => item);
     }
 
-    // Fallback: If operator is reference operator, return the 3 reference machines
-    if (isReferenceOperator(normOp)) {
+    // Local only: return the reference fixtures
+    if (referenceFixturesAllowed(normOp)) {
       return REFERENCE_MACHINES_STATIC.map((ref) => {
         const hold = isSentinelHeld(ref.machineId);
         const isHeld = hold.held;
@@ -606,7 +580,7 @@ export async function getFleetMachines(operator: string): Promise<FleetMachineIt
 
     return [];
   } catch {
-    if (isReferenceOperator(normOp)) {
+    if (referenceFixturesAllowed(normOp)) {
       return REFERENCE_MACHINES_STATIC.map((ref) => {
         const isFrozen = getDynamicMachineFreeze(ref.machineId) ?? false;
         const dynPolicy = getDynamicMachinePolicy(ref.machineId);
@@ -648,23 +622,27 @@ export async function getFleetMachineDetail(
   const normOp = operator.toLowerCase();
   const targetId = rawId.toLowerCase();
 
-  // Match static reference machines first or query DB
-  const refStatic = REFERENCE_MACHINES_STATIC.find(
-    (r) =>
-      r.machineId.toLowerCase() === targetId ||
-      r.alias.toLowerCase() === targetId ||
-      r.label.toLowerCase() === targetId,
+  // Local fixtures for the reference machines
+  const refStatic = isLocalEnvironment()
+    ? REFERENCE_MACHINES_STATIC.find(
+        (r) =>
+          r.machineId.toLowerCase() === targetId ||
+          r.alias.toLowerCase() === targetId ||
+          r.label.toLowerCase() === targetId,
+      )
+    : undefined;
+  const alias = REFERENCE_MACHINES_STATIC.find(
+    (r) => r.alias.toLowerCase() === targetId || r.label.toLowerCase() === targetId,
   );
 
   let machineData: any = null;
 
   try {
     const res = await pool.query(
-      `select m.*, 
-              (select count(*) from ponder.policy_violations v where v.machine_id = m.id) as violations
-         from ponder.machines m 
+      `select ${MACHINE_COLUMNS}
+         from ${MACHINE_SOURCE}
         where lower(m.id) = $1 or lower(m.account) = $1`,
-      [targetId],
+      [alias?.machineId.toLowerCase() ?? targetId],
     );
     if (res.rows.length > 0) {
       machineData = res.rows[0];
@@ -680,13 +658,8 @@ export async function getFleetMachineDetail(
       throw new ForbiddenOperatorError();
     }
 
-    const dynFreeze = getDynamicMachineFreeze(refStatic.machineId);
-    let isFrozen = dynFreeze;
-    if (isFrozen === undefined) {
-      const onChain = await readOnChainFreezeStatus(refStatic.machineId);
-      isFrozen = onChain !== null ? onChain : false;
-      dynamicFreezeState.set(refStatic.machineId.toLowerCase(), isFrozen);
-    }
+    const chain = await readMachineChainState(refStatic);
+    const isFrozen = getDynamicMachineFreeze(refStatic.machineId) ?? chain.frozen ?? false;
     const dynPolicy = getDynamicMachinePolicy(refStatic.machineId);
     const dailyCap = dynPolicy ? dynPolicy.dailyCap : refStatic.dailyCap;
     const perTxCap = dynPolicy ? dynPolicy.maxPerSwap : refStatic.maxPerSwap;
@@ -740,89 +713,69 @@ export async function getFleetMachineDetail(
     throw new MachineNotFoundError();
   }
 
-  // Strict ownership check: returns 403 if caller does not own the machine
-  if (machineData.operator.toLowerCase() !== normOp) {
-    if (isReferenceOperator(machineData.operator) && isReferenceOperator(normOp)) {
-      // Authorized as cross-environment reference operator
-    } else {
-      throw new ForbiddenOperatorError();
-    }
+  // Strict ownership check: returns 403 if caller does not own the machine. Local environments
+  // also let the reference wallets share the reference machines; deployed ones must not, because
+  // that list contains publicly known test keys.
+  if (
+    machineData.operator.toLowerCase() !== normOp &&
+    !(referenceFixturesAllowed(normOp) && isReferenceOperator(machineData.operator))
+  ) {
+    throw new ForbiddenOperatorError();
   }
 
-  const dynFreeze = getDynamicMachineFreeze(machineData.id);
-  let isFrozen = dynFreeze;
-  if (isFrozen === undefined) {
-    const onChain = await readOnChainFreezeStatus(machineData.id);
-    isFrozen = onChain !== null ? onChain : Boolean(machineData.frozen);
-    dynamicFreezeState.set(machineData.id.toLowerCase(), isFrozen);
-  }
-  const dynPolicy = getDynamicMachinePolicy(machineData.id);
-  const dailyCap = dynPolicy ? dynPolicy.dailyCap : String(machineData.daily_usdg_out_cap);
-  const perTxCap = dynPolicy ? dynPolicy.maxPerSwap : String(machineData.max_usdg_out_per_swap);
-
-  const spentRes = await pool.query<{ total: string }>(
-    `select coalesce(sum(amount::numeric), 0) as total
-       from "${APP_SCHEMA}".facilitator_settlements
-      where lower(machine_id) = lower($1)
-        and status = 'settled'
-        and created_at >= date_trunc('day', timezone('UTC', now()))`,
-    [machineData.id],
-  );
-  const spentToday = spentRes.rows[0]?.total ?? "0";
-  const dailyCapNum = Number(dailyCap) || 1;
-  const spentNum = Number(spentToday) || 0;
-  const percentUsed = Math.min(100, Math.round((spentNum / dailyCapNum) * 100));
-
-  const isRef = REFERENCE_MACHINES_STATIC.some(
-    (ref) => ref.machineId.toLowerCase() === machineData.id.toLowerCase(),
-  );
+  const { chain, ...item } = await describeIndexedMachine(machineData);
 
   return {
-    machineId: machineData.id,
-    label: isRef
-      ? (REFERENCE_MACHINES_STATIC.find(
-          (ref) => ref.machineId.toLowerCase() === machineData.id.toLowerCase(),
-        )?.label ?? machineData.id)
-      : machineData.id.slice(0, 10),
-    badge: isRef ? "Reference" : "Community",
-    account: machineData.account,
-    operator: machineData.operator,
-    signer: machineData.signer,
-    status: isFrozen ? "FROZEN" : "ACTIVE",
-    frozen: isFrozen,
-    tier: ["BRONZE", "SILVER", "GOLD"][computeEffectiveTier(machineData)] ?? "BRONZE",
-    balanceUsdg: "25000000",
-    spentTodayUsdg: spentToday,
-    dailyCapUsdg: dailyCap,
-    perTxCapUsdg: perTxCap,
-    percentUsed,
-    lastActivity: {
-      time: machineData.last_active_at
-        ? new Date(Number(machineData.last_active_at) * 1000).toISOString()
-        : new Date().toISOString(),
-      type: isFrozen ? "KILL_SWITCH_FREEZE" : "PAYMENT_SETTLED",
-    },
-    registeredAt: String(machineData.registered_at),
-    registeredBlock: machineData.registered_block,
-    registeredTx: machineData.registered_tx,
-    attestationHash: machineData.attestation_hash,
-    attestationValid: Boolean(machineData.attestation_valid),
-    sessionKey: {
-      address: machineData.signer,
-      validUntil: null,
-      revoked: false,
-    },
+    ...item,
+    registeredAt: String(machineData.registeredAt),
+    registeredBlock: machineData.registeredBlock,
+    registeredTx: machineData.registeredTx,
+    attestationHash: machineData.attestationHash,
+    attestationValid: Boolean(machineData.attestationValid),
+    sessionKey: await readSessionKey(item.account),
     balances: {
-      usdg: "25000000",
-      prepaidGasUsdg: "5000000",
-      sweptTotalUsdg: "10000000",
+      usdg: chain.balanceUsdg,
+      prepaidGasUsdg: chain.gasCreditUsdg,
+      sweptTotalUsdg: await readSweptTotal(item.machineId),
     },
-    sweeper: {
-      reserveThresholdUsdg: "20000000",
-      destinationVault: normOp,
-      enabled: true,
-    },
+    sweeper: chain.sweeper,
   };
+}
+
+/** The latest session key the indexer saw for a machine account, or null. */
+async function readSessionKey(account: string): Promise<FleetMachineDetail["sessionKey"]> {
+  try {
+    const { rows } = await pool.query(
+      `select session_key, valid_until, revoked from ${PONDER_SQL}.account_session_keys
+        where lower(id) = lower($1)`,
+      [account],
+    );
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      address: row.session_key ?? null,
+      validUntil: row.valid_until === null ? null : String(row.valid_until),
+      revoked: Boolean(row.revoked),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** USDG swept from a machine account to its vault, or null when it cannot be read. */
+async function readSweptTotal(machineId: string): Promise<string | null> {
+  const usdg = findContractAddress(Number(process.env.CHAIN_ID ?? defaultChain.id), "USDG");
+  if (!usdg) return null;
+  try {
+    const { rows } = await pool.query<{ total: string }>(
+      `select coalesce(sum(amount), 0) as total from ${PONDER_SQL}.sweeps
+        where lower(machine_id) = lower($1) and lower(token) = lower($2)`,
+      [machineId, usdg],
+    );
+    return String(rows[0]?.total ?? "0");
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -880,7 +833,7 @@ export async function getFleetMachineActivity(
   try {
     const eventsRes = await pool.query(
       `select id, kind, actor, tx_hash, block_number, block_timestamp
-           from ponder.machine_events
+           from ${PONDER_SQL}.machine_events
           where lower(machine_id) = lower($1)
           order by block_timestamp desc
           limit $2`,
@@ -954,7 +907,7 @@ export async function getFleetMachineActivity(
   try {
     const sweepRes = await pool.query(
       `select id, amount, destination, tx_hash, block_timestamp
-           from ponder.sweeps
+           from ${PONDER_SQL}.sweeps
           where lower(machine_id) = lower($1)
           order by block_timestamp desc
           limit $2`,
@@ -979,15 +932,55 @@ export async function getFleetMachineActivity(
     // Sweeps table offline
   }
 
-  // 4. Merge active session action logs (Kill Switch toggles & policy updates in this session)
+  // 4. USDG transfers made by machine accounts: sent by this one, or received from another.
+  // A transfer already listed as a facilitator settlement is not repeated.
+  try {
+    const transferRes = await pool.query(
+      `select id, account, counterparty, amount, tx_hash, block_timestamp
+           from ${PONDER_SQL}.account_activity
+          where kind = 'usdg_transfer'
+            and (account = lower($1) or lower(counterparty) = lower($1))
+          order by block_timestamp desc
+          limit $2`,
+      [detail.account, limit],
+    );
+    const settled = new Set(
+      activities.flatMap((a) =>
+        a.status === "settled" && a.txHash ? [a.txHash.toLowerCase()] : [],
+      ),
+    );
+
+    for (const r of transferRes.rows) {
+      if (settled.has(String(r.tx_hash).toLowerCase())) continue;
+      const sent = String(r.account).toLowerCase() === detail.account.toLowerCase();
+      activities.push({
+        id: sent ? r.id : `${r.id}:in`,
+        timestamp: new Date(Number(r.block_timestamp) * 1000).toISOString(),
+        machineId: detail.machineId,
+        type: sent ? "payment_out" : "payment_in",
+        direction: sent ? "outgoing" : "incoming",
+        amountUsdg: String(r.amount),
+        counterparty: sent ? r.counterparty : r.account,
+        status: "confirmed",
+        txHash: r.tx_hash,
+        reason: sent
+          ? "USDG transfer from the machine account"
+          : "USDG received from another machine account",
+      });
+    }
+  } catch {
+    // Account activity table offline
+  }
+
+  // 5. Merge active session action logs (Kill Switch toggles & policy updates in this session)
   const normMachineId = detail.machineId.toLowerCase();
-  const sessionLogs = simulationEventsLog.filter(
-    (e) => e.machineId.toLowerCase() === normMachineId,
-  );
+  const sessionLogs = isLocalEnvironment()
+    ? simulationEventsLog.filter((e) => e.machineId.toLowerCase() === normMachineId)
+    : [];
   activities.push(...sessionLogs);
 
-  // 5. In testing/offline mode, provide reference baseline event for reference operators
-  if (activities.length === 0 && isReferenceOperator(operator)) {
+  // 6. In testing/offline mode, provide reference baseline event for reference operators
+  if (activities.length === 0 && referenceFixturesAllowed(operator)) {
     activities.push({
       id: `${detail.machineId}:tx1`,
       timestamp: new Date(Date.now() - 1800_000).toISOString(),
@@ -1002,7 +995,7 @@ export async function getFleetMachineActivity(
     });
   }
 
-  // 6. Deduplicate by event id & sort newest first
+  // 7. Deduplicate by event id & sort newest first
   const seenIds = new Set<string>();
   const uniqueActivities = activities.filter((a) => {
     if (seenIds.has(a.id)) return false;

@@ -50,3 +50,22 @@ export const PARTNER_CAMPAIGN_CONFIG: PartnerCampaignConfig = {
   },
   tempCodeValidHours: 2,
 };
+
+/** What a reviewer confirms in the video before accepting (brief §3b). */
+export const PARTNER_REVIEW_ITEMS = [
+  { key: "oneTakeNoCuts", label: "1. One continuous take, 2–5 min, no cuts or edits." },
+  { key: "tempCodeVisible", label: "2. Temporary code & clock visible at start of video." },
+  { key: "machineRunning", label: "3. Machine or simulator clearly operating." },
+  { key: "firstPaymentSuccess", label: "4. Step 3: First Machine Pay tx succeeds." },
+  { key: "freezeRejectionVisible", label: "5. Step 4: Machine frozen, payment attempt rejected." },
+  { key: "unfreezeRestored", label: "6. Step 5: Machine unfrozen, payment succeeds." },
+  { key: "blockscoutVerified", label: "7. Step 6: Tx hashes opened on Blockscout match." },
+  {
+    key: "hardwarePhysicalReaction",
+    label: "8. Hardware check: Physical reaction visible when frozen.",
+  },
+] as const;
+
+export type PartnerReviewKey = (typeof PARTNER_REVIEW_ITEMS)[number]["key"];
+/** Only a hardware reward needs the physical reaction. */
+export const PARTNER_HARDWARE_ONLY_ITEM: PartnerReviewKey = "hardwarePhysicalReaction";

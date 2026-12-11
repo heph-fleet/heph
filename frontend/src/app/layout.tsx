@@ -3,11 +3,14 @@ import type { ReactNode } from "react";
 import { ThemeProvider } from "@/providers/ThemeContext";
 import { Web3Provider } from "@/providers/Web3Provider";
 import { Navbar } from "@/components/Navbar";
+import { bazaarIsOn } from "@/lib/bazaar";
+import { statsIsOn } from "@/lib/stats";
 import { Footer } from "@/components/Footer";
 import { GrainOverlay } from "@/components/ambient/GrainOverlay";
 import { MoltenScene } from "@/components/ambient/MoltenScene";
 import { RadarScanlineGrid } from "@/components/ambient/RadarScanlineGrid";
 import { AmbientSwarmFleet } from "@/components/ambient/AmbientSwarmFleet";
+import { SWARM_BOOT_SCRIPT } from "@/lib/swarm";
 import "@rainbow-me/rainbowkit/styles.css";
 import "@/index.css";
 
@@ -24,6 +27,7 @@ export const metadata: Metadata = {
     "Wallets for robots, drones, and EV chargers on Robinhood Chain. Machines earn and pay on their own, with limits they can't break.",
   alternates: {
     canonical: "https://www.hephfleet.tech",
+    types: { "application/rss+xml": "/changelog/rss.xml" },
   },
   openGraph: {
     title: "HEPH · Money for Physical AI",
@@ -74,6 +78,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             __html: `(function(){try{var v=["dark","light","brass","ash","maiden","sage","slag","ledger","volt","aurum","abyss","ichor","hazard","receipt","phosphor","pcb","chart","verdigris","velvet","mission","drafting","copper","ticker","switchboard","hologram","marble","cleanroom","flir","quench","corten","lemnia"];var t=localStorage.getItem("heph-theme")||"light";if(v.indexOf(t)<0)t="light";document.documentElement.setAttribute("data-theme",t);document.documentElement.style.colorScheme=(["dark","abyss","ichor","phosphor","pcb","verdigris","velvet","mission","switchboard","hologram","flir","quench"].indexOf(t)>=0?"dark":"light");}catch(e){}})();`,
           }}
         />
+        <script dangerouslySetInnerHTML={{ __html: SWARM_BOOT_SCRIPT }} />
       </head>
       <body>
         <noscript>
@@ -91,9 +96,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
 
         <ThemeProvider>
           <Web3Provider>
-            <Navbar />
+            <Navbar bazaar={bazaarIsOn()} stats={statsIsOn()} />
             {children}
-            <Footer />
+            <Footer stats={statsIsOn()} />
           </Web3Provider>
         </ThemeProvider>
       </body>

@@ -8,8 +8,18 @@
     ".": "./index.ts",
     "./chains": "./chains/index.ts",
     "./contracts": "./contracts/index.ts",
+    "./roadmap": "./roadmap.ts",
+    "./bazaar": "./bazaar.ts",
+    "./record-notes": "./record-notes.ts",
     "./types": "./types/index.ts",
-    "./config/partners": "./config/partners.ts"
+    "./config/partners": "./config/partners.ts",
+    "./config/offrouter": "./config/offrouter.ts",
+    "./config/tensorgrid": "./config/tensorgrid.ts",
+    "./config/account-v2": "./config/account-v2.ts",
+    "./config/account-v3": "./config/account-v3.ts",
+    "./config/stats": "./config/stats.ts",
+    "./config/hire": "./config/hire.ts",
+    "./contracts/vendors": "./contracts/vendors.ts"
   },
   "dependencies": {
     "viem": "^2.56.9"

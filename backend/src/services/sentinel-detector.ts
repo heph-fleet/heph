@@ -13,6 +13,14 @@ import {
   machineRegistryAbi,
   sentinelGuardianModuleAbi,
 } from "@heph/shared/contracts";
+import {
+  deleteHold,
+  guardedMachines,
+  guardedOperators,
+  saveHold,
+  saveOptIn,
+  sentinelHolds,
+} from "./sentinel-state";
 import { APP_SCHEMA, pool } from "../db/connection";
 import { triggerFleetEmailAlert } from "../jobs/worker";
 import { recordSentinelTriggerToMemory } from "./memory-outbox";
@@ -84,8 +92,20 @@ export interface PaymentAttemptContext {
   dailySpent?: bigint;
 }
 
-// In-memory Fast Layer State
-const sentinelHolds = new Map<string, SentinelHoldState>();
+/** A machine with its own fixed rules, review cooldown and Sentinel key (the simulator). */
+export interface SentinelProfile {
+  rules: SentinelRuleConfig[];
+  cooldownMs: number;
+  privateKey: `0x${string}`;
+}
+const profiles = new Map<string, SentinelProfile>();
+
+export function setSentinelProfile(machineId: string, profile: SentinelProfile | null): void {
+  if (profile) profiles.set(machineId.toLowerCase(), profile);
+  else profiles.delete(machineId.toLowerCase());
+}
+
+// Holds and opt-ins are persisted (see sentinel-state); the rest is short-lived memory.
 const machineCooldowns = new Map<string, number>();
 
 // In-memory Rules Cache & Fallback
@@ -110,10 +130,6 @@ const consecutiveRejects = new Map<string, RejectState>();
 // Known approved counterparties per machine (in addition to DB history)
 const knownCounterparties = new Map<string, Set<string>>();
 
-// Guarded machine & fleet state sets (Pure Opt-In enforcement)
-const guardedMachines = new Set<string>();
-const guardedOperators = new Set<string>();
-
 /**
  * Checks whether Sentinel guarding is active for a machine (or its fleet operator).
  * Pure Opt-in: strictly false by default unless explicitly enabled by operator.
@@ -126,7 +142,7 @@ export async function isMachineSentinelGuarded(
   if (guardedMachines.has(norm)) return true;
   if (operator && guardedOperators.has(operator.toLowerCase())) return true;
 
-  // On-chain check if module address is available
+  // On-chain check if module address is available. Not cached, so an on-chain opt-out applies.
   const chainId = Number(process.env.CHAIN_ID ?? defaultChain.id);
   const rpcUrl = process.env.RPC_URL;
   const moduleAddress = findContractAddress(chainId, "SentinelGuardianModule");
@@ -143,55 +159,27 @@ export async function isMachineSentinelGuarded(
         functionName: "isSentinelGuarded",
         args: [norm as `0x${string}`],
       })) as boolean;
-      if (guarded) {
-        guardedMachines.add(norm);
-        return true;
-      }
+      if (guarded) return true;
     } catch {
       // Contract call skipped
     }
   }
 
-  // Database check
-  try {
-    const res = await pool.query<{ count: string }>(
-      `select count(*) from "${APP_SCHEMA}".sentinel_rules
-       where lower(machine_id) = $1 and enabled = true`,
-      [norm],
-    );
-    if (Number(res.rows[0]?.count ?? 0) > 0) {
-      guardedMachines.add(norm);
-      return true;
-    }
-  } catch {
-    // Database offline fallback
-  }
-
-  return false;
+  return operator ? isFleetSentinelGuarded(operator) : false;
 }
 
 /**
- * Updates in-memory guarded state for a machine.
+ * Records the operator's opt-in for a machine. Resolves to false when it could not be saved.
  */
-export function setMachineGuardedState(machineId: string, enabled: boolean): void {
-  const norm = machineId.toLowerCase();
-  if (enabled) {
-    guardedMachines.add(norm);
-  } else {
-    guardedMachines.delete(norm);
-  }
+export function setMachineGuardedState(machineId: string, enabled: boolean): Promise<boolean> {
+  return saveOptIn("machine", machineId, enabled);
 }
 
 /**
- * Updates in-memory fleet guarded state for an operator.
+ * Records the operator's fleet-wide opt-in. Resolves to false when it could not be saved.
  */
-export function setFleetGuardedState(operator: string, enabled: boolean): void {
-  const op = operator.toLowerCase();
-  if (enabled) {
-    guardedOperators.add(op);
-  } else {
-    guardedOperators.delete(op);
-  }
+export function setFleetGuardedState(operator: string, enabled: boolean): Promise<boolean> {
+  return saveOptIn("fleet", operator, enabled);
 }
 
 /**
@@ -217,10 +205,7 @@ export async function isFleetSentinelGuarded(operator: string): Promise<boolean>
         functionName: "isFleetGuarded",
         args: [op as `0x${string}`],
       })) as boolean;
-      if (guarded) {
-        guardedOperators.add(op);
-        return true;
-      }
+      if (guarded) return true;
     } catch {
       // Contract read fallback
     }
@@ -279,12 +264,9 @@ export async function setSentinelHold(
   evidence: Record<string, unknown> = {},
 ): Promise<void> {
   const norm = machineId.toLowerCase();
-  sentinelHolds.set(norm, {
-    held: true,
-    reasonCode,
-    details,
-    timestamp: Date.now(),
-  });
+  const hold = { held: true as const, reasonCode, details, timestamp: Date.now() };
+  sentinelHolds.set(norm, hold);
+  await saveHold(norm, operator, hold);
 
   try {
     const id = `hold_${Date.now()}_${norm.slice(0, 8)}`;
@@ -306,9 +288,10 @@ export async function clearSentinelHold(machineId: string, operator?: string): P
   const norm = machineId.toLowerCase();
   sentinelHolds.delete(norm);
   consecutiveRejects.delete(norm);
+  await deleteHold(norm);
 
   if (operator) {
-    const cooldownMs = Date.now() + 15 * 60 * 1000;
+    const cooldownMs = Date.now() + (profiles.get(norm)?.cooldownMs ?? 15 * 60 * 1000);
     machineCooldowns.set(norm, cooldownMs);
 
     // Set 15-minute freeze suppression cooldown in DB rules
@@ -454,6 +437,8 @@ export async function getMachineSentinelRules(
   machineId: string,
 ): Promise<SentinelRuleConfig[]> {
   const norm = machineId.toLowerCase();
+  const profile = profiles.get(norm);
+  if (profile) return profile.rules.map((rule) => ({ ...rule, cooldownUntil: null }));
   const ruleCodes: SentinelRuleCode[] = [
     "RATE_SPIKE",
     "REPEATED_REJECTS",
@@ -779,7 +764,10 @@ async function dispatchOnChainFreeze(
   const rpcUrl =
     process.env.RPC_URL ??
     (chainId === 4663 ? "https://rpc.mainnet.chain.robinhood.com" : undefined);
-  const sentinelPrivateKey = process.env.SENTINEL_PRIVATE_KEY ?? process.env.OPERATOR_PRIVATE_KEY;
+  const sentinelPrivateKey =
+    profiles.get(machineId.toLowerCase())?.privateKey ??
+    process.env.SENTINEL_PRIVATE_KEY ??
+    process.env.OPERATOR_PRIVATE_KEY;
 
   if (sentinelPrivateKey && rpcUrl) {
     try {

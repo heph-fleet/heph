@@ -2,7 +2,11 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
-import { getActiveChain } from "@heph/shared/chains";
+import { getActiveChain, getExplorerBaseUrl } from "@heph/shared/chains";
+import { findContractAddress } from "@heph/shared/contracts";
+
+/** Mainnet Sentinel module, from the shared address SSOT. */
+const SENTINEL_MODULE_ADDRESS = findContractAddress(4663, "SentinelGuardianModule");
 
 interface TerminalBlockProps {
   title: string;
@@ -298,11 +302,20 @@ export default function DocsPage() {
           {quickstartTab === "command" ? (
             <>
               {lang === "ts" && (
+                <p style={{ color: "var(--mut)", fontSize: "13px" }}>
+                  Create the account and register the machine with the{" "}
+                  <Link href="/docs/quickstart" style={{ color: "var(--hot)" }}>
+                    quickstart guide
+                  </Link>
+                  .
+                </p>
+              )}
+              {lang === "ts" && (
                 <TerminalBlock
-                  title="SHELL // FORGE-CLI INITIALIZATION"
+                  title="SHELL // FORGE SDK INSTALL"
                   langTag="NPM / BUN"
                   promptSymbol="$ "
-                  code="npx @heph/forge-sdk machine create --operator 0xYourOperatorAddress"
+                  code="npm install @heph/forge-sdk"
                 />
               )}
               {lang === "py" && (
@@ -354,7 +367,7 @@ export default function DocsPage() {
                 }}
               >
                 <div style={{ color: "var(--mut)", marginBottom: "8px" }}>
-                  $ {lang === "ts" ? "npx @heph/forge-sdk machine create" : lang === "py" ? "python -c 'from heph_forge import Forge'" : "ros2 run heph_forge_ros2 heph_node"}
+                  $ {lang === "ts" ? "node create-machine.mjs" : lang === "py" ? "python -c 'from heph_forge import Forge'" : "ros2 run heph_forge_ros2 heph_node"}
                 </div>
                 {simulationSteps.slice(0, simStep).map((s, i) => (
                   <div
@@ -666,10 +679,18 @@ m.swap(from_="REWARD", to="USDG", amount="25")`}
               </div>
               <p style={{ margin: "0 0 6px 0", color: "var(--dim)", fontSize: "11px" }}>
                 The Sentinel Guardian key is isolated in a Hardware Security Module (AWS KMS / GCP KMS) and never stored in environment variables.
-                The guardian address and module are publicly verifiable on Robinhood Chain:
+                The guardian module is publicly viewable on Robinhood Chain:
               </p>
-              <code style={{ fontSize: "10px", color: "var(--ink)", background: "rgba(0,0,0,0.4)", padding: "2px 6px", borderRadius: "2px" }}>
-                Sentinel Guardian Key: 0x5555555555555555555555555555555555555555 · SentinelGuardianModule: 0x45a173603b6b71b307ccf709bd0fb0723f715b31
+              <code style={{ display: "inline-block", fontSize: "12px", color: "var(--ink)", background: "var(--bg-card)", border: "1px solid var(--ln-strong)", padding: "6px 10px" }}>
+                SentinelGuardianModule:{" "}
+                <a
+                  href={`${getExplorerBaseUrl(4663)}/address/${SENTINEL_MODULE_ADDRESS}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: "var(--hot)", textDecoration: "underline", wordBreak: "break-all" }}
+                >
+                  {SENTINEL_MODULE_ADDRESS}
+                </a>
               </code>
             </div>
           </div>

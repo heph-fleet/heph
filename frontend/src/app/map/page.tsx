@@ -11,6 +11,7 @@ import {
   backendMachineToMachine,
 } from "@/lib/api";
 import { useTheme } from "@/providers/ThemeContext";
+import { unitPhase } from "@/lib/canvas-math";
 import { canvasPalette } from "@/lib/theme";
 import { getActiveChain } from "@heph/shared/chains";
 
@@ -327,7 +328,7 @@ export default function ForgeMapPage() {
 
         // Pulsing radar ping echo rings for active machines
         if (!m.frozen) {
-          const pingPhase = (t * 0.8 + (m.lat || 0) * 0.06 + (m.lon || 0) * 0.06) % 1;
+          const pingPhase = unitPhase(t * 0.8 + (m.lat || 0) * 0.06 + (m.lon || 0) * 0.06);
           ctx.strokeStyle = pal.tier[m.tier];
           ctx.globalAlpha = Math.max(0, 1 - pingPhase) * 0.5;
           ctx.lineWidth = 1;

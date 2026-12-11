@@ -1,5 +1,6 @@
 import { Hono } from "hono";
-import { pool } from "../db/connection";
+import { PONDER_SQL, pool } from "../db/connection";
+import { excludeSimSql } from "../services/sim/identity";
 
 const fleetsRoute = new Hono();
 
@@ -13,38 +14,38 @@ fleetsRoute.get("/:operator/summary", async (c) => {
   try {
     // Info operator
     const operatorQuery = `
-      select 
+      select
         id as "operator",
         guardian,
         fleet_frozen as "fleetFrozen",
         display_name as "displayName",
         created_at as "createdAt"
-      from ponder.operators
+      from ${PONDER_SQL}.operators
       where id = $1
     `;
     const { rows: opRows } = await pool.query(operatorQuery, [operator]);
 
     // Fleet machine summary
     const machinesQuery = `
-      select 
+      select
         count(*) as "totalMachines",
         count(*) filter (where not frozen) as "activeMachines",
         count(*) filter (where frozen) as "frozenMachines",
         count(*) filter (where tier = 0) as "bronzeCount",
         count(*) filter (where tier = 1) as "silverCount",
         count(*) filter (where tier = 2) as "goldCount"
-      from ponder.machines
-      where operator = $1
+      from ${PONDER_SQL}.machines
+      where operator = $1 and ${excludeSimSql("id")}
     `;
     const { rows: mRows } = await pool.query(machinesQuery, [operator]);
 
     // Total fleet swap volume
     const swapQuery = `
-      select 
+      select
         coalesce(sum(s.usdg_out), 0) as "totalUsdgOut",
         count(s.id) as "totalSwaps"
-      from ponder.swaps s
-      join ponder.machines m on m.id = s.machine_id
+      from ${PONDER_SQL}.swaps s
+      join ${PONDER_SQL}.machines m on m.id = s.machine_id
       where m.operator = $1
     `;
     const { rows: sRows } = await pool.query(swapQuery, [operator]);
@@ -107,15 +108,15 @@ fleetsRoute.get("/:operator/violations", async (c) => {
 
   try {
     const query = `
-      select 
+      select
         v.id,
         v.machine_id as "machineId",
         v.evidence_hash as "evidenceHash",
         v.reported_by as "reportedBy",
         v.tx_hash as "txHash",
         v.block_timestamp as "blockTimestamp"
-      from ponder.policy_violations v
-      join ponder.machines m on m.id = v.machine_id
+      from ${PONDER_SQL}.policy_violations v
+      join ${PONDER_SQL}.machines m on m.id = v.machine_id
       where m.operator = $1
       order by v.block_timestamp desc
       limit 50

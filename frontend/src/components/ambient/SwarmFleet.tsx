@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { createPortal } from "react-dom";
+import { isAutomatedClient, SWARM_HERO_FALLBACK_MS } from "@/lib/swarm";
 
 type AgentPhase = "IDLE" | "FLYING_TO_START" | "DRAGGING_BOX" | "LOCKED";
 
@@ -152,7 +153,11 @@ export function SwarmFleet() {
     }
   }, []);
 
+  /** Elements already built, so a re-render that rewrites their classes cannot hide them. */
+  const builtRef = useRef(new WeakSet<Element>());
+
   const replayBuild = useCallback(() => {
+    builtRef.current = new WeakSet<Element>();
     // Reset all targets back to unrevealed state
     document.querySelectorAll(".swarm-target").forEach((el) => {
       el.classList.remove("swarm-revealed");
@@ -173,8 +178,13 @@ export function SwarmFleet() {
   }, []);
 
   useEffect(() => {
-    // Check prefers-reduced-motion
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    document.documentElement.dataset.swarmReady = "1";
+    // No animation for reduced motion, crawlers, or automated browsers.
+    if (
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      isAutomatedClient(navigator.userAgent, navigator.webdriver)
+    ) {
+      document.documentElement.classList.add("swarm-off");
       document.querySelectorAll(".swarm-target, .swarm-bg-target").forEach((el) => {
         el.classList.add("swarm-revealed");
       });
@@ -232,18 +242,32 @@ export function SwarmFleet() {
     handleScroll();
     const anchorTimer = setTimeout(handleScroll, 150);
 
-    // Safety fallback: Ensure hero section, ambient 3D scene, and hud elements
-    // are unconditionally revealed if swarm animation is delayed or viewport is small
+    const keepBuilt = new MutationObserver((changes) => {
+      for (const { target } of changes) {
+        const el = target as Element;
+        if (el.classList.contains("swarm-revealed")) {
+          builtRef.current.add(el);
+        } else if (builtRef.current.has(el) && el.classList.contains("swarm-target")) {
+          el.classList.add("swarm-revealed");
+        }
+      }
+    });
+    keepBuilt.observe(document.body, { subtree: true, attributeFilter: ["class"] });
+
+    // Safety fallback: if the swarm is stalled or slow (for example a background tab),
+    // show the header, the hero and the 3D scene anyway.
     const heroSafetyTimer = setTimeout(() => {
       document
-        .querySelectorAll<HTMLElement>("#top, #top .swarm-target, #hero-3d-target")
+        .querySelectorAll<HTMLElement>(
+          "header.swarm-target, header .swarm-target, #top, #top .swarm-target, #hero-3d-target",
+        )
         .forEach((el) => {
           el.classList.add("swarm-revealed");
         });
       document.querySelectorAll(".swarm-bg-target").forEach((bg) => {
         bg.classList.add("swarm-revealed");
       });
-    }, 450);
+    }, SWARM_HERO_FALLBACK_MS);
 
     // Main 60 FPS animation loop
     const loop = (now: number) => {
@@ -583,6 +607,7 @@ export function SwarmFleet() {
     return () => {
       clearTimeout(anchorTimer);
       clearTimeout(heroSafetyTimer);
+      keepBuilt.disconnect();
       cancelAnimationFrame(animId);
       window.removeEventListener("scroll", handleScroll);
     };

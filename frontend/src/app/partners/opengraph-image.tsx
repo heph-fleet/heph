@@ -77,7 +77,7 @@ export default async function Image() {
       {/* Bottom Footer Strip */}
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 24, color: DIM }}>
         <span>HEPHFLEET.TECH/PARTNERS</span>
-        <span>PUBLIC PROOF OF RESERVE · ON-CHAIN VERIFICATION</span>
+        <span>ROBINHOOD CHAIN MAINNET · ONCHAIN CHECKS</span>
       </div>
     </div>,
     {

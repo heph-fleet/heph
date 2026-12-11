@@ -38,6 +38,14 @@ export interface FleetEmailAlertPayload {
   txHash?: string;
 }
 
+/** The queue keeps polling after an error, so it is only reported. */
+export function reportQueueError(error: unknown): void {
+  console.error(
+    "[Worker] Queue error:",
+    error instanceof Error ? error.message : String((error as { message?: unknown })?.message),
+  );
+}
+
 /**
  * Starts the pg-boss background worker if DATABASE_URL is available.
  */
@@ -54,6 +62,8 @@ export async function startQueueWorker(): Promise<PgBoss | null> {
       schema: APP_SCHEMA,
       application_name: "heph-queue-worker",
     });
+    // Without a listener, one failed query of the queue would stop the whole backend.
+    boss.on("error", reportQueueError);
 
     await boss.start();
     console.log("[Worker] pg-boss connected and ready to process queue.");

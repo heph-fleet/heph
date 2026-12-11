@@ -1,6 +1,7 @@
 import { Hono } from "hono";
-import { APP_SCHEMA, pool } from "../db/connection";
+import { APP_SCHEMA, PONDER_SQL, pool } from "../db/connection";
 import { computeEffectiveTier } from "../services/effective-tier";
+import { excludeSimSql } from "../services/sim/identity";
 
 const machinesRoute = new Hono();
 
@@ -32,10 +33,11 @@ machinesRoute.get("/", async (c) => {
       values.push(operator.toLowerCase());
     }
 
-    const whereClause = conditions.length > 0 ? `where ${conditions.join(" and ")}` : "";
+    conditions.push(excludeSimSql("m.id"));
+    const whereClause = `where ${conditions.join(" and ")}`;
 
     const query = `
-      select 
+      select
         m.id as "machineId",
         m.account,
         m.operator,
@@ -52,23 +54,23 @@ machinesRoute.get("/", async (c) => {
         m.registered_tx as "registeredTx",
         m.last_active_at as "lastActiveAt",
         coalesce((
-          select count(*) from ponder.policy_violations v where v.machine_id = m.id
+          select count(*) from ${PONDER_SQL}.policy_violations v where v.machine_id = m.id
         ), 0) as "violations",
         coalesce((
-          select total_today from ponder.daily_machine_spend d
+          select total_today from ${PONDER_SQL}.daily_machine_spend d
           where d.id = m.id || ':' || (extract(epoch from now())::bigint / 86400)
         ), 0) as "usedToday",
         coalesce((
-          select sum(usdg_out) from ponder.swaps s where s.machine_id = m.id
+          select sum(usdg_out) from ${PONDER_SQL}.swaps s where s.machine_id = m.id
         ), 0) as "totalUsdgOut",
         coalesce((
-          select count(*) from ponder.swaps s where s.machine_id = m.id
+          select count(*) from ${PONDER_SQL}.swaps s where s.machine_id = m.id
         ), 0) as "totalSwaps",
         coalesce((
           select sum(amount::numeric) from "${APP_SCHEMA}".facilitator_settlements f
           where f.machine_id = lower(m.id) and f.status = 'settled'
         ), 0) as "totalFacilitatorSpent"
-      from ponder.machines m
+      from ${PONDER_SQL}.machines m
       ${whereClause}
       order by m.registered_at desc
       limit $${idx}
@@ -89,13 +91,17 @@ machinesRoute.get("/", async (c) => {
         limit,
       },
     });
-  } catch {
-    // If the indexer database is not active yet or is empty
+  } catch (error) {
+    // Log the real cause instead of reporting every failure as "empty".
+    console.error(
+      "[machines] indexer query failed:",
+      error instanceof Error ? error.message : String(error),
+    );
     return c.json({
       data: [],
       meta: {
         count: 0,
-        status: "indexer_syncing_or_empty",
+        status: "indexer_unavailable",
       },
     });
   }
@@ -110,7 +116,7 @@ machinesRoute.get("/:machineId", async (c) => {
 
   try {
     const machineQuery = `
-      select 
+      select
         id as "machineId",
         account,
         operator,
@@ -126,7 +132,7 @@ machinesRoute.get("/:machineId", async (c) => {
         registered_block as "registeredBlock",
         registered_tx as "registeredTx",
         last_active_at as "lastActiveAt"
-      from ponder.machines
+      from ${PONDER_SQL}.machines
       where id = $1
     `;
     const { rows: machineRows } = await pool.query(machineQuery, [machineId]);
@@ -142,11 +148,11 @@ machinesRoute.get("/:machineId", async (c) => {
 
     // Swap aggregate
     const statsQuery = `
-      select 
+      select
         coalesce(sum(amount_in), 0) as "totalVolumeIn",
         coalesce(sum(usdg_out), 0) as "totalUsdgOut",
         count(*) as "totalSwaps"
-      from ponder.swaps
+      from ${PONDER_SQL}.swaps
       where machine_id = $1
     `;
     const { rows: statsRows } = await pool.query(statsQuery, [machineId]);
@@ -154,9 +160,9 @@ machinesRoute.get("/:machineId", async (c) => {
     // Policy violations & today's usage (Talos)
     const auxQuery = `
       select
-        (select count(*) from ponder.policy_violations v where v.machine_id = $1) as "violations",
+        (select count(*) from ${PONDER_SQL}.policy_violations v where v.machine_id = $1) as "violations",
         coalesce((
-          select total_today from ponder.daily_machine_spend d
+          select total_today from ${PONDER_SQL}.daily_machine_spend d
           where d.id = $1 || ':' || (extract(epoch from now())::bigint / 86400)
         ), 0) as "usedToday",
         coalesce((
@@ -194,7 +200,7 @@ machinesRoute.get("/:machineId/activity", async (c) => {
 
   try {
     const query = `
-      select 
+      select
         id,
         machine_id as "machineId",
         account,
@@ -207,7 +213,7 @@ machinesRoute.get("/:machineId/activity", async (c) => {
         tx_hash as "txHash",
         block_number as "blockNumber",
         block_timestamp as "blockTimestamp"
-      from ponder.swaps
+      from ${PONDER_SQL}.swaps
       where machine_id = $1
       order by block_timestamp desc
       limit $2
@@ -235,7 +241,7 @@ machinesRoute.get("/:machineId/passport", async (c) => {
 
   try {
     const query = `
-      select 
+      select
         m.id as "machineId",
         m.account,
         m.operator,
@@ -250,8 +256,8 @@ machinesRoute.get("/:machineId/passport", async (c) => {
         m.last_active_at as "lastActiveAt",
         coalesce(sum(s.usdg_out), 0) as "lifetimeUsdgOut",
         count(s.id) as "totalSuccessfulSwaps"
-      from ponder.machines m
-      left join ponder.swaps s on s.machine_id = m.id
+      from ${PONDER_SQL}.machines m
+      left join ${PONDER_SQL}.swaps s on s.machine_id = m.id
       where m.id = $1
       group by m.id
     `;
@@ -288,7 +294,11 @@ machinesRoute.get("/:machineId/passport", async (c) => {
         },
       },
     });
-  } catch {
+  } catch (error) {
+    console.error(
+      "[machines] passport query failed:",
+      error instanceof Error ? error.message : String(error),
+    );
     return c.json({ error: "Passport service unavailable" }, 503);
   }
 });

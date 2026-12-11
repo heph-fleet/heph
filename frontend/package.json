@@ -16,6 +16,7 @@
     "test": "bun test test"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "@heph/anamnesis": "workspace:*",
     "@heph/shared": "workspace:*",
     "@rainbow-me/rainbowkit": "^2.2.11",

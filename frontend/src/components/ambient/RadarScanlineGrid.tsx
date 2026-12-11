@@ -14,11 +14,13 @@ export function RadarScanlineGrid() {
 
   // The landing page ("/") uses the pure canonical 3D MoltenScene without the subpage ambient grid.
   if (pathname === "/") return null;
+  // The simulator has the grid only: a moving beam would compete with its 3D scene.
+  const still = pathname === "/sim";
 
   return (
     <div className="ambient-radar-grid" aria-hidden="true" key={pathname}>
       <div className="ambient-grid-pattern" />
-      <div className="ambient-radar-beam" />
+      {!still && <div className="ambient-radar-beam" />}
     </div>
   );
 }

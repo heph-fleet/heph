@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
-import { checkDatabase, pool } from "./db/connection";
+import { checkDatabase, PONDER_SQL, pool } from "./db/connection";
+import { frontendUrlHasWildcard, getAllowedOrigins, isOriginAllowed } from "./lib/origins";
 import actionsRoute from "./routes/actions";
 import authRoute from "./routes/auth";
 import billingRoute from "./routes/billing";
@@ -16,58 +17,55 @@ import campaignRoute from "./routes/campaign";
 import fleetRoute from "./routes/fleet";
 import sentinelRoute from "./routes/sentinel";
 import partnersRoute from "./routes/partners";
+import bazaarRoute from "./routes/bazaar";
+import hireRoute from "./routes/hire";
+import hireMcpRoute from "./routes/hire-mcp";
+import statsRoute from "./routes/stats";
+import simRoute from "./routes/sim";
+import { excludeSimSql } from "./services/sim/identity";
 import memoryRoute from "./routes/memory";
+import historRoute from "./routes/histor";
+import historMcpRoute from "./routes/histor-mcp";
+import offrouterRoute from "./routes/offrouter";
+import tensorgridRoute from "./routes/tensorgrid";
+import adminAnamnesisRoute from "./routes/admin-anamnesis";
 
 const app = new Hono();
 
 /**
- * FRONTEND_URL may contain several origins, separated by commas.
- * The default "*" lets the server still start without configuration
- * (useful for local smoke tests). Do not use "*" in production when
- * allowCredentials is enabled, because browsers reject that combination.
- * In production, FRONTEND_URL must be explicit (fail-closed).
+ * FRONTEND_URL lists the exact web origins allowed to call this API (comma separated).
+ * No wildcard / suffix rules: every environment (staging, production) lists its own
+ * frontend explicitly. Outside production, an unset FRONTEND_URL or "*" allows any origin
+ * (local smoke tests only). See `lib/origins.ts`.
  */
-if (process.env.NODE_ENV === "production" && !process.env.FRONTEND_URL) {
-  throw new Error("[HEPH] FRONTEND_URL must be set explicitly in production.");
+if (process.env.NODE_ENV === "production") {
+  if (!process.env.FRONTEND_URL) {
+    throw new Error("[HEPH] FRONTEND_URL must be set explicitly in production.");
+  }
+  if (frontendUrlHasWildcard()) {
+    throw new Error('[HEPH] FRONTEND_URL must not contain "*" in production.');
+  }
+  if (getAllowedOrigins().length === 0) {
+    throw new Error(
+      "[HEPH] FRONTEND_URL has no valid origin (expected https://host[,https://host2]).",
+    );
+  }
 }
-const allowedOrigins = (process.env.FRONTEND_URL ?? "*")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+
+const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 app.use("*", logger());
 app.use(
   "*",
   cors({
-    origin: (origin) => {
-      if (!origin) return "*";
-      // Allow all localhost and 127.0.0.1 on any port in development/testing
-      if (
-        process.env.NODE_ENV !== "production" &&
-        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
-      ) {
-        return origin;
-      }
-      if (allowedOrigins.includes("*") || allowedOrigins.includes(origin)) {
-        return origin;
-      }
-      // Allow Vercel preview subdomains, Railway deployments, heph.network, and hephfleet.tech
-      if (
-        /^https:\/\/([a-z0-9-.]+(\.vercel\.app|\.up\.railway\.app)|([a-z0-9-.]*\.)?(heph\.network|hephfleet\.tech))$/.test(
-          origin,
-        )
-      ) {
-        return origin;
-      }
-      return allowedOrigins[0] !== "*" ? allowedOrigins[0] : origin;
-    },
+    // An empty string omits the CORS headers, so browsers block untrusted origins.
+    origin: (origin) => (origin && isOriginAllowed(origin) ? origin : ""),
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowHeaders: [
       "Content-Type",
       "Authorization",
       "X-PAYMENT",
       "x-admin-key",
-      "x-admin-wallet",
       "x-forwarded-for",
       "Cache-Control",
       "Pragma",
@@ -75,6 +73,22 @@ app.use(
     credentials: true,
   }),
 );
+
+/**
+ * CSRF guard. Browsers always send `Origin` on cross-site POST/PUT/PATCH/DELETE, and a
+ * cookie-bearing "simple" request can be sent without a CORS preflight. Reject any
+ * state-changing request whose Origin is present but not trusted. Requests without Origin
+ * (SDK, CLI, curl, server-side fetch) are not browser-driven and are unaffected.
+ */
+app.use("*", async (c, next) => {
+  if (STATE_CHANGING_METHODS.has(c.req.method)) {
+    const origin = c.req.header("origin");
+    if (origin && !isOriginAllowed(origin)) {
+      return c.json({ error: "Origin not allowed", code: "ORIGIN_NOT_ALLOWED" }, 403);
+    }
+  }
+  await next();
+});
 
 // Health & Readiness Endpoints
 app.get("/health", (c) => c.json({ status: "ok" }));
@@ -94,13 +108,16 @@ app.get("/ready", async (c) => {
 app.get("/api/stats", async (c) => {
   try {
     const statsQuery = `
-      select 
-        (select count(*) from ponder.machines) as "totalMachines",
-        (select count(*) from ponder.machines where not frozen) as "activeMachines",
-        (select coalesce(sum(usdg_out), 0) from ponder.swaps) as "totalUsdgSwapped",
-        (select count(*) from ponder.swaps) as "totalSwaps",
-        (select coalesce(sum(amount), 0) from ponder.protocol_fees) as "totalProtocolFees",
-        (select count(*) from ponder.operators) as "totalOperators"
+      select
+        (select count(*) from ${PONDER_SQL}.machines
+          where ${excludeSimSql("id")}) as "totalMachines",
+        (select count(*) from ${PONDER_SQL}.machines
+          where not frozen and ${excludeSimSql("id")}) as "activeMachines",
+        (select coalesce(sum(usdg_out), 0) from ${PONDER_SQL}.swaps) as "totalUsdgSwapped",
+        (select count(*) from ${PONDER_SQL}.swaps) as "totalSwaps",
+        (select coalesce(sum(amount), 0) from ${PONDER_SQL}.protocol_fees) as "totalProtocolFees",
+        (select count(distinct lower(operator)) from ${PONDER_SQL}.machines
+          where ${excludeSimSql("id")}) as "totalOperators"
     `;
     const { rows } = await pool.query(statsQuery);
 
@@ -114,7 +131,12 @@ app.get("/api/stats", async (c) => {
         totalOperators: 0,
       },
     });
-  } catch {
+  } catch (error) {
+    // Do not hide the real cause (missing table / wrong schema / permissions) behind "empty".
+    console.error(
+      "[stats] indexer query failed:",
+      error instanceof Error ? error.message : String(error),
+    );
     return c.json({
       data: {
         totalMachines: 0,
@@ -123,7 +145,7 @@ app.get("/api/stats", async (c) => {
         totalSwaps: 0,
         totalProtocolFees: "0",
         totalOperators: 0,
-        status: "indexer_syncing_or_empty",
+        status: "indexer_unavailable",
       },
     });
   }
@@ -147,5 +169,15 @@ app.route("/api/sentinel", sentinelRoute);
 app.route("/v1/partners", partnersRoute);
 app.route("/api/partners", partnersRoute);
 app.route("/v1/memory", memoryRoute);
+app.route("/v1/histor", historRoute);
+app.route("/v1/sim", simRoute);
+app.route("/v1/offrouter", offrouterRoute);
+app.route("/v1/tensorgrid", tensorgridRoute);
+app.route("/v1/admin/anamnesis", adminAnamnesisRoute);
+app.route("/v1/bazaar", bazaarRoute);
+app.route("/v1/hire", hireRoute);
+app.route("/v1/stats", statsRoute);
+app.route("/mcp/histor", historMcpRoute);
+app.route("/mcp/hire", hireMcpRoute);
 
 export default app;
