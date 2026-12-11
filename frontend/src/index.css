@@ -1373,9 +1373,9 @@ nav.heph-nav a.active {
 .btn.ghost,
 .btn.btn-outline,
 .btn-outline {
-  background: none;
+  background: var(--bg-card);
   color: var(--ink);
-  border: 1px solid var(--ln-strong);
+  border: 1.5px solid var(--ln-strong);
 }
 
 .btn.ghost:hover,

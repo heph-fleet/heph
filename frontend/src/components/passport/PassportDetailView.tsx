@@ -398,7 +398,7 @@ export function PassportDetailView({
               padding: "6px 14px",
               fontWeight: 800,
               letterSpacing: "0.06em",
-              backgroundColor: passportTab === "overview" ? "var(--hot)" : "transparent",
+              backgroundColor: passportTab === "overview" ? "var(--hot)" : "var(--bg-card)",
               color: passportTab === "overview" ? "#050505" : "var(--ink)",
               border: `1px solid ${passportTab === "overview" ? "var(--hot)" : "var(--ln)"}`,
             }}
@@ -414,7 +414,7 @@ export function PassportDetailView({
               padding: "6px 14px",
               fontWeight: 800,
               letterSpacing: "0.06em",
-              backgroundColor: passportTab === "memory" ? "var(--hot)" : "transparent",
+              backgroundColor: passportTab === "memory" ? "var(--hot)" : "var(--bg-card)",
               color: passportTab === "memory" ? "#050505" : "var(--ink)",
               border: `1px solid ${passportTab === "memory" ? "var(--hot)" : "var(--ln)"}`,
             }}
@@ -431,7 +431,7 @@ export function PassportDetailView({
                 padding: "6px 14px",
                 fontWeight: 800,
                 letterSpacing: "0.06em",
-                backgroundColor: passportTab === "bazaar" ? "var(--hot)" : "transparent",
+                backgroundColor: passportTab === "bazaar" ? "var(--hot)" : "var(--bg-card)",
                 color: passportTab === "bazaar" ? "#050505" : "var(--ink)",
                 border: `1px solid ${passportTab === "bazaar" ? "var(--hot)" : "var(--ln)"}`,
               }}
@@ -449,7 +449,7 @@ export function PassportDetailView({
                 padding: "6px 14px",
                 fontWeight: 800,
                 letterSpacing: "0.06em",
-                backgroundColor: passportTab === "jobs" ? "var(--hot)" : "transparent",
+                backgroundColor: passportTab === "jobs" ? "var(--hot)" : "var(--bg-card)",
                 color: passportTab === "jobs" ? "#050505" : "var(--ink)",
                 border: `1px solid ${passportTab === "jobs" ? "var(--hot)" : "var(--ln)"}`,
               }}

@@ -212,7 +212,7 @@ export function OmnichainVerificationBadge({
             letterSpacing: "0.06em",
             fontWeight: 700,
             padding: "5px 12px",
-            background: expanded ? "var(--bg-panel)" : "transparent",
+            background: expanded ? "var(--bg-panel)" : "var(--bg-card)",
             borderColor: expanded ? "var(--hot)" : "var(--ln-strong)",
             color: expanded ? "var(--hot)" : "var(--ink)",
             transition: "all 0.2s ease",
