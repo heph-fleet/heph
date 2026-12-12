@@ -2,6 +2,7 @@
 pragma solidity 0.8.34;
 
 import {Test} from "forge-std/Test.sol";
+import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {BurnVault} from "../src/BurnVault.sol";
 import {IBurnVault} from "../src/interfaces/IBurnVault.sol";
 import {MockERC20} from "./utils/MockERC20.sol";
@@ -38,11 +39,14 @@ contract BurnVaultTest is Test {
         swapRouter = new MockSwapRouter(address(hephToken));
     }
 
-    function test_Constructor_ZeroAddressReverts() public {
+    function test_Constructor_ZeroTokenReverts() public {
         vm.expectRevert(IBurnVault.ZeroAddress.selector);
         new BurnVault(address(0), address(this));
+    }
 
-        vm.expectRevert(IBurnVault.ZeroAddress.selector);
+    // Ownable runs first, so a zero owner never reaches the ZeroAddress check.
+    function test_Constructor_ZeroOwnerReverts() public {
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableInvalidOwner.selector, address(0)));
         new BurnVault(address(hephToken), address(0));
     }
 
