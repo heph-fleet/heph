@@ -203,9 +203,7 @@ export async function executeGpuRentalSession() {
     "texel-gpu-billing-receipt.json",
   );
   writeFileSync(billingReceiptPath, JSON.stringify(billingReceipt, null, 2), "utf8");
-  console.log(
-    `[5] Billing Receipt Saved: evidence/receipts/billing/gpu-billing-receipt.json`,
-  );
+  console.log(`[5] Billing Receipt Saved: evidence/receipts/billing/gpu-billing-receipt.json`);
 
   // 6. Record to evidence/texel/ledger.csv (Append-Only)
   const ledgerReceipt: TexelPaymentReceipt = {

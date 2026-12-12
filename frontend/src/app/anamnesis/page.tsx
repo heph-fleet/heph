@@ -38,4 +38,3 @@ export const metadata: Metadata = {
 export default function AnamnesisPage() {
   return <AnamnesisPortalView />;
 }
-

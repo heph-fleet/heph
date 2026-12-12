@@ -38,7 +38,9 @@ async function main() {
   await executeVoicePackPurchases();
 
   // Stage 2: Scenario E2 (Talos Kill Switch & Voice Playback)
-  console.log("\n>>> STAGE 2 (Scenario E2): Talos Kill Switch & Fail-Closed Transaction Prevention");
+  console.log(
+    "\n>>> STAGE 2 (Scenario E2): Talos Kill Switch & Fail-Closed Transaction Prevention",
+  );
   await runScenarioE2();
 
   // Stage 3: Scenario E4 (U3 MCP Batch Variations)
@@ -46,11 +48,15 @@ async function main() {
   await executeMcpBatchAudioGeneration();
 
   // Stage 4: Scenario E3 (U2 GPU Rental SmolVLA & Teardown Watchdog)
-  console.log("\n>>> STAGE 4 (Scenario E3): GPU Cloud Rental (H100 SXM) for LeRobot SmolVLA Policy");
+  console.log(
+    "\n>>> STAGE 4 (Scenario E3): GPU Cloud Rental (H100 SXM) for LeRobot SmolVLA Policy",
+  );
   await executeGpuRentalSession();
 
   // Stage 5: Scenario E5 (Financial & Cryptographic Reconciliation)
-  console.log("\n>>> STAGE 5 (Scenario E5): Comprehensive Cryptographic & Financial Reconciliation");
+  console.log(
+    "\n>>> STAGE 5 (Scenario E5): Comprehensive Cryptographic & Financial Reconciliation",
+  );
   await runReconciliationAudit();
 
   const totalDuration = ((Date.now() - startAll) / 1000).toFixed(2);

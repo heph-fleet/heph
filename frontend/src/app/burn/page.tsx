@@ -427,7 +427,9 @@ export default function BurnTrackerPage() {
                 ))}
                 {(!data || data.recentBurns.length === 0) && (
                   <div className="burn-log-line">
-                    <span className="t">{isLoading ? "Reading the chain…" : "No forge events yet"}</span>
+                    <span className="t">
+                      {isLoading ? "Reading the chain…" : "No forge events yet"}
+                    </span>
                   </div>
                 )}
               </div>

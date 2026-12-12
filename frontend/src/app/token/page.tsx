@@ -212,8 +212,8 @@ export default function TokenPage() {
           Official <span className="hot">$HEPH</span> Token
         </h2>
         <p className="lead hardware-boot stagger-2" style={{ maxWidth: "720px" }}>
-          The utility, trust-bond, and deflationary gas fuel for autonomous physical robots,
-          drones, and EV chargers operating on Robinhood Chain.
+          The utility, trust-bond, and deflationary gas fuel for autonomous physical robots, drones,
+          and EV chargers operating on Robinhood Chain.
         </p>
 
         {/* Anti-Impersonation Banner with Premium Cyber Shield */}

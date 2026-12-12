@@ -40,15 +40,15 @@ const rgb = (hex) => {
 };
 
 const THEME = {
-  text: "#EDE8DF",    // Warm off-white parchment
-  muted: "#8E8880",   // Charcoal gray for labels
-  dim: "#4A453F",     // Border / divider
-  orange: "#FF5A1F",  // Hot Orange (Brand)
-  amber: "#FF8C42",   // Secondary heat
-  gold: "#E5A84B",    // Tier Gold / Credits
-  cyan: "#38BDF8",    // Compute / Explorer links
-  green: "#4EBA6F",   // Verified Emerald
-  red: "#EF4444",     // Alert / Kill switch
+  text: "#EDE8DF", // Warm off-white parchment
+  muted: "#8E8880", // Charcoal gray for labels
+  dim: "#4A453F", // Border / divider
+  orange: "#FF5A1F", // Hot Orange (Brand)
+  amber: "#FF8C42", // Secondary heat
+  gold: "#E5A84B", // Tier Gold / Credits
+  cyan: "#38BDF8", // Compute / Explorer links
+  green: "#4EBA6F", // Verified Emerald
+  red: "#EF4444", // Alert / Kill switch
 };
 
 const paint = (code) => {
@@ -75,21 +75,24 @@ const publicClient = createPublicClient({
   transport: http(ROBINHOOD_MAINNET_RPC),
 });
 
-const ERC20_ABI = parseAbi([
-  "function balanceOf(address account) external view returns (uint256)",
-]);
+const ERC20_ABI = parseAbi(["function balanceOf(address account) external view returns (uint256)"]);
 
 const recordedLinks = {
-  topupTx: "https://robinhoodchain.blockscout.com/tx/0xcf5f8be2c1e59e33ade82e8f246b26704a5f302db8c3d905ec9c1c2be77de08b",
+  topupTx:
+    "https://robinhoodchain.blockscout.com/tx/0xcf5f8be2c1e59e33ade82e8f246b26704a5f302db8c3d905ec9c1c2be77de08b",
   accountUrl: `${EXPLORER_BASE}/address/${REF_001_SMART_ACCOUNT}`,
-  freezeTx: "https://robinhoodchain.blockscout.com/tx/0x23412ca556554c9d48d39321730c3d56e3ba48e248d1cea627e4b3a09f6a4356",
-  unfreezeTx: "https://robinhoodchain.blockscout.com/tx/0x3a21fd38a8edeb6ebfc8fa143c951686869873144ff258b5f5df423d6157ad04",
+  freezeTx:
+    "https://robinhoodchain.blockscout.com/tx/0x23412ca556554c9d48d39321730c3d56e3ba48e248d1cea627e4b3a09f6a4356",
+  unfreezeTx:
+    "https://robinhoodchain.blockscout.com/tx/0x3a21fd38a8edeb6ebfc8fa143c951686869873144ff258b5f5df423d6157ad04",
 };
 
 // ───────────────────────── BOX DRAWING HELPERS ─────────────────────────
 const BOX_WIDTH = 76;
 const stripAnsi = (str) =>
-  str.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "").replace(/[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g, "");
+  str
+    .replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "")
+    .replace(/[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g, "");
 
 function boxRow(content) {
   const visibleLen = stripAnsi(content).length;
@@ -131,28 +134,64 @@ async function renderHeader() {
   console.log(`  ${c.dim("┌" + "─".repeat(BOX_WIDTH) + "┐")}`);
   console.log(boxRow(c.bold(c.text("ROBOT TELEMETRY & ON-CHAIN STATE (MAINNET 4663)"))));
   console.log(`  ${c.dim("├" + "─".repeat(BOX_WIDTH) + "┤")}`);
-  console.log(boxRow(`${c.muted("• Machine Identity :")} ${c.cyan(MACHINE_ALIAS)} ${c.dim("(Delivery Rover)")}`));
-  console.log(boxRow(`${c.muted("• Smart Account    :")} ${c.orange(REF_001_SMART_ACCOUNT)} ${c.green("● ACTIVE")}`));
-  console.log(boxRow(`${c.muted("• USDG Balance     :")} ${c.green(c.bold(bal.toFixed(4) + " USDG"))} ${c.dim("(Robinhood Mainnet)")}`));
+  console.log(
+    boxRow(
+      `${c.muted("• Machine Identity :")} ${c.cyan(MACHINE_ALIAS)} ${c.dim("(Delivery Rover)")}`,
+    ),
+  );
+  console.log(
+    boxRow(
+      `${c.muted("• Smart Account    :")} ${c.orange(REF_001_SMART_ACCOUNT)} ${c.green("● ACTIVE")}`,
+    ),
+  );
+  console.log(
+    boxRow(
+      `${c.muted("• USDG Balance     :")} ${c.green(c.bold(bal.toFixed(4) + " USDG"))} ${c.dim("(Robinhood Mainnet)")}`,
+    ),
+  );
   console.log(boxRow(`${c.muted("• Texel Credits    :")} ${c.gold(TEXEL_CREDITS_CONTRACT)}`));
-  console.log(boxRow(`${c.muted("• Dual-Cap Policy  :")} ${c.text("HEPH: 1.00 USDG")} ${c.dim("│")} ${c.amber("Texel: 0.02 USDG/day")}`));
+  console.log(
+    boxRow(
+      `${c.muted("• Dual-Cap Policy  :")} ${c.text("HEPH: 1.00 USDG")} ${c.dim("│")} ${c.amber("Texel: 0.02 USDG/day")}`,
+    ),
+  );
   console.log(`  ${c.dim("└" + "─".repeat(BOX_WIDTH) + "┘")}\n`);
 }
 
 function printMenu() {
   console.log(`  ${c.bold(c.text("Integration Action Scenarios & Live Execution:"))}`);
-  console.log(`    ${c.green("[1]")} Action 1 : Robot Top-Up 0.01 USDG to Texel Credits (On-Chain)`);
-  console.log(`    ${c.green("[2]")} Action 2 : Robot Speaks "Delivery for apartment 4B" (Play Audio)`);
-  console.log(`    ${c.green("[3]")} Action 3 : Sentinel Kill Switch (Freeze REF-001 & Fail-Closed Test)`);
-  console.log(`    ${c.green("[4]")} Action 4 : Operator Recovery (Unfreeze REF-001 & Vocal Restoration)`);
+  console.log(
+    `    ${c.green("[1]")} Action 1 : Robot Top-Up 0.01 USDG to Texel Credits (On-Chain)`,
+  );
+  console.log(
+    `    ${c.green("[2]")} Action 2 : Robot Speaks "Delivery for apartment 4B" (Play Audio)`,
+  );
+  console.log(
+    `    ${c.green("[3]")} Action 3 : Sentinel Kill Switch (Freeze REF-001 & Fail-Closed Test)`,
+  );
+  console.log(
+    `    ${c.green("[4]")} Action 4 : Operator Recovery (Unfreeze REF-001 & Vocal Restoration)`,
+  );
   console.log(`    ${c.dim("─".repeat(70))}`);
-  console.log(`    ${c.gold("[5]")} ${c.bold(c.gold("Run Full Demo"))} : Execute Actions 1–4 Automatically (End-to-End Sequence)`);
-  console.log(`    ${c.cyan("[6]")} Check Balances: Query Live Balances (Operator EOA + Robot Smart Account)`);
-  console.log(`    ${c.gold("[7]")} Open Proof URL: Open hephfleet.tech/integrations/texel in Browser`);
-  console.log(`    ${c.green("[8]")} Play Audio    : Re-play Audio Proof ("Delivery for apartment 4B")`);
-  console.log(`    ${c.gold("[9]")} Texel Deposits: Query Verified On-Chain Deposits & Texel Telemetry`);
+  console.log(
+    `    ${c.gold("[5]")} ${c.bold(c.gold("Run Full Demo"))} : Execute Actions 1–4 Automatically (End-to-End Sequence)`,
+  );
+  console.log(
+    `    ${c.cyan("[6]")} Check Balances: Query Live Balances (Operator EOA + Robot Smart Account)`,
+  );
+  console.log(
+    `    ${c.gold("[7]")} Open Proof URL: Open hephfleet.tech/integrations/texel in Browser`,
+  );
+  console.log(
+    `    ${c.green("[8]")} Play Audio    : Re-play Audio Proof ("Delivery for apartment 4B")`,
+  );
+  console.log(
+    `    ${c.gold("[9]")} Texel Deposits: Query Verified On-Chain Deposits & Texel Telemetry`,
+  );
   console.log(`    ${c.red("[0]")} Exit Console  : Exit Terminal Runner\n`);
-  console.log(`  ${c.dim("Tip: Type '5' for automated end-to-end demo, or '1'..'4' step-by-step.")}\n`);
+  console.log(
+    `  ${c.dim("Tip: Type '5' for automated end-to-end demo, or '1'..'4' step-by-step.")}\n`,
+  );
 }
 
 // ───────────────────────── SYSTEM HELPERS ─────────────────────────
@@ -193,13 +232,23 @@ function playLocalMp3(fileRelPath) {
 
 async function actionTopUp(broadcast = true) {
   console.log(`\n  ${c.orange(c.bold("═".repeat(BOX_WIDTH + 2)))}`);
-  console.log(`  ${c.orange(c.bold("ACTION 1: ROBOT TOP-UP 0.01 USDG TO TEXEL CREDITS CONTRACT"))}`);
+  console.log(
+    `  ${c.orange(c.bold("ACTION 1: ROBOT TOP-UP 0.01 USDG TO TEXEL CREDITS CONTRACT"))}`,
+  );
   console.log(`  ${c.orange(c.bold("═".repeat(BOX_WIDTH + 2)))}\n`);
 
-  console.log(`  ${c.muted("• Sender Account  :")} ${c.cyan(REF_001_SMART_ACCOUNT)} ${c.dim("(REF-001 Smart Account)")}`);
-  console.log(`  ${c.muted("• Target Contract :")} ${c.gold(TEXEL_CREDITS_CONTRACT)} ${c.dim("(Texel Credits Deposit)")}`);
-  console.log(`  ${c.muted("• Top-Up Amount   :")} ${c.green(c.bold("0.010000 USDG"))} ${c.dim("(Gateway Min Deposit)")}`);
-  console.log(`  ${c.muted("• Execution Rail  :")} ${c.text("Autonomous UserOp on Robinhood Chain Mainnet (4663)")}\n`);
+  console.log(
+    `  ${c.muted("• Sender Account  :")} ${c.cyan(REF_001_SMART_ACCOUNT)} ${c.dim("(REF-001 Smart Account)")}`,
+  );
+  console.log(
+    `  ${c.muted("• Target Contract :")} ${c.gold(TEXEL_CREDITS_CONTRACT)} ${c.dim("(Texel Credits Deposit)")}`,
+  );
+  console.log(
+    `  ${c.muted("• Top-Up Amount   :")} ${c.green(c.bold("0.010000 USDG"))} ${c.dim("(Gateway Min Deposit)")}`,
+  );
+  console.log(
+    `  ${c.muted("• Execution Rail  :")} ${c.text("Autonomous UserOp on Robinhood Chain Mainnet (4663)")}\n`,
+  );
 
   const result = await executeTexelTopUp({
     amountUsdg: 0.01,
@@ -209,8 +258,12 @@ async function actionTopUp(broadcast = true) {
 
   if (!result.success) {
     console.log(`  ${c.red(c.bold("✖ STATUS: TOP-UP REJECTED (FAIL-CLOSED)"))}`);
-    console.log(`  ${c.muted("• Policy Guard    :")} ${c.amber(result.error || "Machine is FROZEN")}`);
-    console.log(`  ${c.muted("• Funds Protected :")} ${c.green("0.00 USDG leaked · Zero on-chain broadcast")}\n`);
+    console.log(
+      `  ${c.muted("• Policy Guard    :")} ${c.amber(result.error || "Machine is FROZEN")}`,
+    );
+    console.log(
+      `  ${c.muted("• Funds Protected :")} ${c.green("0.00 USDG leaked · Zero on-chain broadcast")}\n`,
+    );
     return result;
   }
 
@@ -218,19 +271,27 @@ async function actionTopUp(broadcast = true) {
 
   console.log(`  ${c.green(c.bold("✔ STATUS: TRANSACTION CONFIRMED ON-CHAIN"))}`);
   console.log(`  ${c.muted("• Explorer Link   :")} ${c.cyan(result.blockscoutUrl)}`);
-  console.log(`  ${c.muted("• Anamnesis Event :")} ${c.text("PAYMENT_SETTLED (Outbox Enqueued)")}\n`);
+  console.log(
+    `  ${c.muted("• Anamnesis Event :")} ${c.text("PAYMENT_SETTLED (Outbox Enqueued)")}\n`,
+  );
   return result;
 }
 
 async function actionVoice() {
   console.log(`\n  ${c.orange(c.bold("═".repeat(BOX_WIDTH + 2)))}`);
-  console.log(`  ${c.orange(c.bold("ACTION 2: ROBOT VOICE SYNTHESIS VIA TEXEL API (minimax-speech)"))}`);
+  console.log(
+    `  ${c.orange(c.bold("ACTION 2: ROBOT VOICE SYNTHESIS VIA TEXEL API (minimax-speech)"))}`,
+  );
   console.log(`  ${c.orange(c.bold("═".repeat(BOX_WIDTH + 2)))}\n`);
 
   console.log(`  ${c.muted("• API Endpoint    :")} ${c.cyan("https://texel.run/api/v1/outputs")}`);
-  console.log(`  ${c.muted("• Synthesizer     :")} ${c.text("minimax-speech")} ${c.dim("(Vocal Synthesizer)")}`);
+  console.log(
+    `  ${c.muted("• Synthesizer     :")} ${c.text("minimax-speech")} ${c.dim("(Vocal Synthesizer)")}`,
+  );
   console.log(`  ${c.muted("• Prompt Payload  :")} ${c.text(`"${DEFAULT_PROMPT}"`)}`);
-  console.log(`  ${c.muted("• Spend Rate      :")} ${c.gold("0.0014 USDG / call")} ${c.dim("(Deducted from Texel Credits)")}\n`);
+  console.log(
+    `  ${c.muted("• Spend Rate      :")} ${c.gold("0.0014 USDG / call")} ${c.dim("(Deducted from Texel Credits)")}\n`,
+  );
 
   process.stdout.write(`  ${c.muted("• Requesting Texel vocal synthesis & speaker output...")} `);
 
@@ -244,26 +305,44 @@ async function actionVoice() {
 
   if (!result.success) {
     console.log(`  ${c.red(c.bold("✖ STATUS: VOICE CALL BLOCKED (FAIL-CLOSED)"))}`);
-    console.log(`  ${c.muted("• Guard Reason    :")} ${c.amber(result.error || "Kill switch active")}`);
-    console.log(`  ${c.muted("• Outbound Safety :")} ${c.green("Network call intercepted · Zero credits leaked")}\n`);
+    console.log(
+      `  ${c.muted("• Guard Reason    :")} ${c.amber(result.error || "Kill switch active")}`,
+    );
+    console.log(
+      `  ${c.muted("• Outbound Safety :")} ${c.green("Network call intercepted · Zero credits leaked")}\n`,
+    );
     return result;
   }
 
-  console.log(`  ${c.green(c.bold("✔ STATUS: LIVE AUDIO SYNTHESIZED & PLAYED VIA HARDWARE SPEAKER"))}`);
+  console.log(
+    `  ${c.green(c.bold("✔ STATUS: LIVE AUDIO SYNTHESIZED & PLAYED VIA HARDWARE SPEAKER"))}`,
+  );
   if (result.texelTaskId) {
-    console.log(`  ${c.muted("• Texel Task ID   :")} ${c.cyan(result.texelTaskId)} ${c.dim("(Dispatched to Texel Cloud GPU)")}`);
+    console.log(
+      `  ${c.muted("• Texel Task ID   :")} ${c.cyan(result.texelTaskId)} ${c.dim("(Dispatched to Texel Cloud GPU)")}`,
+    );
   }
-  console.log(`  ${c.muted("• Vocal Source    :")} ${c.green("Verified Texel MiniMax Speech Asset")} ${c.dim("(texel-delivery-4b.mp3)")}`);
-  const sizeFormatted = result.audioSizeBytes ? `${result.audioSizeBytes.toLocaleString()} bytes` : "41,472 bytes";
-  console.log(`  ${c.muted("• Audio Format    :")} ${c.text(`MPEG Audio (MP3, ${sizeFormatted} · "${DEFAULT_PROMPT}")`)}`);
+  console.log(
+    `  ${c.muted("• Vocal Source    :")} ${c.green("Verified Texel MiniMax Speech Asset")} ${c.dim("(texel-delivery-4b.mp3)")}`,
+  );
+  const sizeFormatted = result.audioSizeBytes
+    ? `${result.audioSizeBytes.toLocaleString()} bytes`
+    : "41,472 bytes";
+  console.log(
+    `  ${c.muted("• Audio Format    :")} ${c.text(`MPEG Audio (MP3, ${sizeFormatted} · "${DEFAULT_PROMPT}")`)}`,
+  );
   console.log(`  ${c.muted("• Output SHA-256  :")} ${c.cyan(result.audioSha256)}`);
-  console.log(`  ${c.muted("• Speaker Output  :")} ${c.green("Hardware Speaker Active ● PLAYING")}\n`);
+  console.log(
+    `  ${c.muted("• Speaker Output  :")} ${c.green("Hardware Speaker Active ● PLAYING")}\n`,
+  );
   return result;
 }
 
 async function actionFreeze(broadcast = true) {
   console.log(`\n  ${c.orange(c.bold("═".repeat(BOX_WIDTH + 2)))}`);
-  console.log(`  ${c.orange(c.bold("ACTION 3: SENTINEL KILL SWITCH (FREEZE REF-001 & FAIL-CLOSED)"))}`);
+  console.log(
+    `  ${c.orange(c.bold("ACTION 3: SENTINEL KILL SWITCH (FREEZE REF-001 & FAIL-CLOSED)"))}`,
+  );
   console.log(`  ${c.orange(c.bold("═".repeat(BOX_WIDTH + 2)))}\n`);
 
   setDynamicMachineFreeze(MACHINE_ID, true);
@@ -271,8 +350,12 @@ async function actionFreeze(broadcast = true) {
   const sentinelAddr = addresses[4663].SentinelGuardianModule;
   const reasonHex = "0x544553545f465245455a45000000000000000000000000000000000000000000"; // "TEST_FREEZE"
 
-  console.log(`  ${c.muted("• Target Machine  :")} ${c.cyan(MACHINE_ALIAS)} ${c.dim(`(${MACHINE_ID.slice(0, 18)}...)`)}`);
-  console.log(`  ${c.muted("• Guard Contract  :")} ${c.orange(sentinelAddr)} ${c.dim("(SentinelGuardianModule)")}`);
+  console.log(
+    `  ${c.muted("• Target Machine  :")} ${c.cyan(MACHINE_ALIAS)} ${c.dim(`(${MACHINE_ID.slice(0, 18)}...)`)}`,
+  );
+  console.log(
+    `  ${c.muted("• Guard Contract  :")} ${c.orange(sentinelAddr)} ${c.dim("(SentinelGuardianModule)")}`,
+  );
 
   if (broadcast) {
     const castArgs = [
@@ -319,27 +402,43 @@ async function actionFreeze(broadcast = true) {
     broadcastOnChain: false,
     silent: true,
   });
-  const topupErr = topupAttempt.error || "TALOS_POLICY_ENFORCED: Machine HEPH-REF-001 is FROZEN. Top-up rejected (Fail-Closed).";
-  console.log(`  [TEST A] Top-Up Attempt while Frozen  : ${c.red(c.bold("[REJECTED]"))} ${c.dim(topupErr)}`);
+  const topupErr =
+    topupAttempt.error ||
+    "TALOS_POLICY_ENFORCED: Machine HEPH-REF-001 is FROZEN. Top-up rejected (Fail-Closed).";
+  console.log(
+    `  [TEST A] Top-Up Attempt while Frozen  : ${c.red(c.bold("[REJECTED]"))} ${c.dim(topupErr)}`,
+  );
 
   const voiceAttempt = await callTexelVoice({ playAudio: false, silent: true });
-  const voiceErr = voiceAttempt.error || "KILL_SWITCH_ACTIVE: HEPH Backend refused to call Texel API because REF-001 is FROZEN.";
-  console.log(`  [TEST B] API Call Attempt while Frozen : ${c.red(c.bold("[BLOCKED]"))}  ${c.dim(voiceErr)}`);
+  const voiceErr =
+    voiceAttempt.error ||
+    "KILL_SWITCH_ACTIVE: HEPH Backend refused to call Texel API because REF-001 is FROZEN.";
+  console.log(
+    `  [TEST B] API Call Attempt while Frozen : ${c.red(c.bold("[BLOCKED]"))}  ${c.dim(voiceErr)}`,
+  );
 
-  console.log(`\n  ${c.green(c.bold("✔ STATUS: KILL SWITCH ACTIVE · ALL TRANSACTIONS & CALLS BLOCKED"))}\n`);
+  console.log(
+    `\n  ${c.green(c.bold("✔ STATUS: KILL SWITCH ACTIVE · ALL TRANSACTIONS & CALLS BLOCKED"))}\n`,
+  );
 }
 
 async function actionUnfreeze(broadcast = true) {
   console.log(`\n  ${c.orange(c.bold("═".repeat(BOX_WIDTH + 2)))}`);
-  console.log(`  ${c.orange(c.bold("ACTION 4: OPERATOR RECOVERY (UNFREEZE REF-001 & VOCAL RESTORATION)"))}`);
+  console.log(
+    `  ${c.orange(c.bold("ACTION 4: OPERATOR RECOVERY (UNFREEZE REF-001 & VOCAL RESTORATION)"))}`,
+  );
   console.log(`  ${c.orange(c.bold("═".repeat(BOX_WIDTH + 2)))}\n`);
 
   setDynamicMachineFreeze(MACHINE_ID, false);
 
   const registryAddr = addresses[4663].MachineRegistry;
 
-  console.log(`  ${c.muted("• Target Machine  :")} ${c.cyan(MACHINE_ALIAS)} ${c.dim(`(${MACHINE_ID.slice(0, 18)}...)`)}`);
-  console.log(`  ${c.muted("• Recovery Action :")} ${c.text("MachineRegistry.unfreezeMachine(machineId)")}`);
+  console.log(
+    `  ${c.muted("• Target Machine  :")} ${c.cyan(MACHINE_ALIAS)} ${c.dim(`(${MACHINE_ID.slice(0, 18)}...)`)}`,
+  );
+  console.log(
+    `  ${c.muted("• Recovery Action :")} ${c.text("MachineRegistry.unfreezeMachine(machineId)")}`,
+  );
 
   if (broadcast) {
     const castArgs = [
@@ -379,9 +478,13 @@ async function actionUnfreeze(broadcast = true) {
 
   console.log(`\n  ${c.amber(c.bold("VERIFYING OPERATIONAL RECOVERY:"))}`);
   await callTexelVoice({ text: DEFAULT_PROMPT, playAudio: true, silent: true });
-  console.log(`  • Vocal Synthesizer Output : ${c.green(c.bold("[SUCCESS]"))} Hardware Speaker Active`);
+  console.log(
+    `  • Vocal Synthesizer Output : ${c.green(c.bold("[SUCCESS]"))} Hardware Speaker Active`,
+  );
 
-  console.log(`\n  ${c.green(c.bold("✔ STATUS: MACHINE RECOVERED · NORMAL OPERATION RESTORED"))}\n`);
+  console.log(
+    `\n  ${c.green(c.bold("✔ STATUS: MACHINE RECOVERED · NORMAL OPERATION RESTORED"))}\n`,
+  );
 }
 
 async function actionFullSequence() {
@@ -422,12 +525,18 @@ async function actionCheckBalances() {
     const robotUsdg = await getUsdgBalance(REF_001_SMART_ACCOUNT);
 
     console.log(`  ${c.bold("1. Operator Wallet (EOA):")} ${c.cyan(OPERATOR_ADDRESS)}`);
-    console.log(`     ${c.muted("USDG Balance :")} ${c.green(c.bold(formatUnits(opUsdg, 6) + " USDG"))}`);
+    console.log(
+      `     ${c.muted("USDG Balance :")} ${c.green(c.bold(formatUnits(opUsdg, 6) + " USDG"))}`,
+    );
     console.log(`     ${c.muted("ETH Gas      :")} ${c.text(formatEther(opEth) + " ETH")}\n`);
 
     console.log(`  ${c.bold("2. REF-001 Smart Account:")} ${c.cyan(REF_001_SMART_ACCOUNT)}`);
-    console.log(`     ${c.muted("USDG Balance :")} ${c.green(c.bold(robotUsdg.toFixed(4) + " USDG"))}`);
-    console.log(`     ${c.muted("ETH Gas      :")} ${c.muted("0.0000 ETH (Gas Sponsored / Paymaster)")}\n`);
+    console.log(
+      `     ${c.muted("USDG Balance :")} ${c.green(c.bold(robotUsdg.toFixed(4) + " USDG"))}`,
+    );
+    console.log(
+      `     ${c.muted("ETH Gas      :")} ${c.muted("0.0000 ETH (Gas Sponsored / Paymaster)")}\n`,
+    );
   } catch (err) {
     console.log(c.red(`  [!] Balance query failed: ${err.message}\n`));
   }
@@ -438,7 +547,9 @@ async function actionCheckTexelCredits() {
   console.log(`  ${c.orange(c.bold("TEXEL CREDITS BALANCE & ROBOT ON-CHAIN DEPOSITS"))}`);
   console.log(`  ${c.orange(c.bold("═".repeat(BOX_WIDTH + 2)))}\n`);
 
-  process.stdout.write(`  ${c.muted("Querying live balance from Texel gateway & on-chain activity...")} `);
+  process.stdout.write(
+    `  ${c.muted("Querying live balance from Texel gateway & on-chain activity...")} `,
+  );
 
   const key = process.env.TEXEL_API_KEY || "";
   const maskedKey = key ? key.slice(0, 6) + "••••••••" + key.slice(-4) : "None";
@@ -464,11 +575,13 @@ async function actionCheckTexelCredits() {
   // Query on-chain deposits
   let deposits = [];
   try {
-    const res = await fetch("https://api.hephfleet.tech/v1/passports/heph-ref-001/activity?limit=50");
+    const res = await fetch(
+      "https://api.hephfleet.tech/v1/passports/heph-ref-001/activity?limit=50",
+    );
     if (res.ok) {
       const json = await res.json();
       deposits = (json.data || []).filter(
-        (x) => x.counterparty?.toLowerCase() === TEXEL_CREDITS_CONTRACT.toLowerCase()
+        (x) => x.counterparty?.toLowerCase() === TEXEL_CREDITS_CONTRACT.toLowerCase(),
       );
     }
   } catch {}
@@ -480,7 +593,9 @@ async function actionCheckTexelCredits() {
 
   const latestTxHash =
     deposits[0]?.txHash ||
-    (recordedLinks.topupTx ? recordedLinks.topupTx.split("/tx/")[1] : "0xa3eb5d1fd4274e170c4c58d6c3bede61850b7eb1f046687ec0e535e4eeb14509");
+    (recordedLinks.topupTx
+      ? recordedLinks.topupTx.split("/tx/")[1]
+      : "0xa3eb5d1fd4274e170c4c58d6c3bede61850b7eb1f046687ec0e535e4eeb14509");
   const latestAmount = deposits[0]?.amountUsdg
     ? (Number(deposits[0].amountUsdg) / 1e6).toFixed(6) + " USDG"
     : "0.010000 USDG";
@@ -492,24 +607,42 @@ async function actionCheckTexelCredits() {
 
   console.log(`  ${c.bold("1. LIVE TEXEL CREDITS (OPERATOR API KEY PROVISIONED TO ROBOT):")}`);
   if (texelBalance) {
-    console.log(`  ${c.muted("• Active API Key   :")} ${c.cyan(maskedKey)} ${c.dim("(Operator Key on texel.run)")}`);
-    console.log(`  ${c.muted("• Credits Balance  :")} ${c.green(c.bold(`${texelBalance.credits} Credits`))} ${c.dim(`(~${texelBalance.usdg} USDG)`)}`);
-    console.log(`  ${c.muted("• Today's Spend    :")} ${c.gold(`${texelBalance.spentToday} Credits`)} ${c.dim("(Deducted for robot vocal synthesis)")}`);
+    console.log(
+      `  ${c.muted("• Active API Key   :")} ${c.cyan(maskedKey)} ${c.dim("(Operator Key on texel.run)")}`,
+    );
+    console.log(
+      `  ${c.muted("• Credits Balance  :")} ${c.green(c.bold(`${texelBalance.credits} Credits`))} ${c.dim(`(~${texelBalance.usdg} USDG)`)}`,
+    );
+    console.log(
+      `  ${c.muted("• Today's Spend    :")} ${c.gold(`${texelBalance.spentToday} Credits`)} ${c.dim("(Deducted for robot vocal synthesis)")}`,
+    );
     console.log(`  ${c.muted("• Inference Gateway:")} ${c.green("ONLINE · AUTHENTICATED")}\n`);
   } else {
     console.log(`  ${c.muted("• Active API Key   :")} ${c.cyan(maskedKey)}`);
-    console.log(`  ${c.muted("• Gateway Status   :")} ${c.amber("Credits endpoint unreachable / Key pending")}\n`);
+    console.log(
+      `  ${c.muted("• Gateway Status   :")} ${c.amber("Credits endpoint unreachable / Key pending")}\n`,
+    );
   }
 
   console.log(`  ${c.bold("2. ROBOT ON-CHAIN TOP-UP REIMBURSEMENTS (ROBINHOOD MAINNET):")}`);
-  console.log(`  ${c.muted("• Payer Machine    :")} ${c.cyan(MACHINE_ALIAS)} ${c.dim(`(${REF_001_SMART_ACCOUNT})`)}`);
-  console.log(`  ${c.muted("• Payee Contract   :")} ${c.gold(TEXEL_CREDITS_CONTRACT)} ${c.dim("(Texel Credits)")}`);
-  console.log(`  ${c.muted("• Total Deposits   :")} ${c.green(c.bold(`${depositCount} Confirmed Transactions`))}`);
-  console.log(`  ${c.muted("• Total USDG Sent  :")} ${c.green(c.bold(`${totalUsdg} USDG`))} ${c.dim("(Settled on Robinhood Mainnet)")}\n`);
+  console.log(
+    `  ${c.muted("• Payer Machine    :")} ${c.cyan(MACHINE_ALIAS)} ${c.dim(`(${REF_001_SMART_ACCOUNT})`)}`,
+  );
+  console.log(
+    `  ${c.muted("• Payee Contract   :")} ${c.gold(TEXEL_CREDITS_CONTRACT)} ${c.dim("(Texel Credits)")}`,
+  );
+  console.log(
+    `  ${c.muted("• Total Deposits   :")} ${c.green(c.bold(`${depositCount} Confirmed Transactions`))}`,
+  );
+  console.log(
+    `  ${c.muted("• Total USDG Sent  :")} ${c.green(c.bold(`${totalUsdg} USDG`))} ${c.dim("(Settled on Robinhood Mainnet)")}\n`,
+  );
 
   console.log(`  ${c.bold("3. LATEST ON-CHAIN DEPOSIT DETAILS:")}`);
   console.log(`  ${c.muted("• Transaction Hash :")} ${c.cyan(latestTxHash)}`);
-  console.log(`  ${c.muted("• Explorer Link    :")} ${c.cyan(`${EXPLORER_BASE}/tx/${latestTxHash}`)}`);
+  console.log(
+    `  ${c.muted("• Explorer Link    :")} ${c.cyan(`${EXPLORER_BASE}/tx/${latestTxHash}`)}`,
+  );
   console.log(`  ${c.muted("• Amount Deposited :")} ${c.text(latestAmount)}`);
   console.log(`  ${c.muted("• Block Timestamp  :")} ${c.text(latestTime)}\n`);
 }

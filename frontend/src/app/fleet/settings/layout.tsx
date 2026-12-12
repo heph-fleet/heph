@@ -14,7 +14,9 @@ export const metadata: Metadata = {
       "Configure operator session keys, Talos spending policies, auto-sweep thresholds, and Sentinel safety baselines.",
     url: "https://www.hephfleet.tech/fleet/settings",
     siteName: "HEPH Protocol",
-    images: [{ url: "/brand/heph-logo.png", width: 1254, height: 1254, alt: "HEPH Fleet Settings" }],
+    images: [
+      { url: "/brand/heph-logo.png", width: 1254, height: 1254, alt: "HEPH Fleet Settings" },
+    ],
     type: "website",
   },
   twitter: {
