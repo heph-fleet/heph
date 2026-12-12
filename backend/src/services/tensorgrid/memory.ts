@@ -1,7 +1,7 @@
 /**
  * Writes the outcome of a receipt check into the machine's Anamnesis memory.
  *
- * Per `heph-tensorgrid-brief.md` §4 item E, the valid-receipt payload carries only the receipt
+ * The valid-receipt payload carries only the receipt
  * hash, the anchor transaction, the job id and the attesting relayer — never the job's own input
  * or output (`check.fields`, which includes the actual answer, is for the admin API response
  * only, and must not be forwarded here).

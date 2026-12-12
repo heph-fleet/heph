@@ -104,7 +104,7 @@ class CallbackKeyStore(KeyStore):
         return self._address
 
     def _sign_signable(self, signable: SignableMessage) -> str:
-        digest = keccak(b"" + signable.version + signable.header + signable.body)
+        digest = keccak(b"\x19" + signable.version + signable.header + signable.body)
         try:
             raw = self._sign_hash(bytes(digest))
         except Exception as exc:  # noqa: BLE001

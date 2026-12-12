@@ -1,12 +1,12 @@
 /**
- * T10 of the stats brief: looks for forbidden words in what the page itself says. Only the
+ * T10 of the stats page: looks for forbidden words in what the page itself says. Only the
  * <main> part is read; the menu and the footer are shared by every page.
  *
  *   bun scripts/stats-words.ts [page-url]
  */
 const URL_ARG = process.argv[2] ?? "http://localhost:3000/stats";
 
-/** Prices, market figures, promises, and claims the brief rules out. */
+/** Prices, market figures, promises, and claims that are ruled out. */
 const FORBIDDEN = [
   "price",
   "market cap",

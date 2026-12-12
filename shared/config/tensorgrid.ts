@@ -17,7 +17,7 @@ export const TENSORGRID_CONFIG = {
 } as const;
 
 /**
- * The mainnet trial: its limits, per `heph-tensorgrid-brief.md` §6. A test keeps these equal to
+ * The mainnet trial: its limits. A test keeps these equal to
  * what is actually asked for or spent.
  */
 export const TENSORGRID_TRIAL = {
@@ -29,6 +29,6 @@ export const TENSORGRID_TRIAL = {
   minTopUp: 10_000n,
 } as const;
 
-/** The label shown wherever a vendor receipt record appears, per `heph-tensorgrid-brief.md` §4 item E. */
+/** The label shown wherever a vendor receipt record appears. */
 export const TENSORGRID_RECEIPT_LABEL =
   "Anchored by the vendor's relayer. HEPH checked the hash, not the content.";

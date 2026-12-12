@@ -19,8 +19,8 @@ import {RobinhoodMainnet} from "./RobinhoodMainnet.sol";
  *         HIRE_ADMIN=<safe> HIRE_ARBITER=<safe> forge script script/DeployHire.s.sol \
  *           --rpc-url robinhood_mainnet --account <keystore> --sender <address> --broadcast
  *
- *         Run it first without `--broadcast` against a fork. Deploy only after the lead has
- *         approved the specification.
+ *         Run it first without `--broadcast` against a fork. Deploy only after the specification
+ *         is approved.
  */
 contract DeployHire is Script {
     error AdminNotContract(address admin);

@@ -187,7 +187,7 @@ export function createTensorGridRoute(makeDeps: () => TensorGridRouteDeps = defa
 
   /**
    * Creates the one stored API key for a machine, from a session token the team got with
-   * `tensorgrid-signin.ts`. The daily cap is capped by the brief's own credit limit.
+   * `tensorgrid-signin.ts`. The daily cap is capped by the trial's own credit limit.
    */
   action("/create-key", async (c, body, deps) => {
     const machineId = text(body.machineId, "machineId").toLowerCase();
@@ -289,7 +289,7 @@ export function createTensorGridRoute(makeDeps: () => TensorGridRouteDeps = defa
     });
   });
 
-  /** Kill switch for every key on the account, with the owner's session (brief scenario F). */
+  /** Kill switch for every key on the account, with the owner's session. */
   action("/pause", async (c, body, deps) => {
     const machineId = text(body.machineId, "machineId").toLowerCase();
     const session = text(body.sessionToken, "sessionToken");

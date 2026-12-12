@@ -11,7 +11,7 @@ import { HIRE_PROOF_NOTICE } from "../services/hire-offers";
 
 const isHex32 = (value: string) => /^0x[0-9a-f]{64}$/.test(value);
 
-/** The label that every Hire page and answer carries (brief section 5). */
+/** The label that every Hire page and answer carries. */
 export const HIRE_LABEL =
   "Escrow held by a HEPH contract. Disputes in this phase are resolved by HEPH's Safe.";
 

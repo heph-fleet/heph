@@ -3,7 +3,7 @@
  * The UI shows exactly what the API returns: no derived score, no sample values.
  */
 
-/** Required wording (Histor brief, section 4). */
+/** Required wording. */
 export const HISTOR_SIGNING_LABEL =
   "Software-signed today. Hardware-backed signing comes with Hallmark.";
 

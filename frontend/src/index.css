@@ -3265,7 +3265,7 @@ html.swarm-off .spot.swarm-bg-target {
   font-size: 10px;
 }
 
-/* Fleet rail: ambient/illustrative fleet motion, not live telemetry (AGENTS.md §9) */
+/* Fleet rail: ambient/illustrative fleet motion, not live telemetry */
 .burn-fleet-rail {
   flex: 0 0 auto;
   display: flex;
@@ -4641,7 +4641,7 @@ nav.heph-nav a.nav-item.active {
 }
 
 /* =========================================================================
-   FASE 3: RESPONSIVE REFACTOR (LANDING, FLEET, MAP, PASSPORT)
+   PHASE 3: RESPONSIVE REFACTOR (LANDING, FLEET, MAP, PASSPORT)
    ========================================================================= */
 .show-mobile-only {
   display: none;

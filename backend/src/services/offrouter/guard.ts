@@ -8,7 +8,7 @@ import { findContractAddress, machineRegistryAbi } from "@heph/shared/contracts"
 import { createOffRouterClient, OffRouterError } from "./client";
 import { createPgKeyStore, type KeyStore } from "./keys";
 
-/** The brief requires a pause within 10 seconds of the freeze. */
+/** A key must be paused within 10 seconds of the freeze. */
 export const GUARD_INTERVAL_MS = 2_000;
 
 export interface GuardDeps {

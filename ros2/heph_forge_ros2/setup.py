@@ -13,7 +13,7 @@ setup(
     install_requires=["setuptools", "requests", "eth-account", "web3"],
     zip_safe=True,
     maintainer="HEPH Robotics Engineering",
-    maintainer_email="dev@heph.io",
+    maintainer_email="forge@hephfleet.tech",
     description="HEPH Forge ROS2 Autonomous Finance Package",
     license="MIT",
     tests_require=["pytest"],

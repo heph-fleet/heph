@@ -478,7 +478,7 @@ m.swap(from_="REWARD", to="USDG", amount="25")`}
           )}
         </div>
 
-        {/* 4 · Fleet Pro Dashboard (Brief § Definition of Done) */}
+        {/* 4 · Fleet Pro Dashboard */}
         <div style={{ marginTop: "40px" }} className="hardware-boot stagger-6">
           <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
             <span className="cap">OPERATOR INTERFACE</span>

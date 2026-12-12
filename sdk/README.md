@@ -9,7 +9,8 @@ This SDK lets physical devices (robots, drones, charging stations, DePIN devices
 4. Pay for services autonomously through the HTTP 402 Facilitator protocol.
 
 > **Status: beta (`0.1.0-beta`), testnet only.** The contracts have not had an external audit
-> and the bundled addresses cover Robinhood Testnet (46630) and local Anvil (31337) only.
+> and the bundled addresses cover Robinhood Chain Mainnet (4663), Testnet (46630) and local Anvil
+> (31337); `HephHook` and `HephRouter` are not deployed on mainnet yet.
 > Do not use it with real funds.
 
 ## Installation

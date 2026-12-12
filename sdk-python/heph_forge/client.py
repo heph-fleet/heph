@@ -595,7 +595,7 @@ class Forge:
     ) -> None:
         self.keystore = keystore
         self.chain = chain
-        # Chain ID from the canonical map (mainnet = 4663). Previously mainnet wrongly became 1.
+        # Chain ID from the canonical map (mainnet = 4663).
         self.chain_id = resolve_chain_id(chain)
 
         provided = {

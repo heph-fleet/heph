@@ -70,7 +70,7 @@ describe("admin anamnesis shred route", () => {
     const res = await post({
       machineId: MACHINE,
       seq: 1,
-      reason: "carried the job's own output, against brief section 4 item E",
+      reason: "carried the job's own output, which the record must not hold",
     });
     expect(res.status).toBe(200);
     const body = await res.json();

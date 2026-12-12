@@ -4,7 +4,7 @@
   <name>heph_forge_ros2</name>
   <version>0.1.0</version>
   <description>ROS2 Node and Service Interfaces for HEPH Autonomous Machine Financial Protocol</description>
-  <maintainer email="dev@heph.io">HEPH Robotics Engineering</maintainer>
+  <maintainer email="forge@hephfleet.tech">HEPH Robotics Engineering</maintainer>
   <license>MIT</license>
 
   <depend>rclpy</depend>

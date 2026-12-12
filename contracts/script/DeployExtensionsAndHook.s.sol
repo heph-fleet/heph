@@ -19,7 +19,7 @@ import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IER
 /**
  * @title DeployExtensionsAndHook
  * @notice Stage 2 deployment script for HEPH on Mainnet/Testnet.
- *         Run AFTER the Team Lead launches the $HEPH token on Pons V2 and provides its official CA.
+ *         Run AFTER the team launches the $HEPH token on Pons V2 and provides its official CA.
  *         Deploys BurnVault, CreatorFeeSplitter, HephStake, FleetSubscription, HephHook (Uniswap v4),
  *         HephRouter, wires all relationships to MachineRegistry, then transfers all
  *         ownership to the Safe Multisig Treasury.
@@ -103,7 +103,7 @@ contract DeployExtensionsAndHook is Script {
         vm.startBroadcast(addrs.deployer);
         console.log("=== Starting Stage 2 Deployment: Extensions, Hook, & Wiring ===");
         console.log("Deployer:", addrs.deployer);
-        console.log("$HEPH token (from the Team Lead):", addrs.hephToken);
+        console.log("$HEPH token (from the team):", addrs.hephToken);
         console.log("Safe Multisig Treasury:", addrs.treasury);
 
         // 1. Deploy BurnVault & Fee Splitter

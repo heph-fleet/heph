@@ -333,13 +333,13 @@ describe("Forge SDK — Unit & Integration Test Suite", () => {
 
       // Without a Facilitator, a payment must NOT have status "settled" on the client side.
       const result = await machine.pay({
-        url: "https://api.merchant.com/charge",
+        url: "https://api.merchant.example/charge",
         maxAmount: 250_000n,
         dryRun: true,
       });
 
       expect(result.status).toBe("simulated");
-      expect(result.resource).toBe("https://api.merchant.com/charge");
+      expect(result.resource).toBe("https://api.merchant.example/charge");
       expect(result.amountUsdg).toBe(250_000n);
       expect(result.signature).toBeDefined();
       expect(result.accessToken).toBeUndefined();

@@ -63,8 +63,7 @@ export class Forge {
   private constructor(config: ForgeConfig, keyStore: IKeyStore) {
     this.config = config;
     this.keyStore = keyStore;
-    // Chain ID from the SSOT (@heph/shared/chains). Previously mainnet wrongly became 1 (Ethereum), so
-    // intents were rejected by the hook (InvalidChainId) and the Facilitator (different EIP-712 domain).
+    // Chain ID from the SSOT (@heph/shared/chains).
     const chainByName = { robinhoodTestnet, robinhood } as const;
     const selected = chainByName[config.chain as keyof typeof chainByName];
     if (!selected) {

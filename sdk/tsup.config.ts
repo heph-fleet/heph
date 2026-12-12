@@ -1,7 +1,7 @@
 import { defineConfig } from "tsup";
 
 // Bundles the private workspace package @heph/shared (chains, ABIs, addresses) into the output,
-// so the published package has no workspace-only dependency. viem and zod stay external.
+// so the published package has no workspace-only dependency. viem stays external.
 export default defineConfig([
   {
     entry: {
@@ -16,7 +16,7 @@ export default defineConfig([
     clean: true,
     sourcemap: false,
     noExternal: ["@heph/shared"],
-    external: ["viem", "zod"],
+    external: ["viem"],
   },
   {
     entry: { forge: "bin/forge.ts" },
@@ -26,6 +26,6 @@ export default defineConfig([
     dts: false,
     clean: false,
     noExternal: ["@heph/shared"],
-    external: ["viem", "zod"],
+    external: ["viem"],
   },
 ]);

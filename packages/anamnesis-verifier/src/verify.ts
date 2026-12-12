@@ -619,7 +619,7 @@ export async function verifySingleRecordProof(
 
 /**
  * Pure 5-step cryptographic verifier shared by the open-source CLI (`@heph/anamnesis`)
- * and the Next.js in-browser verification button (Scenarios A7, A8, A9, A13, A15).
+ * and the in-browser verification button (Scenarios A7, A8, A9, A13, A15).
  */
 export async function verifyMemoryChain(
   inputBundles: VerifiableRecordProofBundle[],

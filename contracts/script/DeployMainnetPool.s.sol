@@ -100,7 +100,7 @@ contract DeployMainnetPool is Script {
         console.log("PoolSeeder ownership transferred to the treasury.");
 
         vm.stopBroadcast();
-        console.log("=== Pool HEPH Siap ===");
+        console.log("=== HEPH Pool Ready ===");
     }
 
     function _loadConfig() internal returns (PoolConfig memory cfg) {

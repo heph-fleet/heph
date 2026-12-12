@@ -19,7 +19,7 @@ colcon build --packages-select heph_forge_ros2
 source install/setup.bash
 ```
 
-## Honest Status (2026-11-14)
+## Status
 
 - **Payments** (`pay_service`): `success` is `true` only when the Facilitator confirms settlement.
   Without configuration (`facilitator_url`, `merchant_address`, key, `operator`) the result **fails**, not a false success.
@@ -84,7 +84,7 @@ Main parameters: `operator` (required, no default), `account` (required in produ
 - `/heph/status` (`std_msgs/msg/String`): JSON payload of the node status (unknown values are clearly marked).
 - `/heph/balance` (`std_msgs/msg/Float64`): USDG balance when known; `NaN` when unknown.
 
-## ROS2 Services — require the `heph_forge_interfaces` package, see Honest Status
+## ROS2 Services — require the `heph_forge_interfaces` package, see Status
 
 Definitions are in `../heph_forge_interfaces/srv/`; registered once that package is built and sourced:
 

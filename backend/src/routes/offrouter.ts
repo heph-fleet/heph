@@ -29,7 +29,7 @@ import {
   X402_MAX_KEY_UNITS,
 } from "../services/offrouter/x402";
 
-/** Brief limit: a key never holds more than 0.10 USDG during the proof of concept. */
+/** A key never holds more than 0.10 USDG during the proof of concept. */
 export const MAX_KEY_UNITS = 100_000n;
 const MAX_BODY_BYTES = 1_500_000;
 const ZERO_ID = `0x${"0".repeat(64)}`;

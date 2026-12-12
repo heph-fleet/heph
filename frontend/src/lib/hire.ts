@@ -18,7 +18,7 @@ export function requireHire(): void {
   if (!hireIsOn()) notFound();
 }
 
-/** The label every Hire page carries, word for word (brief section 5). */
+/** The label every Hire page carries, word for word. */
 export const HIRE_LABEL =
   "Escrow held by a HEPH contract. Disputes in this phase are resolved by HEPH's Safe.";
 

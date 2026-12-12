@@ -1293,7 +1293,7 @@ export function TexelProofView({ initialActivity = [] }: TexelProofViewProps) {
           </div>
         </section>
 
-        {/* 6. Footer Disclaimer & Stealth Compliance */}
+        {/* 6. Footer Disclaimer */}
         <footer
           style={{
             paddingTop: "20px",

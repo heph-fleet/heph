@@ -108,7 +108,7 @@ export function evidenceLabel(code: number | null | undefined): EvidenceLabel {
   return "unknown";
 }
 
-/** Finality ladder stages surfaced by the API and UI (Brief section 5.6). */
+/** Finality ladder stages surfaced by the API and UI. */
 export type FinalityStage = "Recorded" | "Anchored" | "Posted to Ethereum" | "Final";
 
 export interface AnamnesisRecordFields {

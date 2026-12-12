@@ -264,9 +264,7 @@ async function main() {
 
     let tokenAddress = options.token;
     if (!tokenAddress && process.stdin.isTTY) {
-      tokenAddress = await askQuestion(
-        "Enter the $HEPH token Contract Address (CA) from the Team Lead (0x...): ",
-      );
+      tokenAddress = await askQuestion("Enter the $HEPH token Contract Address (CA) (0x...): ");
     }
     if (!tokenAddress || !tokenAddress.startsWith("0x") || tokenAddress.length !== 42) {
       throw new Error(

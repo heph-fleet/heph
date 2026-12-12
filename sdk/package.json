@@ -65,8 +65,7 @@
     "prepack": "bun run build"
   },
   "dependencies": {
-    "viem": "^2.56.9",
-    "zod": "^3.24.2"
+    "viem": "^2.56.9"
   },
   "devDependencies": {
     "@types/node": "^24.6.0",

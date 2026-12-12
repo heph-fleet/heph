@@ -39,7 +39,7 @@ describe("Hire public text", () => {
     });
   }
 
-  it("carries the label of the brief word for word, on every Hire page", () => {
+  it("carries the required label word for word, on every Hire page", () => {
     expect(HIRE_LABEL).toBe(
       "Escrow held by a HEPH contract. Disputes in this phase are resolved by HEPH's Safe.",
     );

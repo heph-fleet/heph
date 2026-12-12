@@ -46,7 +46,7 @@ describe("release config", () => {
     expect(() => assertValidReleases([{ ...releases[0]!, proofs: [broken] }])).toThrow(/32 bytes/);
   });
 
-  it("avoids claims the brief forbids", () => {
+  it("avoids forbidden claims", () => {
     const text = JSON.stringify(releases).toLowerCase();
     for (const word of ["audited", "trustless", "partnership", "first", "price"]) {
       expect(text).not.toContain(word);

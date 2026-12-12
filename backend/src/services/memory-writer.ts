@@ -230,7 +230,7 @@ export async function appendMemoryRecords(
 
         const enrichedPayload: Record<string, unknown> = { ...item.payload };
 
-        // Correlate SENTINEL_TRIGGER <-> FROZEN via payload.relatedSeq (Brief section 6)
+        // Correlate SENTINEL_TRIGGER <-> FROZEN via payload.relatedSeq
         if (item.type === ANAMNESIS_EVENT_TYPE.FROZEN && enrichedPayload.relatedSeq === undefined) {
           const triggerInBatch = [...inserted]
             .reverse()

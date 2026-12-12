@@ -83,7 +83,6 @@ async function main() {
 
     videoProductionContext: {
       title: "HEPH v1.6 Anamnesis Teaser (30s)",
-      briefDocument: "heph-anamnesis-video-brief.md",
       technicalSpecs: {
         durationSeconds: 30,
         aspectRatios: ["16:9 (1920x1080)", "9:16 (1080x1920)"],

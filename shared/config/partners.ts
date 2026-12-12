@@ -50,7 +50,7 @@ export const PARTNER_CAMPAIGN_CONFIG: PartnerCampaignConfig = {
   tempCodeValidHours: 2,
 };
 
-/** What a reviewer confirms in the video before accepting (brief §3b). */
+/** What a reviewer confirms in the video before accepting. */
 export const PARTNER_REVIEW_ITEMS = [
   { key: "oneTakeNoCuts", label: "1. One continuous take, 2–5 min, no cuts or edits." },
   { key: "tempCodeVisible", label: "2. Temporary code & clock visible at start of video." },

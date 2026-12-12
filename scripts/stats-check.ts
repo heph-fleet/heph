@@ -1,5 +1,5 @@
 /**
- * T1 of the stats brief: compares the figures on /v1/stats with a count made straight from the
+ * T1 of the stats page: compares the figures on /v1/stats with a count made straight from the
  * chain by a different route. Read-only; it needs no key and sends no transaction.
  *
  *   bun scripts/stats-check.ts [api-url]

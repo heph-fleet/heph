@@ -13,7 +13,7 @@ import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IER
  * @title DeployCore
  * @notice Stage 1 deployment script for the core HEPH infrastructure on Mainnet/Testnet.
  *         Deploys MachineRegistry, HephAccountFactory, HephPaymaster, and SurplusSweeper
- *         before the Team Lead launches the $HEPH token on Pons V2.
+ *         before the team launches the $HEPH token on Pons V2.
  */
 contract DeployCore is Script {
     address internal constant DEFAULT_FOUNDRY_SENDER = 0x1804c8AB1F12E6bbf3894d4083f33e07309d1f38;
@@ -104,6 +104,6 @@ contract DeployCore is Script {
 
         vm.stopBroadcast();
         console.log("=== Stage 1 (Core Infrastructure) Deployment Complete ===");
-        console.log("Next step: the Team Lead launches the $HEPH token on Pons V2.");
+        console.log("Next step: the team launches the $HEPH token on Pons V2.");
     }
 }

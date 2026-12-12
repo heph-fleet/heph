@@ -12,7 +12,7 @@ const HASH = /^0x[0-9a-fA-F]{64}$/;
 const ONCHAIN = ["T2", "T3", "T5", "T6", "T7", "T10", "T11", "T12"];
 
 describe("TensorGrid proof data", () => {
-  it("lists the brief's fourteen scenarios once", () => {
+  it("lists the fourteen scenarios once", () => {
     expect(evidence.scenarios.map((s) => s.id)).toEqual(
       Array.from({ length: 14 }, (_, i) => `T${i + 1}`),
     );

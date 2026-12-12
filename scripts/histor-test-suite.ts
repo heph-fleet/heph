@@ -1,5 +1,5 @@
 /**
- * The eight acceptance tests of the HEPH v1.7 "Histor" brief, run against a live API.
+ * The eight acceptance tests of HEPH v1.7 "Histor", run against a live API.
  * It never sends a blockchain transaction. It does write witness statements (including
  * deliberately rejected ones) into the machine's append-only record.
  */
@@ -388,7 +388,7 @@ ${warning}
 - **Witness address:** \`${params.witnessAddress}\`
 - **Result:** ${count("PASS")} PASS · ${count("FAIL")} FAIL · ${count("MANUAL")} MANUAL (needs a human) · ${count("SKIPPED")} SKIPPED
 
-\`MANUAL\` means the automated part succeeded but the brief also requires a human demonstration.
+\`MANUAL\` means the automated part succeeded but a human demonstration is also required.
 It is not a PASS.
 
 | # | Test | Result |

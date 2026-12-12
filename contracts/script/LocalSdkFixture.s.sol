@@ -37,7 +37,7 @@ contract LocalSdkFixture is Script {
     address internal constant ENTRY_POINT = 0x0000000071727De22E5E9d8BAf0edAc6f37da032;
     uint160 internal constant SQRT_PRICE_1_1 = 79228162514264337593543950336; // 2**96
     uint256 internal constant LIQUIDITY = 1e15;
-    int24 internal constant TICK_LOWER = -887220; // kelipatan tickSpacing 60
+    int24 internal constant TICK_LOWER = -887220; // multiple of tickSpacing 60
     int24 internal constant TICK_UPPER = 887220;
 
     struct Fixture {

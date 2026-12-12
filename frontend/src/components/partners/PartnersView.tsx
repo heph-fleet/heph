@@ -781,7 +781,7 @@ export function PartnersView() {
           </div>
         </section>
 
-        {/* 2. REWARD POOL (BUKTI DANA) */}
+        {/* 2. REWARD POOL (PROOF OF FUNDS) */}
         <section
           style={{ marginBottom: 64, borderBottom: "1px solid var(--ln)", paddingBottom: 48 }}
         >

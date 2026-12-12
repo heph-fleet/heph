@@ -519,7 +519,7 @@ async function runFleetProVerification() {
     const allRestored = fleetAfterUnfreeze.data?.data?.every((m: any) => m.frozen === false);
 
     if (allFrozen && allRestored) {
-      console.log(`  ${c.green}✓${c.reset} Mass Kill Switch: All 3 fleet machines serentak FROZEN`);
+      console.log(`  ${c.green}✓${c.reset} Mass Kill Switch: All 3 fleet machines FROZEN at once`);
       console.log(
         `  ${c.green}✓${c.reset} Safety Interlock Gate: Dialog enforced typing 'FREEZE' before action`,
       );

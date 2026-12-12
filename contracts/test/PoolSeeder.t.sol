@@ -112,7 +112,7 @@ contract PoolSeederTest is Test {
         seeder.seed(poolKey, -5999, 6000, int256(1_000e18), payer, recipient);
     }
 
-    function test_Seeder_RevertLiquidityNol() public {
+    function test_Seeder_RevertZeroLiquidity() public {
         vm.expectRevert(PoolSeeder.InvalidLiquidity.selector);
         seeder.seed(poolKey, -6000, 6000, 0, payer, recipient);
     }

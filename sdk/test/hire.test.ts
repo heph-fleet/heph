@@ -34,7 +34,7 @@ describe("Hire EIP-712 golden vectors", () => {
   });
 });
 
-describe("decideToStartWork (review finding F2)", () => {
+describe("decideToStartWork", () => {
   const base = {
     funded: {
       jobSpecHash: h("03"),

@@ -42,7 +42,7 @@ function VaultIcon({ size = 14 }: { size?: number }) {
   );
 }
 
-/** Ambient fleet-rail glyph (illustrative only, not live telemetry — see AGENTS.md §9). */
+/** Ambient fleet-rail glyph (illustrative only, not live telemetry). */
 function DroneIcon({ size = 20 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
@@ -119,7 +119,7 @@ export default function BurnTrackerPage() {
 
   // Embers are spawned only for real burns, so the animation reflects onchain activity.
   // Each spawn also flashes a FLEET RAIL unit and falls from that unit's x position —
-  // ambient/illustrative only (AGENTS.md §9): the rail is not wired to real fleet telemetry.
+  // ambient/illustrative only: the rail is not wired to real fleet telemetry.
   useEffect(() => {
     if (!data) return;
     const fresh = data.recentBurns.filter((b) => !stateRef.current.seenBurnIds.has(b.id));

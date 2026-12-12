@@ -12,7 +12,7 @@ const HASH = /^0x[0-9a-fA-F]{64}$/;
 const ONCHAIN = ["L2", "L5", "L9", "L10", "L11"];
 
 describe("OffRouter proof data", () => {
-  it("lists the brief's twelve scenarios once", () => {
+  it("lists the twelve scenarios once", () => {
     expect(evidence.scenarios.map((s) => s.id)).toEqual(
       Array.from({ length: 12 }, (_, i) => `L${i + 1}`),
     );

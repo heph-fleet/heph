@@ -585,7 +585,7 @@ const VIDEO_URL =
   /^https:\/\/(www\.)?(youtube\.com|youtu\.be|drive\.google\.com|x\.com|twitter\.com)\/\S+$/;
 const HASH = /^0x[0-9a-fA-F]{64}$/;
 
-/** Every field of brief §4, with a message the participant can act on. */
+/** Every submission field, with a message the participant can act on. */
 export function validatePartnerInput(data: PartnerSubmissionInput): void {
   const fail = (message: string) => {
     throw new PartnerError("INVALID_INPUT", message);

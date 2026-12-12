@@ -16,36 +16,37 @@
     "url": "git+https://github.com/heph-fleet/anamnesis-verifier.git"
   },
   "type": "module",
-  "main": "./src/index.ts",
+  "main": "./dist/index.js",
   "types": "./src/index.ts",
   "bin": {
     "anamnesis": "./dist/cli.js"
   },
   "exports": {
     ".": {
+      "bun": "./src/index.ts",
       "types": "./src/index.ts",
-      "import": "./src/index.ts",
-      "default": "./src/index.ts"
+      "default": "./dist/index.js"
     },
     "./crypto": {
+      "bun": "./src/crypto.ts",
       "types": "./src/crypto.ts",
-      "import": "./src/crypto.ts",
-      "default": "./src/crypto.ts"
+      "default": "./dist/crypto.js"
     },
     "./types": {
+      "bun": "./src/types.ts",
       "types": "./src/types.ts",
-      "import": "./src/types.ts",
-      "default": "./src/types.ts"
+      "default": "./dist/types.js"
     },
     "./verify": {
+      "bun": "./src/verify.ts",
       "types": "./src/verify.ts",
-      "import": "./src/verify.ts",
-      "default": "./src/verify.ts"
+      "default": "./dist/verify.js"
     },
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
+    "src",
     "README.md",
     "LICENSE"
   ],

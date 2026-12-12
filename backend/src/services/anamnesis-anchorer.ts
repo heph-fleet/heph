@@ -24,7 +24,7 @@ import {
 } from "./memory-writer";
 
 const DEFAULT_ANVIL_PK = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
-const CHALLENGE_PERIOD_SECONDS = 6 * 86_400 + 8 * 3_600; // ~6 days 8 hours (Brief section 5.6)
+const CHALLENGE_PERIOD_SECONDS = 6 * 86_400 + 8 * 3_600; // ~6 days 8 hours
 const LOW_ETH_ALERT_THRESHOLD_WEI = 5_000_000_000_000_000n; // 0.005 ETH
 
 export interface UnanchoredRecordRow {
@@ -237,7 +237,7 @@ export async function runAnchorCycle(params: {
   const maxRetries = params.maxRetries ?? 3;
   const retryBaseDelayMs = params.retryBaseDelayMs ?? 2_000;
 
-  // Low ETH balance monitoring for anchorer wallet (Brief section 10)
+  // Low ETH balance monitoring for anchorer wallet
   if (params.submitter.getAnchorerBalanceWei) {
     try {
       const bal = await params.submitter.getAnchorerBalanceWei();
@@ -388,7 +388,7 @@ export async function advanceEpochFinality(params: {
 
 /**
  * Continuous chain integrity monitor verifying every tracked machine has no `seq` gaps or broken `prevHash`.
- * Emits high-priority alert if tampering/corruption is detected (Brief section 10).
+ * Emits high-priority alert if tampering/corruption is detected.
  */
 export async function runChainIntegritySweep(params: {
   writerStore: MemoryWriterStore;

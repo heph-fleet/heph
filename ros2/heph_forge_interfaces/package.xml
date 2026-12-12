@@ -4,7 +4,7 @@
   <name>heph_forge_interfaces</name>
   <version>0.1.0</version>
   <description>ROS2 service and message interfaces for the HEPH Forge autonomous machine finance node</description>
-  <maintainer email="dev@heph.io">HEPH Robotics Engineering</maintainer>
+  <maintainer email="forge@hephfleet.tech">HEPH Robotics Engineering</maintainer>
   <license>MIT</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>

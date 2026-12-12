@@ -44,7 +44,7 @@ describe("bazaar config", () => {
   });
 });
 
-describe("public wording (brief section 13)", () => {
+describe("public wording", () => {
   const files = [
     "shared/bazaar.ts",
     "frontend/src/lib/bazaar.ts",
@@ -58,7 +58,7 @@ describe("public wording (brief section 13)", () => {
     "frontend/src/components/bazaar/BazaarVendorSettings.tsx",
   ];
 
-  it("uses none of the claims the brief forbids", () => {
+  it("uses none of the forbidden claims", () => {
     const banned = /\b(partners?|trustless|audited|guaranteed|APY|yield)\b|first marketplace/i;
     expect("Our trusted partners").toMatch(banned);
     expect("A trustless market").toMatch(banned);

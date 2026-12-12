@@ -1,6 +1,6 @@
 /**
- * The TensorGrid receipt record must never carry the job's own input or output, per
- * `heph-tensorgrid-brief.md` §4 item E — only the receipt hash, the anchor tx, the job id, the
+ * The TensorGrid receipt record must never carry the job's own input or output: only the receipt
+ * hash, the anchor tx, the job id, the
  * time, and the attesting relayer.
  */
 import { describe, expect, it } from "bun:test";

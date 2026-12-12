@@ -3,7 +3,7 @@
  * mainnet: a scenario counts as passed only with a transaction or an observed result, and
  * `test/tensorgrid-evidence.test.ts` refuses anything else.
  *
- * This is the "TensorGrid → LIVE" brief's trial (10 Dec 2026, `heph-tensorgrid-brief.md`), run
+ * This is the "TensorGrid → LIVE" trial (10 Dec 2026), run
  * with the Bazaar machine account paying from its own funds.
  */
 
@@ -12,7 +12,7 @@ export type ScenarioStatus = "not_run" | "passed" | "failed";
 export interface Scenario {
   id: string;
   title: string;
-  /** What the brief expects. */
+  /** What should happen. */
   expected: string;
   status: ScenarioStatus;
   optional?: boolean;
@@ -73,7 +73,7 @@ export const TENSORGRID_EVIDENCE: TensorGridEvidence = {
       ),
       status: "passed",
       observed:
-        "pay_to and the network confirmed live via the public, unauthenticated GET /api/v1/health: pay_to 0x787b6dDE608ce1AF50789b39825234E398715b51, chain_id 4663, asset USDG — matches the brief and HEPH's own SSOT for the USDG address. The relayer address (0x893D3cC53d2Ab9B96Ab638Be1125DB0c0158FCe7) was cross-checked against the sender of both real anchor transactions below (T7, T12), rather than looked up separately in Blockscout's UI.",
+        "pay_to and the network confirmed live via the public, unauthenticated GET /api/v1/health: pay_to 0x787b6dDE608ce1AF50789b39825234E398715b51, chain_id 4663, asset USDG — matches the expected values and HEPH's own SSOT for the USDG address. The relayer address (0x893D3cC53d2Ab9B96Ab638Be1125DB0c0158FCe7) was cross-checked against the sender of both real anchor transactions below (T7, T12), rather than looked up separately in Blockscout's UI.",
     },
     {
       ...planned(
@@ -112,7 +112,7 @@ export const TENSORGRID_EVIDENCE: TensorGridEvidence = {
       status: "passed",
       txHash: "0xd590a53dc84f0178eadc176bb409493bf77defb3dcc7b1da3c1653b75d093344",
       observed:
-        "0.02 USDG transferred over a real ERC-4337 UserOperation (brief suggested 0.05; see Changes from the brief). Credits were attributed to the sending account automatically, confirmed by a status check, with no separate claim needed.",
+        "0.02 USDG transferred over a real ERC-4337 UserOperation (0.05 was planned; see the changes listed on this page). Credits were attributed to the sending account automatically, confirmed by a status check, with no separate claim needed.",
     },
     {
       ...planned(
@@ -140,7 +140,7 @@ export const TENSORGRID_EVIDENCE: TensorGridEvidence = {
       ),
       status: "passed",
       observed:
-        "The receipt leaf (0x4e9abb2eeb575f044f2739bdfc06774d804bc90640f6b1a8e35e2a98e78bf831) was found in the anchor transaction's calldata (0x54475231 + leaf), matching exactly. HEPH's own /receipt route recorded this as a VENDOR_RECEIPT Anamnesis event. The first live record (for this job) was found to also carry the job's own output, against brief §4 item E — a real bug, fixed in the code for every record after it, and the already-written record has since been crypto-shredded (see Changes from the brief).",
+        "The receipt leaf (0x4e9abb2eeb575f044f2739bdfc06774d804bc90640f6b1a8e35e2a98e78bf831) was found in the anchor transaction's calldata (0x54475231 + leaf), matching exactly. HEPH's own /receipt route recorded this as a VENDOR_RECEIPT Anamnesis event. The first live record (for this job) was found to also carry the job's own output, against the rule that this record holds no job input or output — a real bug, fixed in the code for every record after it, and the already-written record has since been crypto-shredded (see the changes listed on this page).",
     },
     {
       ...planned(
@@ -195,7 +195,7 @@ export const TENSORGRID_EVIDENCE: TensorGridEvidence = {
         true,
       ),
       status: "not_run",
-      note: "Requested (POST /api/v1/account/withdrawals, amount_usdc 0.0156, the full balance) and accepted — withdrawal id wd_HY1AmUUVsk8, state \"pending\", to the machine's own account. TensorGrid processes withdrawals in roughly 24 hours, so the brief's exact success condition (a refund transaction) has not landed onchain yet at the time this was written; kept as not_run until that transaction is confirmed, rather than counted as passed on the strength of the request alone.",
+      note: 'Requested (POST /api/v1/account/withdrawals, amount_usdc 0.0156, the full balance) and accepted — withdrawal id wd_HY1AmUUVsk8, state "pending", to the machine\'s own account. TensorGrid processes withdrawals in roughly 24 hours, so the exact success condition (a refund transaction) has not landed onchain yet at the time this was written; kept as not_run until that transaction is confirmed, rather than counted as passed on the strength of the request alone.',
     },
   ],
   receipt: {
@@ -249,7 +249,7 @@ export function limitations(evidence: TensorGridEvidence): string[] {
   ];
   if (!evidence.receipt) list.push("No mainnet receipt is shown yet.");
   list.push(
-    "T14 (refund of remaining credits, optional) was requested and accepted by TensorGrid, but its refund transaction had not landed onchain at the time this was written — TensorGrid processes withdrawals in roughly 24 hours. See Changes from the brief.",
+    "T14 (refund of remaining credits, optional) was requested and accepted by TensorGrid, but its refund transaction had not landed onchain at the time this was written — TensorGrid processes withdrawals in roughly 24 hours. See the changes listed on this page.",
   );
   list.push(
     "The account contract was reviewed by its authors only. It has not been independently audited.",
@@ -257,10 +257,10 @@ export function limitations(evidence: TensorGridEvidence): string[] {
   return list;
 }
 
-/** Where this trial differs from its brief. */
+/** Where this trial differs from the plan. */
 export const CHANGES_FROM_BRIEF = [
-  "The funding transfer (T5) used 0.02 USDG, not the 0.05 USDG the brief suggested — both are well within every cap, and the amount makes no difference to what the test proves.",
-  "T2 was run with a reversible stand-in rather than the brief's exact setup: the vendor was already registered on-chain before this scenario was checked against the brief's exact text, so instead of reverting the whole registration, only the recipient's mapping (setVendorRecipient) was toggled off, the payment attempt refused (RecipientNotAllowed), and the mapping toggled back on.",
-  "T14 (refund, optional in the brief) was run — the withdrawal request was accepted — but TensorGrid processes it in roughly 24 hours, so the transaction itself had not been confirmed at the time this was written.",
-  "The VENDOR_RECEIPT record written for the first job carried the job's own output (its answer and raw measurement counts), against brief §4 item E's explicit 'no input or output' rule. Found on a careful re-read of the brief, not by the original implementation review. Fixed in the code for every record after it; the one already written was crypto-shredded (its payload erased, hash chain left intact) once a corrected, safe way to do so was built and run.",
+  "The funding transfer (T5) used 0.02 USDG, not the 0.05 USDG originally planned — both are well within every cap, and the amount makes no difference to what the test proves.",
+  "T2 was run with a reversible stand-in rather than the exact planned setup: the vendor was already registered on-chain before this scenario was checked against its exact wording, so instead of reverting the whole registration, only the recipient's mapping (setVendorRecipient) was toggled off, the payment attempt refused (RecipientNotAllowed), and the mapping toggled back on.",
+  "T14 (refund, optional) was run — the withdrawal request was accepted — but TensorGrid processes it in roughly 24 hours, so the transaction itself had not been confirmed at the time this was written.",
+  "The VENDOR_RECEIPT record written for the first job carried the job's own output (its answer and raw measurement counts), against the explicit 'no input or output' rule for that record. Found on a careful re-read of the requirements, not by the original implementation review. Fixed in the code for every record after it; the one already written was crypto-shredded (its payload erased, hash chain left intact) once a corrected, safe way to do so was built and run.",
 ];

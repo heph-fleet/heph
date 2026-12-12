@@ -42,7 +42,7 @@ export interface ThemeMeta {
   value: Theme;
   label: string;
   lore: string;
-  /** Tiga dot preview: [bg, ink, accent]. */
+  /** Three preview dots: [bg, ink, accent]. */
   dots: [string, string, string];
   dark: boolean;
 }

@@ -140,7 +140,7 @@ export function createMemoryRoute(deps?: {
 
   /**
    * GET /v1/memory/:machineId/export
-   * Operator-authenticated JSONL + cryptographic proof export (SIWE required per Brief section 7).
+   * Operator-authenticated JSONL + cryptographic proof export (SIWE required).
    */
   route.get("/:machineId/export", async (c) => {
     const operator = getAuthenticatedOperator(c);

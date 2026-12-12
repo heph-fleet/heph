@@ -81,7 +81,7 @@ export type WorkDecision =
  * Whether a provider should start a funded job. The buyer chooses `expectedResultHash` alone, so a
  * buyer could pick a hash that no honest result will match, take the result off-chain, and claim
  * the refund. A provider therefore computes the hash of the result it would deliver, from the job
- * spec, and starts only when it equals what the buyer committed to (review finding F2).
+ * spec, and starts only when it equals what the buyer committed to.
  *
  * `computedResultHash` must come from the provider's own deterministic computation of the spec,
  * never from the buyer.

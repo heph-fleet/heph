@@ -16,7 +16,7 @@ import {SurplusSweeper} from "../src/SurplusSweeper.sol";
  *         - CreatorFeeSplitter (30% Burn / 70% Creator Treasury)
  *         - HephStake (Operator Staking Tier Gold & Slashing)
  *         - SurplusSweeper (Automated USDG revenue sweeping)
- *         - Konfigurasi relasi MachineRegistry.setStakeContract()
+ *         - Wires MachineRegistry.setStakeContract()
  */
 contract DeployExtensions is Script {
     struct ExtensionParams {

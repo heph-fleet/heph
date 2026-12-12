@@ -5,7 +5,7 @@
  * Dark Brutalist Molten Core interactive terminal runner for Texel Operational Demo Recording:
  * - Implements Scenes 1 through 5 / Scenarios E1 through E5
  * - Selectable by numeric menu [1] - [9]
- * - Strictly compliant with heph-texel-usage-brief.md (Zero secret leak, stealth compliance)
+ * - Never prints secrets
  */
 
 import readline from "node:readline";

@@ -3,7 +3,7 @@
  * mainnet: a scenario counts as passed only with a transaction or an observed result, and
  * `test/offrouter-evidence.test.ts` refuses anything else.
  *
- * This is the "OffRouter → LIVE" brief's trial (10 Dec 2026, `heph-offrouter-live-brief.md`),
+ * This is the "OffRouter → LIVE" trial (10 Dec 2026),
  * run with the Bazaar machine account paying from its own funds — not the earlier POC trial,
  * which used an operator-wallet x402 purchase and is documented separately.
  */
@@ -13,7 +13,7 @@ export type ScenarioStatus = "not_run" | "passed" | "failed";
 export interface Scenario {
   id: string;
   title: string;
-  /** What the brief expects. */
+  /** What should happen. */
   expected: string;
   status: ScenarioStatus;
   optional?: boolean;
@@ -109,7 +109,7 @@ export const OFFROUTER_EVIDENCE: OffRouterEvidence = {
       ),
       status: "passed",
       observed:
-        "A paid, encrypted call to gemma-4-31b answered honestly from a synthetic test image (no real photo). The receipt's signature is valid. Its request and response hashes do not match a reconstruction of the question or answer: investigated down to the simplest possible case (an unencrypted, text-only call to a different model), which fails identically, so this is not a bug in HEPH's own code. OffRouter's public documentation does not specify the exact bytes it hashes; reported as required by the brief rather than claimed fixed.",
+        "A paid, encrypted call to gemma-4-31b answered honestly from a synthetic test image (no real photo). The receipt's signature is valid. Its request and response hashes do not match a reconstruction of the question or answer: investigated down to the simplest possible case (an unencrypted, text-only call to a different model), which fails identically, so this is not a bug in HEPH's own code. OffRouter's public documentation does not specify the exact bytes it hashes; reported as it is rather than claimed fixed.",
     },
     {
       ...planned("L7", "Receipt altered by one character", "INVALID, not recorded as valid"),
@@ -239,8 +239,8 @@ export function limitations(evidence: OffRouterEvidence): string[] {
   return list;
 }
 
-/** Where this trial differs from its brief. */
+/** Where this trial differs from the plan. */
 export const CHANGES_FROM_BRIEF = [
-  "OffRouter checks the sign-in (ERC-1271) signature on Arc Mainnet, not on Robinhood Chain, the account's home chain; the brief did not anticipate this, so the account was redeployed on Arc at the identical CREATE2 address to sign in at all.",
+  "OffRouter checks the sign-in (ERC-1271) signature on Arc Mainnet, not on Robinhood Chain, the account's home chain; this was not anticipated, so the account was redeployed on Arc at the identical CREATE2 address to sign in at all.",
   "The request/response hash mismatch (L6) was investigated down to the simplest possible case: an unencrypted, text-only call to a different model (Locksley) fails the same way, which rules out a bug in HEPH's own request/response reconstruction. OffRouter's public documentation does not say what exact bytes its receipt hashes cover, so this could not be resolved without their cooperation, which this trial does not seek.",
 ];
