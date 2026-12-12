@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
 import app from "../src/app";
-import { pool } from "../src/db/connection";
+import { ensureSchemas, pool } from "../src/db/connection";
 import { createSignedSessionToken } from "../src/routes/auth";
 
 describe("Campaign API Routes (/v1/campaign)", () => {
@@ -17,6 +17,7 @@ describe("Campaign API Routes (/v1/campaign)", () => {
     process.env.ADMIN_API_KEY = ADMIN_KEY;
     process.env.HEPH_ADMIN_WALLETS = TEAM_WALLET;
     try {
+      await ensureSchemas();
       await pool.query('DELETE FROM "app".campaign_submissions');
     } catch {}
   });
