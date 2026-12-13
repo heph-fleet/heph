@@ -73,7 +73,16 @@ export default async function BazaarPage({
                 <span className={styles.chip}>{vendor.status}</span>
               </div>
               <div className={styles.tileBody}>
-                <h3 className={styles.contractName}>{vendor.name}</h3>
+                <div className={styles.vendorNameRow}>
+                  {vendor.logoApproved && vendor.logo ? (
+                    <img
+                      src={vendor.logo}
+                      alt={`${vendor.name} logo`}
+                      className={styles.vendorLogo}
+                    />
+                  ) : null}
+                  <h3 className={styles.contractName}>{vendor.name}</h3>
+                </div>
                 <p>{vendor.description}</p>
                 <span className="cap">
                   Machine purchases: {stats?.[vendor.id]?.purchases ?? "unavailable"}

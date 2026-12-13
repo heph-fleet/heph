@@ -344,6 +344,32 @@ a:hover .name {
   overflow-wrap: anywhere;
 }
 
+.vendorNameRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vendorLogo {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  object-fit: cover;
+  border: 1px solid var(--ln);
+  background: var(--bg-card);
+}
+
+.vendorLogoLarge {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  object-fit: cover;
+  border: 1px solid var(--ln-strong);
+  background: var(--bg-card);
+}
+
 .metrics {
   display: grid;
   grid-template-columns: 1fr 1fr;

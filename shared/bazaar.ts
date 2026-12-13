@@ -36,6 +36,8 @@ export interface Vendor {
   status: ListingStatus;
   proofTxs: string[];
   logoApproved: boolean;
+  /** Path under /public, shown only when logoApproved is true. */
+  logo?: string;
   termsUrl?: string;
   /** The vendor returns receipts signed by its enclave, which HEPH verifies. */
   signsReceipts?: boolean;
@@ -66,9 +68,10 @@ export const vendors: Vendor[] = [
     description: "Voice and GPU services, paid with USDG credits.",
     payAddresses: addressesOf("texel"),
     payMode: "TOPUP_CONTRACT",
-    status: "TESTING",
+    status: "LIVE",
     proofTxs: ["0xf2f367d7018a30375173a70df4faa8d76127f43f2c00c26562909d75cbec6f05"],
-    logoApproved: false,
+    logoApproved: true,
+    logo: "/brand/vendors/texel.jpg",
     // Stopping a Texel key needs the account's sign-in session, which HEPH does not keep.
     stopKeyApi: false,
   },
@@ -79,9 +82,10 @@ export const vendors: Vendor[] = [
     description: "Private inference with receipts signed inside the enclave.",
     payAddresses: addressesOf("offrouter"),
     payMode: "TOPUP_CONTRACT",
-    status: "TESTING",
-    proofTxs: [],
-    logoApproved: false,
+    status: "LIVE",
+    proofTxs: ["0x5152856ce1063e246340bbbdcdb2d9825f15d736ad628fbf7f9698625ba52144"],
+    logoApproved: true,
+    logo: "/brand/vendors/offrouter.jpg",
     stopKeyApi: true,
     signsReceipts: true,
   },
@@ -94,9 +98,10 @@ export const vendors: Vendor[] = [
       "GPU, AI model and quantum jobs, paid in USDG; every receipt's hash is anchored onchain and can be recomputed independently.",
     payAddresses: addressesOf("tensorgrid"),
     payMode: "TOPUP_CONTRACT",
-    status: "TESTING",
-    proofTxs: [],
-    logoApproved: false,
+    status: "LIVE",
+    proofTxs: ["0xd590a53dc84f0178eadc176bb409493bf77defb3dcc7b1da3c1653b75d093344"],
+    logoApproved: true,
+    logo: "/brand/vendors/tensorgrid.jpg",
     // TensorGrid reads the machine registry's freeze status itself before every spend from
     // credits; HEPH does not push a stop call the way it does for OffRouter.
     stopKeyApi: false,
@@ -112,8 +117,8 @@ export const listings: Listing[] = [
     price: "Paid from Texel credits, at the vendor's listed rate.",
     minTopup: "0.01 USDG",
     category: "voice",
-    status: "TESTING",
-    proofTxs: [],
+    status: "LIVE",
+    proofTxs: ["0xf2f367d7018a30375173a70df4faa8d76127f43f2c00c26562909d75cbec6f05"],
   },
   {
     vendorId: "offrouter",
@@ -122,8 +127,8 @@ export const listings: Listing[] = [
     whatRobotGets: "An answer from a model in an enclave, with a signed receipt.",
     price: "Paid from OffRouter credit, at the vendor's listed rate.",
     category: "inference",
-    status: "TESTING",
-    proofTxs: [],
+    status: "LIVE",
+    proofTxs: ["0x5152856ce1063e246340bbbdcdb2d9825f15d736ad628fbf7f9698625ba52144"],
   },
   {
     vendorId: "tensorgrid",
@@ -134,8 +139,8 @@ export const listings: Listing[] = [
     price: "0.0022 USDG per draw (simulator backend), paid from TensorGrid credit.",
     minTopup: "0.01 USDG",
     category: "compute",
-    status: "TESTING",
-    proofTxs: [],
+    status: "LIVE",
+    proofTxs: ["0xd590a53dc84f0178eadc176bb409493bf77defb3dcc7b1da3c1653b75d093344"],
   },
 ];
 

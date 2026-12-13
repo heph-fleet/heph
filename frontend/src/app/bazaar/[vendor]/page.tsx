@@ -23,6 +23,14 @@ export default async function VendorPage({ params }: { params: Promise<{ vendor:
   return (
     <main id="v-bazaar-vendor" className="view on">
       <div className="wrap page">
+        {vendor.logoApproved && vendor.logo ? (
+          <img
+            src={vendor.logo}
+            alt={`${vendor.name} logo`}
+            className={styles.vendorLogoLarge}
+            style={{ marginBottom: "12px" }}
+          />
+        ) : null}
         <PageHeader
           eyebrow={`Bazaar · ${vendor.status}`}
           title={vendor.name}

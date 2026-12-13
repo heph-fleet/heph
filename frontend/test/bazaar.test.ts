@@ -18,7 +18,9 @@ describe("bazaar config", () => {
   it("refuses LIVE without a proof transaction (Z9)", () => {
     expect(() => check({ status: "LIVE", proofTxs: [] })).toThrow(/LIVE without a proof/);
     expect(() => check({}, { status: "LIVE", proofTxs: [] })).toThrow(/LIVE without a proof/);
-    expect(() => check({}, { status: "LIVE", proofTxs: [tx] })).toThrow(/vendor is not/);
+    expect(() => check({ status: "TESTING" }, { status: "LIVE", proofTxs: [tx] })).toThrow(
+      /vendor is not/,
+    );
     expect(() =>
       check({ status: "LIVE", proofTxs: [tx] }, { status: "LIVE", proofTxs: [tx] }),
     ).not.toThrow();
