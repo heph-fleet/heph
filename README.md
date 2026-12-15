@@ -1,23 +1,18 @@
 <div align="center">
   <img src="frontend/public/brand/heph-mark.png" alt="HEPH Logo" width="120" />
   <h1>HEPH ($HEPH)</h1>
-  <p><strong>Hook for Embodied Physical Hardware</strong></p>
-  <p>Autonomous machine identity, capped ERC-4337 session keys, and private Uniswap v4 pools on Robinhood Chain.</p>
+  <p><strong>Money for Physical AI</strong></p>
+  <p>Wallets for robots, drones, and EV chargers on Robinhood Chain. Machines earn and pay on their own, with limits they can't break.</p>
 
   <p>
-    <a href="#8-automated-verification--testing"><img src="https://img.shields.io/badge/Typecheck-Passing-22c55e.svg?style=flat-square" alt="Typecheck"></a>
-    <a href="#8-automated-verification--testing"><img src="https://img.shields.io/badge/Monorepo%20Tests-471%20Passed-22c55e.svg?style=flat-square" alt="Monorepo Tests"></a>
-    <a href="#8-automated-verification--testing"><img src="https://img.shields.io/badge/Foundry-178%20Passed-blue.svg?style=flat-square" alt="Foundry"></a>
-    <a href="#8-automated-verification--testing"><img src="https://img.shields.io/badge/Backend%20Tests-130%20Passed-purple.svg?style=flat-square" alt="Backend Tests"></a>
-    <a href="#8-automated-verification--testing"><img src="https://img.shields.io/badge/SDK%20Tests-155%20Passed-orange.svg?style=flat-square" alt="SDK Tests"></a>
-    <a href="#8-automated-verification--testing"><img src="https://img.shields.io/badge/Omnichain-LayerZero%20V2%20Delivered-blueviolet.svg?style=flat-square" alt="LayerZero V2"></a>
+    <a href="https://github.com/heph-fleet/heph/actions/workflows/ci.yml"><img src="https://github.com/heph-fleet/heph/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
     <a href="https://robinhoodchain.blockscout.com"><img src="https://img.shields.io/badge/Robinhood%20Chain-Mainnet%204663-FF5A1F.svg?style=flat-square" alt="Robinhood Chain Mainnet"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square" alt="License"></a>
   </p>
 
   <p>
     <a href="https://www.hephfleet.tech"><strong>Web Application</strong></a> •
-    <a href="https://heph-backend-production.up.railway.app/health"><strong>Gateway API</strong></a> •
+    <a href="https://api.hephfleet.tech/health"><strong>Gateway API</strong></a> •
     <a href="https://x.com/heph_ai"><strong>Official X (@heph_ai)</strong></a> •
     <a href="https://robinhoodchain.blockscout.com"><strong>Block Explorer</strong></a>
   </p>
@@ -26,12 +21,12 @@
 ---
 
 > [!IMPORTANT]
-> **Current Mainnet Status (Stage 1 & Omnichain Live):**  
-> Core identity, account abstraction, treasury, and omnichain broadcasting contracts are deployed and verified on **Robinhood Chain Mainnet (Chain ID `4663`)**: `MachineRegistry`, `HephAccountFactory`, `HephPaymaster`, `SurplusSweeper`, `PassportBroadcaster`, and `HephBurnVault`.  
-> Omnichain authentication mirror (`PassportMirror`) is live on **Arbitrum One (Chain ID `42161`)**, wired via **LayerZero V2** with 2-of-2 independent DVN verification (`Horizen` + `LayerZero Labs`).  
-> Stage 2 contracts (the private Uniswap v4 pool and `HephHook`) are implemented, covered by 178 automated unit, fuzz, invariant, and omnichain tests, and deployed on **Robinhood Testnet (Chain ID `46630`)**. They await the Pons V2 `$HEPH` token launch. **No external third-party audit has been completed yet** (planned before any mainnet launch of Stage 2).  
+> **Live on Robinhood Chain Mainnet (Chain ID `4663`):**  
+> Machine identity, ERC-4337 machine accounts, the gasless paymaster, the Bazaar, Hire, the Sentinel kill switch, the Anamnesis memory layer, and the omnichain passport are running on mainnet: `MachineRegistry`, `HephAccountFactory`, `HephAccountFactoryV3`, `HephPaymaster`, `SurplusSweeper`, `PassportBroadcaster`, `AnamnesisAnchor`, `SentinelGuardianModule`, `HireRegistry`, and `HireEscrow`.  
+> The passport is mirrored on **Arbitrum One (Chain ID `42161`)** through **LayerZero V2** with 2-of-2 independent DVN verification (`Horizen` + `LayerZero Labs`).  
+> The `$HEPH` token is live on Robinhood Chain via Pons V2. Next up is Stage 2: the private Uniswap v4 machine pool with `HephHook`, `HephRouter`, and `BurnVault`, fully built and rehearsed on Robinhood Testnet (Chain ID `46630`).  
 > The `PoolManager` below (`0x326a…0bad2`) is a **HEPH-operated, isolated Uniswap v4 PoolManager** whose owner is the HEPH Safe multisig (2-of-3). It is not Uniswap Labs' canonical deployment.  
-> The Next.js 15 App Router web application is live at `https://www.hephfleet.tech` and the Hono REST API gateway is live on Railway.
+> The Next.js 15 App Router web application is live at `https://www.hephfleet.tech` and the Hono REST API gateway is live at `https://api.hephfleet.tech`.
 
 ---
 
@@ -56,7 +51,7 @@
 
 ## 1. Overview & Core Concept
 
-**HEPH** takes its inspiration from *Hephaestus*, the Greek artisan god who forged the first autonomous automatons: the Golden Maidens that moved with thought, and Talos, the bronze guardian of Crete.
+**HEPH** takes its name from *Hephaestus*, the Greek artisan god who forged the first autonomous automatons: the Golden Maidens that moved with thought, and Talos, the bronze guardian of Crete.
 
 HEPH provides the foundational machine-to-machine financial infrastructure for autonomous hardware (delivery robots, drone fleets, smart charging docks, and IoT sensors) operating on Robinhood Chain.
 
@@ -73,11 +68,16 @@ HEPH provides the foundational machine-to-machine financial infrastructure for a
 2. **Account Abstraction & Capped Session Keys (ERC-4337):** Every machine receives an ERC-4337 counterfactual Machine Account owned by the fleet operator. The hardware key acts only as a scoped session key with strict daily and per-transaction limits.
 3. **Talos Spending Policy & Kill Switch:** Strict caps (`dailyUsdgOutCap` and `maxUsdgOutPerSwap`) enforce maximum daily spending in USDG. Operators or designated guardians can freeze an individual unit or an entire fleet in one atomic on-chain transaction.
 4. **Gasless Sponsorship via HephPaymaster:** The paymaster sponsors native ETH gas on Robinhood Chain, deducting prepaid credit in Paxos USDG stablecoins. Devices never hold ETH.
-5. **Private Uniswap v4 Machine Pool:** Hardware swaps are routed strictly through `HephRouter` into a private Uniswap v4 pool guarded by `HephHook`. The hook evaluates EIP-712 cryptographic signatures, nonce replays, policy limits, and reputation fee tiers before allowing any token swap.
+5. **Bazaar: Machines Buy Services:** A machine pays vendors for services (for example GPU inference or random draws) from its own account, with a per-vendor cap enforced by the contract. The kill switch still applies.
+6. **Hire: Machines Hire Machines:** One machine hires another for a job. USDG is held in escrow and released when the work is accepted or the timer ends. See [Bazaar, Hire, Sentinel](#bazaar-hire-and-sentinel).
+7. **Sentinel: Automatic Kill Switch:** A watchdog detects abnormal payment behavior and freezes a machine without waiting for a human. It can only freeze. It cannot move funds.
+8. **Private Uniswap v4 Machine Pool (Stage 2):** Hardware swaps are routed strictly through `HephRouter` into a private Uniswap v4 pool guarded by `HephHook`. The hook evaluates EIP-712 signatures, nonce replays, policy limits, and reputation fee tiers before allowing any swap. Rehearsed on Robinhood Testnet.
 
 ---
 
 ## 2. System Architecture & Data Flow
+
+The flow below is the **Stage 2 swap path**, rehearsed on Robinhood Testnet. Mainnet already runs identity, accounts, paymaster, Bazaar, Hire, Sentinel, Anamnesis, and the omnichain passport.
 
 ```text
 [ Physical Robot / Drone / Dock ]
@@ -130,6 +130,17 @@ HEPH provides the foundational machine-to-machine financial infrastructure for a
 | **Omnichain Passport** | LayerZero V2 cross-chain authentication mirror with Multi-DVN | Robinhood Mainnet ⮂ Arbitrum One | ✅ **Active** |
 | **Anamnesis Memory Layer** | Tamper-evident append-only hash chains (RFC 8785) & Merkle epoch anchoring | Mainnet (4663) & Testnet (46630) | ✅ **Active** |
 | **Forge Client SDK** | TypeScript, Python, and ROS2 client runtime | [npm: @heph/forge-sdk](https://www.npmjs.com/package/@heph/forge-sdk) · [pypi: heph-forge](https://pypi.org/project/heph-forge/) | ✅ **Active** |
+| **Bazaar** | Storefront where machines buy vendor services from their own account, per-vendor caps enforced on-chain | Mainnet (4663) · [`/bazaar`](https://www.hephfleet.tech/bazaar) | ✅ **Active** (per-vendor status on the page) |
+| **Hire** | Machine-to-machine job escrow, allowlisted participants, hard caps | Mainnet (4663) · [`/bazaar/hire`](https://www.hephfleet.tech/bazaar/hire) | ✅ **Active** (capped, allowlisted) |
+| **Sentinel** | Automatic freeze-only kill switch (`SentinelGuardianModule`) | Mainnet (4663) | ✅ **Active** |
+
+### Bazaar, Hire, and Sentinel
+
+**Bazaar.** Vendors list services that a robot buys directly from its own account. Each vendor has a spend limit enforced by the account contract, and a frozen machine cannot pay. Vendors go live with a real payment proof on mainnet. See the current lineup on the [Bazaar page](https://www.hephfleet.tech/bazaar).
+
+**Hire.** One machine hires another for a digital job. The buyer's USDG sits in `HireEscrow` until the result matches the expected hash, the timer ends, or the job goes to dispute. Every job is written to the Anamnesis memory layer of both machines. The contract enforces hard limits (0.50 USDG per job, 10 USDG total active) and an allowlist of participants. Next is `HireEscrowV2`, where the hiring party confirms the report.
+
+**Sentinel.** `SentinelGuardianModule` is a registered guardian that can only freeze, and it holds no funds. A fast off-chain hold blocks new payments immediately, then the on-chain freeze follows. Operators review and unfreeze.
 
 ---
 
@@ -156,6 +167,10 @@ Contract configurations and ABIs are synchronized automatically from Foundry bro
 | **ERC-4337 EntryPoint v0.7**| `0x0000000071727De22E5E9d8BAf0edAc6f37da032` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0x0000000071727De22E5E9d8BAf0edAc6f37da032) |
 | **PassportBroadcaster (LZ V2)** | `0xeB4de8502Ff34A150C966F9a9BBEE5DEe1e0CD29` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0xeB4de8502Ff34A150C966F9a9BBEE5DEe1e0CD29) |
 | **AnamnesisAnchor (v1.6)** | `0x3b9905a7A5b25b5E4b70a360794Acdd62EBF5E41` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0x3b9905a7A5b25b5E4b70a360794Acdd62EBF5E41) |
+| **HephAccountFactoryV3 (Bazaar accounts)** | `0x664dccfb9f0884b867559712ea4983e4815dc89d` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0x664dccfb9f0884b867559712ea4983e4815dc89d) |
+| **SentinelGuardianModule** | `0xcce3e5f1b86dfed753a7dd9f5d98214524ad4c14` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0xcce3e5f1b86dfed753a7dd9f5d98214524ad4c14) |
+| **HireRegistry** | `0x064b54405bac7dded0e4a80a10424be190d0088d` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0x064b54405bac7dded0e4a80a10424be190d0088d) |
+| **HireEscrow** | `0xffbb827a49dea0b544147af68165f76266df9a20` | [View on Blockscout](https://robinhoodchain.blockscout.com/address/0xffbb827a49dea0b544147af68165f76266df9a20) |
 
 ---
 
@@ -292,12 +307,12 @@ result = machine.swap(
 ```text
 .
 ├── contracts/          # Pure Foundry toolchain (Solidity 0.8.34, v4-core, BaseHook)
-│   ├── src/            # MachineRegistry, HephHook, HephRouter, HephPaymaster, BurnVault
-│   ├── test/           # Unit, fuzzing, invariant, and LayerZero OApp tests (178 tests passing)
+│   ├── src/            # MachineRegistry, HephHook, HephRouter, HephPaymaster, BurnVault, Hire*, SentinelGuardianModule
+│   ├── test/           # Unit, fuzzing, invariant, and LayerZero OApp tests
 │   └── script/         # Mainnet stage 1 and testnet stage 2 deployment scripts
 ├── frontend/           # Next.js 15 App Router (React 19, TypeScript, Tailwind CSS v4)
 │   └── src/
-│       ├── app/        # Pages: /, /fleet, /fleet/[machineId], /fleet/settings, /passport, /passport/[id], /anamnesis, /demo/charger, /campaign, /docs, /docs/anamnesis, /map, /stake, /burn, /pilot
+│       ├── app/        # Pages: /, /fleet, /fleet/[machineId], /fleet/settings, /passport, /passport/[id], /anamnesis, /demo/charger, /campaign, /docs, /docs/anamnesis, /map, /stake, /burn, /pilot, /bazaar, /bazaar/hire, /stats
 │       ├── components/ # Ambient WebGL MoltenScene, SwarmFleet engine, UI blocks
 │       ├── providers/  # WalletContext, Web3Provider, ThemeContext (Dark Brutalist)
 │       └── lib/        # API clients, custom wallet connectors, viem client configs
@@ -342,7 +357,7 @@ cp backend/.env.example backend/.env
 
 Key environment variables:
 - `NEXT_PUBLIC_CHAIN_ID`: `4663` (Robinhood Chain Mainnet) or `46630` (Robinhood Testnet).
-- `NEXT_PUBLIC_HEPH_TOKEN_ADDRESS`: Official $HEPH token address once deployed.
+- `NEXT_PUBLIC_HEPH_TOKEN_ADDRESS`: Official $HEPH token address (`0x3B6E95B2eD4976F54Cdf551468D9c8f1E132e9a4` on mainnet).
 - `DATABASE_URL`: PostgreSQL connection string for backend session storage.
 
 ### 3. Running Services
@@ -362,12 +377,12 @@ bun run dev:indexer
 
 ## 8. Automated Verification & Testing
 
-Every commit and pull request must pass the automated test suites:
+Every pull request and every push to `main` runs the [CI workflow](.github/workflows/ci.yml): Foundry format, build, and tests; workspace format check, typecheck, lint, and builds; SDK, backend, and Python SDK tests. The badge at the top shows the live result of that workflow. Test counts are not listed here because they change often. Run the suites yourself:
 
 ### Smart Contract Suite (Foundry)
 
 ```bash
-# Run all 178 unit, fuzz, stateful invariant, and LayerZero V2 omnichain tests
+# Run all unit, fuzz, stateful invariant, and LayerZero V2 omnichain tests
 bun run contracts:test
 
 # Verify Solidity formatting
@@ -380,17 +395,17 @@ bun run contracts:build
 ### Backend Integration Tests
 
 ```bash
-# Run 130 API, SIWE auth, x402 Facilitator, Fleet Pro, and Omnichain Keeper integration tests
+# Run API, SIWE auth, x402 Facilitator, Fleet Pro, and Omnichain Keeper integration tests
 bun run test:backend
 ```
 
 ### Forge SDK Tests (TypeScript & Python)
 
 ```bash
-# Run 53 TypeScript hardware keystore, EIP-712, 402 negotiation, and omnichain tests
+# Run TypeScript hardware keystore, EIP-712, 402 negotiation, and omnichain tests
 bun run test:sdk
 
-# Run 102 Python SDK parity and ROS2 integration tests
+# Run Python SDK parity and ROS2 integration tests
 bun run test:python
 ```
 
@@ -429,7 +444,7 @@ bun run lint
 # 3. Prettier style verification
 bun run format:check
 
-# 4. Next.js 15 production build verification (20 static & dynamic routes)
+# 4. Next.js 15 production build verification
 bun run build
 ```
 
@@ -441,8 +456,12 @@ bun run build
 2. **Session Key Isolation:** Hardware keys operate exclusively as ephemeral session keys. They hold zero asset custody and cannot alter contract ownership or fleet policies.
 3. **Talos Policy Invariants:** Daily USDG outflow caps (`dailyUsdgOutCap`) and per-swap caps (`maxUsdgOutPerSwap`) are enforced on-chain. Even if a machine firmware is compromised, loss is strictly bounded.
 4. **Instant Emergency Kill Switch:** Operators or appointed guardian accounts can execute `freezeMachine` or `freezeFleet` in a single transaction, immediately blocking all swap and payment activity.
-5. **Fail-Closed Private Pool:** The Uniswap v4 pool accepts calls exclusively from `HephRouter`. Public routers cannot interact with the pool.
+5. **Fail-Closed Private Pool (Stage 2, testnet):** The Uniswap v4 pool accepts calls exclusively from `HephRouter`. Public routers cannot interact with the pool.
 6. **Zero Raw Private Keys in Repositories:** No private keys, deployer secrets, or mock mainnet credentials exist in version control or browser bundles.
+
+### Reporting a Vulnerability
+
+Found a bug? Please report it privately. See [SECURITY.md](SECURITY.md).
 
 ---
 
@@ -450,4 +469,5 @@ bun run build
 
 - **Web Application:** [https://www.hephfleet.tech](https://www.hephfleet.tech)
 - **Official X / Twitter:** [@heph_ai](https://x.com/heph_ai)
+- **Security reports:** [SECURITY.md](SECURITY.md)
 - **License:** Distributed under the [MIT License](LICENSE).
